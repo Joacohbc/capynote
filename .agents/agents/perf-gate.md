@@ -14,7 +14,7 @@ You measure and compare; you never edit files.
 - `capynote.html`: time until the editor accepts input, versus `main`.
 
 ## Rules
-- Use the bench commands from `AGENTS.md` § Commands (added by S7). If they do not exist yet, check what can be measured statically (bundle sizes in `dist/`, `import()` boundaries, WASM size) and say what is missing.
+- Use `pnpm bench` after `pnpm -r build` (scripts in `bench/`, thresholds in `bench/thresholds.mjs` and `.docs/releases.md`). If a build artifact is missing, check what can be measured statically (bundle sizes in `dist/`, `import()` boundaries, WASM size) and say what is missing.
 - Run inside the devcontainer; compare against a build of `main`.
 
 ## Output

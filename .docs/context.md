@@ -33,6 +33,8 @@ Vocabulario propio de capynote. Cada término tiene un único significado y el c
 | Versión de archivo | `{ mtimeMs, hash }` | Huella del archivo en disco que el host devuelve al abrir y exige al guardar; el hash es SHA-1 con `gix-hash`. Si no coincide, el guardado se rechaza. |
 | Tabla de códecs | `codec_table` | Tabla estática por webview (`WebKitGTK`, `WebView2`, `WKWebView`) con el soporte de video y audio que `DesktopHost` convierte en aviso cuando un adjunto quizá no reproduzca. |
 | Borrador | `drafts/<token>.json` | Texto opaco de la nota sin guardar, escrito atómicamente bajo `dirs::data_dir()/capynote/drafts` en escritorio. |
+| CI y releases | `.github/workflows/` | Workflows `ci.yml` (matriz `ubuntu`/`macos`/`windows`), `release.yml` (tags `v*`), `pages.yml` y `bench.yml`; acciones fijadas por tag, caché de Cargo/pnpm y repo resuelto con `${{ github.repository }}` sin dueño fijo ([releases.md](releases.md)). |
+| Bench | `bench/*.mjs` | Scripts de rendimiento en Node con `happy-dom` y el WASM real para latencia de tecla, abrir/guardar 20 adjuntos / 250 MiB, tiempo hasta escribir en `capynote.html` y tamaño gzip del WASM; se corren con `pnpm bench` y sus umbrales están en `bench/thresholds.mjs` y [releases.md](releases.md). |
 | Punto | C1, S0–S8, N1–N5 | Unidad de trabajo del [roadmap](roadmap.md); se entrega como un PR. |
 | Orquestador | Claude Opus 5.5 | Prepara, lanza, audita y entrega cada punto. |
 | Implementador | DeepSeek V4.1 Flash (`opencode`) | Subagente que escribe el código de un punto. |

@@ -6,7 +6,7 @@ Editor de notas `.capynote`: texto con formato, tablas, imágenes, video, audio 
 - **Web sin servidor:** sitio estático o un único `capynote.html` que se abre con doble clic.
 - **capy:** el mismo editor como panel de notas.
 
-> **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4), app web con `capynote.html` en `apps/web` (S5) y app de escritorio Tauri v2 en `apps/desktop` (S6). El plan está en [`.docs/roadmap.md`](.docs/roadmap.md) y el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md).
+> **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4), app web con `capynote.html` en `apps/web` (S5), app de escritorio Tauri v2 en `apps/desktop` (S6) y workflows de CI, releases, Pages y bench en `.github/workflows/` y `bench/` (S7). El plan está en [`.docs/roadmap.md`](.docs/roadmap.md), el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md) y las releases en [`.docs/releases.md`](.docs/releases.md).
 
 ## Uso de la app web
 
@@ -32,6 +32,7 @@ La app web es solo vista y edición: no tiene historial git y conserva `history.
 | Tokens `--cn-*` y estilos | [`.docs/design.md`](.docs/design.md) |
 | Internacionalización | [`.docs/i18n.md`](.docs/i18n.md) |
 | Glosario | [`.docs/context.md`](.docs/context.md) |
+| CI, releases y bench | [`.docs/releases.md`](.docs/releases.md) |
 | Entorno de desarrollo | [`.docs/dev-environment.md`](.docs/dev-environment.md) |
 | Terceros y licencias | [`.docs/third-party.md`](.docs/third-party.md) |
 | Pendientes | [`.docs/roadmap.md`](.docs/roadmap.md) |
@@ -52,6 +53,10 @@ cd apps/desktop && pnpm tauri build --bundles appimage
 
 Abrir una nota desde la línea de comandos o por asociación (`capynote nota.capynote`), con `Cmd+N`/`Cmd+O`/`Cmd+S`/`Cmd+Shift+S` en macOS y `Ctrl` en Linux/Windows (`Nueva nota`, `Abrir…`, `Guardar`, `Guardar como…` también están en el menú nativo de macOS). La interfaz avisa cuando un adjunto de video o audio puede no reproducirse según el webview de la plataforma. La CSP permite `'wasm-unsafe-eval'` para cargar el formato desde WASM sin orígenes externos.
 
+## CI, releases y bench
+
+Los workflows de `.github/workflows/` validan Linux, macOS y Windows en CI, publican los bundles de escritorio (`.AppImage`/`.deb`, `.exe` NSIS y `.dmg`/`.zip` universal sin firmar) y `capynote.html` en tags `v*`, despliegan la app web en GitHub Pages y corren `pnpm bench` en cada PR. Todavía no hay repositorio en GitHub: los workflows están escritos y validados en local y el nombre y dueño del repo es una decisión abierta; por eso el README no lleva badges. Detalles de artefactos, cómo abrir builds sin firmar y umbrales de rendimiento en [`.docs/releases.md`](.docs/releases.md).
+
 ## Licencia
 
 MIT. Ver [`LICENSE`](LICENSE).
@@ -64,5 +69,6 @@ Los comandos corren dentro del devcontainer (ver [`.docs/dev-environment.md`](.d
 cargo test --workspace
 cargo clippy --workspace -- -D warnings
 pnpm install && pnpm -r build && pnpm -r test
+pnpm bench
 cd apps/desktop && pnpm tauri build --bundles appimage
 ```

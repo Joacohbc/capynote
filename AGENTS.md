@@ -5,7 +5,7 @@ Stack: Rust core compiled native and to WASM (`wasm-bindgen`), Svelte 5 editor, 
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish); the domain vocabulary is in `.docs/context.md`.
 
-**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-history` implements native-only git history on the gix crates (S2); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3); `packages/editor` is the reusable Svelte 5 note editor with `NoteHost`, pure JS model/editing modules, `--cn-*` theme and `es`/`en` i18n (S4); `apps/web` implements the WebHost, the static PWA and the self-contained `capynote.html` (S5); `apps/desktop` mounts the editor in a Tauri v2 app with `DesktopHost` (S6).** Work follows `.docs/roadmap.md` point by point (C2, S7–S8, N1–N5). From S4 on, capy's `app/src/notes` is frozen except for bug fixes applied on both sides until S8.
+**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-history` implements native-only git history on the gix crates (S2); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3); `packages/editor` is the reusable Svelte 5 note editor with `NoteHost`, pure JS model/editing modules, `--cn-*` theme and `es`/`en` i18n (S4); `apps/web` implements the WebHost, the static PWA and the self-contained `capynote.html` (S5); `apps/desktop` mounts the editor in a Tauri v2 app with `DesktopHost` (S6); `.github/workflows/` holds the CI, release, Pages and bench workflows and `bench/` the lightweight performance scripts (S7).** Work follows `.docs/roadmap.md` point by point (C2, S8, N1–N5). From S4 on, capy's `app/src/notes` is frozen except for bug fixes applied on both sides until S8.
 
 ## Where to look
 
@@ -19,6 +19,7 @@ This file holds the rules an agent must follow. Detailed documentation lives in 
 | Layers, Rust/JS rules, naming, languages, commits | `.docs/code-conventions.md` |
 | Test strategy per area | `.docs/testing.md` |
 | Untrusted input, network, file safety | `.docs/security.md` |
+| CI, releases, Pages and bench budgets | `.docs/releases.md` |
 | Devcontainer, modules, commands, troubleshooting | `.docs/dev-environment.md` |
 | Code and dependencies from capy or third parties, licenses | `.docs/third-party.md` |
 | Domain vocabulary | `.docs/context.md` |
@@ -53,6 +54,8 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Core WASM check | `cargo check -p capynote-core --target wasm32-unknown-unknown` |
 | WASM dependency check | `cargo tree -p capynote-wasm --target wasm32-unknown-unknown` (must not contain `gix-*`) |
 | Full build | `pnpm build && cargo build --workspace` |
+| Bench budgets | `pnpm bench` (after `pnpm -r build`; scripts in `bench/`, thresholds in `.docs/releases.md`) |
+| Workflow validation | actionlint or YAML parse on `.github/workflows/*.yml` inside the devcontainer (workflows do not run until the GitHub repo exists) |
 
 macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these commands.
 
