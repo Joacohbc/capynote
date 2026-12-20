@@ -1,0 +1,297 @@
+//! Host-side resource checks and per-OS application directories.
+//!
+//! Core estimates (`capynote_core::needed_*`) decide how much memory and disk a note needs;
+//! this module reads the machine's free space through `fs4` (`statvfs` on Unix,
+//! `GetDiskFreeSpaceExW` on Windows) and free memory through `sysinfo`.
+
+use std::path::{Path, PathBuf};
+
+const MIB: u64 = 1024 * 1024;
+
+pub type SpaceFn<'a> = &'a dyn Fn(&Path) -> Result<(u64, u64), String>;
+pub type MemoryFn<'a> = &'a dyn Fn() -> Result<(u64, u64), String>;
+
+fn megabytes_ceil(bytes: u64) -> u64 {
+    bytes.saturating_add(MIB - 1) / MIB
+}
+
+fn existing_ancestor(path: &Path) -> &Path {
+    let mut current = path;
+    while !current.exists() {
+        let Some(parent) = current.parent() else {
+            return current;
+        };
+        if parent == current {
+            return current;
+        }
+        current = parent;
+    }
+    current
+}
+
+/// Returns `(total, available)` bytes of the filesystem that will hold `path`.
+pub fn filesystem_space(path: &Path) -> Result<(u64, u64), String> {
+    let target = existing_ancestor(path);
+    let total = fs4::total_space(target)
+        .map_err(|error| format!("no se puede consultar el espacio libre: {error}"))?;
+    let available = fs4::available_space(target)
+        .map_err(|error| format!("no se puede consultar el espacio libre: {error}"))?;
+    Ok((total, available))
+}
+
+/// Returns `(total, available)` RAM bytes, where available includes reclaimable cache.
+pub fn system_memory() -> Result<(u64, u64), String> {
+    let mut system = sysinfo::System::new()
+        .map_err(|error| format!("no se puede consultar la memoria libre: {error}"))?;
+    system.refresh_memory();
+    Ok((system.total_memory(), system.available_memory()))
+}
+
+pub fn free_space_margin(total: u64) -> u64 {
+    (total / 20).max(512 * MIB)
+}
+
+pub fn free_memory_margin(total: u64) -> u64 {
+    (total / 10).max(512 * MIB)
+}
+
+pub fn check_free_space_against(total: u64, available: u64, needed: u64) -> Result<(), String> {
+    let required = needed.saturating_add(free_space_margin(total));
+    if available < required {
+        return Err(format!(
+            "no hay espacio libre suficiente: se necesitan {} MB y hay {} MB",
+            megabytes_ceil(required),
+            available / MIB
+        ));
+    }
+    Ok(())
+}
+
+pub fn check_free_memory_against(total: u64, available: u64, needed: u64) -> Result<(), String> {
+    let required = needed.saturating_add(free_memory_margin(total));
+    if available < required {
+        return Err(format!(
+            "la nota necesita unos {} MB de memoria para abrirse y solo hay {} MB libres",
+            megabytes_ceil(needed),
+            available / MIB
+        ));
+    }
+    Ok(())
+}
+
+pub fn ensure_free_space_with(path: &Path, needed: u64, space: SpaceFn<'_>) -> Result<(), String> {
+    let (total, available) = space(path)?;
+    check_free_space_against(total, available, needed)
+}
+
+pub fn ensure_free_memory_with(needed: u64, memory: MemoryFn<'_>) -> Result<(), String> {
+    let (total, available) = memory()?;
+    check_free_memory_against(total, available, needed)
+}
+
+/// Checks the memory needed to import an untrusted history bundle and returns the budget that
+/// `capynote_history::import_bundle` must receive, already discounted by the safety margin.
+pub fn history_memory_budget_with(needed: u64, memory: MemoryFn<'_>) -> Result<u64, String> {
+    let (total, available) = memory()?;
+    let margin = free_memory_margin(total);
+    let required = needed.saturating_add(margin);
+    if available < required {
+        return Err("el historial no entra en la memoria disponible".into());
+    }
+    Ok(available.saturating_sub(margin))
+}
+
+/// Base directory for staging and drafts: AppData on Windows, Application Support on macOS and
+/// XDG_DATA_HOME (or ~/.local/share) on Linux, joined with the app name.
+pub fn default_data_root() -> Result<PathBuf, String> {
+    let base = dirs::data_dir()
+        .ok_or_else(|| "no se pudo determinar la carpeta de datos de la aplicación".to_string())?;
+    Ok(base.join("capynote"))
+}
+
+pub fn staging_root(root: &Path) -> PathBuf {
+    root.join("staging")
+}
+
+pub fn drafts_root(root: &Path) -> PathBuf {
+    root.join("drafts")
+}
+
+pub fn validate_token(token: &str) -> Result<(), String> {
+    let valid = !token.is_empty()
+        && token.len() <= 128
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+    if valid {
+        Ok(())
+    } else {
+        Err("identificador de nota inválido".into())
+    }
+}
+
+pub fn session_dir(root: &Path, token: &str) -> Result<PathBuf, String> {
+    validate_token(token)?;
+    Ok(staging_root(root).join(token))
+}
+
+pub fn session_assets_dir(root: &Path, token: &str) -> Result<PathBuf, String> {
+    Ok(session_dir(root, token)?.join("assets"))
+}
+
+pub fn draft_file(root: &Path, token: &str) -> Result<PathBuf, String> {
+    validate_token(token)?;
+    Ok(drafts_root(root).join(format!("{token}.json")))
+}
+
+/// Validates a user-supplied absolute path, rejecting NUL bytes and `..` components.
+pub fn validate_absolute_path(path: &str) -> Result<PathBuf, String> {
+    if path.is_empty() || path.contains('\0') {
+        return Err("ruta inválida".into());
+    }
+    let path = PathBuf::from(path);
+    if !path.is_absolute() {
+        return Err("la ruta debe ser absoluta".into());
+    }
+    if path
+        .components()
+        .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return Err("ruta inválida".into());
+    }
+    Ok(path)
+}
+
+/// Save targets always end in `.capynote`; a missing extension is completed, another one refused.
+pub fn normalize_note_save_path(path: &str) -> Result<PathBuf, String> {
+    let mut path = validate_absolute_path(path)?;
+    match path.extension() {
+        None => {
+            path.set_extension("capynote");
+        }
+        Some(extension) if extension.to_string_lossy().eq_ignore_ascii_case("capynote") => {}
+        Some(_) => return Err("la nota debe tener extensión .capynote".into()),
+    }
+    Ok(path)
+}
+
+/// A plain file name for attachments, with no path separators or hidden-file prefix.
+pub fn validate_plain_name(name: &str) -> Result<(), String> {
+    if capynote_core::is_plain_name(name) {
+        Ok(())
+    } else {
+        Err(format!("nombre de adjunto inválido: {name}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn margins_follow_the_documented_formulas() {
+        assert_eq!(free_space_margin(100 * MIB), 512 * MIB);
+        assert_eq!(free_space_margin(20 * 1024 * MIB), 1024 * MIB);
+        assert_eq!(free_memory_margin(100 * MIB), 512 * MIB);
+        assert_eq!(free_memory_margin(20 * 1024 * MIB), 2 * 1024 * MIB);
+    }
+
+    #[test]
+    fn free_space_check_blocks_below_needed_plus_margin() {
+        let total = 10 * 1024 * MIB;
+        let margin = free_space_margin(total);
+        assert!(check_free_space_against(total, margin + 100, 100).is_ok());
+        let error = check_free_space_against(total, margin + 99, 100).unwrap_err();
+        assert!(error.contains("espacio libre"), "{error}");
+    }
+
+    #[test]
+    fn free_memory_check_blocks_below_needed_plus_margin() {
+        let total = 4 * 1024 * MIB;
+        let margin = free_memory_margin(total);
+        assert!(check_free_memory_against(total, margin + 10, 10).is_ok());
+        let error = check_free_memory_against(total, margin + 9, 10).unwrap_err();
+        assert!(error.contains("memoria"), "{error}");
+    }
+
+    #[test]
+    fn history_memory_budget_discounts_the_margin_and_rejects_when_short() {
+        let memory = || Ok((4 * 1024 * MIB, 2 * 1024 * MIB));
+        let budget = history_memory_budget_with(1024, &memory).unwrap();
+        assert_eq!(budget, 2 * 1024 * MIB - 512 * MIB);
+        let short = || Ok((4 * 1024 * MIB, 100));
+        let error = history_memory_budget_with(100, &short).unwrap_err();
+        assert_eq!(error, "el historial no entra en la memoria disponible");
+    }
+
+    fn temp_root() -> PathBuf {
+        std::env::temp_dir().join("capynote-desktop-resources-test")
+    }
+
+    #[test]
+    fn staging_and_draft_paths_reject_escaping_tokens() {
+        let root = temp_root();
+        for token in ["", ".", "..", "a/b", "a\\b", "doc.json", "../x"] {
+            assert!(
+                session_dir(&root, token).is_err(),
+                "token {token:?} must fail"
+            );
+            assert!(
+                draft_file(&root, token).is_err(),
+                "token {token:?} must fail"
+            );
+        }
+        assert_eq!(
+            session_assets_dir(&root, "doc-1_2").unwrap(),
+            root.join("staging").join("doc-1_2").join("assets")
+        );
+        assert_eq!(
+            draft_file(&root, "doc-1_2").unwrap(),
+            root.join("drafts").join("doc-1_2.json")
+        );
+    }
+
+    #[test]
+    fn save_paths_require_absolute_parenthood_and_capynote_extension() {
+        let dir = temp_root();
+        let no_ext = dir.join("nota").to_string_lossy().into_owned();
+        assert_eq!(
+            normalize_note_save_path(&no_ext).unwrap(),
+            dir.join("nota.capynote")
+        );
+        let with_ext = dir.join("nota.capynote").to_string_lossy().into_owned();
+        assert_eq!(
+            normalize_note_save_path(&with_ext).unwrap(),
+            dir.join("nota.capynote")
+        );
+        assert!(normalize_note_save_path("relative.capynote").is_err());
+        let parent = format!(
+            "{}{}..{}etc{}x.capynote",
+            dir.display(),
+            std::path::MAIN_SEPARATOR,
+            std::path::MAIN_SEPARATOR,
+            std::path::MAIN_SEPARATOR
+        );
+        assert!(normalize_note_save_path(&parent).is_err());
+        let txt = dir.join("nota.txt").to_string_lossy().into_owned();
+        assert!(normalize_note_save_path(&txt).is_err());
+        let nul = format!("{}a\0b", dir.display());
+        assert!(validate_absolute_path(&nul).is_err());
+    }
+
+    #[test]
+    fn plain_names_reject_separators_and_hidden_files() {
+        assert!(validate_plain_name("01-foto.png").is_ok());
+        for bad in ["", ".hidden", "a/b", "a\\b", "a\0b"] {
+            assert!(validate_plain_name(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn real_filesystem_probe_returns_plausible_space() {
+        let dir = std::env::temp_dir();
+        let (total, available) = filesystem_space(&dir).unwrap();
+        assert!(total > 0);
+        assert!(available <= total);
+    }
+}

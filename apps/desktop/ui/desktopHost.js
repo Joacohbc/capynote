@@ -1,0 +1,322 @@
+// DesktopHost: the NoteHost implementation for the Tauri v2 desktop app (S6).
+// It is invoke-based and only moves bytes between the editor and the Rust backend; the format
+// still runs in WASM inside the webview and native history runs in capynote-history behind the
+// history_* commands. Binary payloads cross as Uint8Array/ArrayBuffer, never base64 or JSON.
+
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { listen as tauriListen } from "@tauri-apps/api/event";
+
+const STRINGS = {
+  "video": "video",
+  "audio": "audio",
+  "Este video no se puede reproducir en {webview}.": "This video cannot be played in {webview}.",
+  "Este audio no se puede reproducir en {webview}.": "This audio cannot be played in {webview}.",
+  "Este video puede fallar en {webview} porque faltan códecs en el sistema.":
+    "This video may fail in {webview} because system codecs are missing.",
+  "Este audio puede fallar en {webview} porque faltan códecs en el sistema.":
+    "This audio may fail in {webview} because system codecs are missing.",
+};
+
+function interpolate(text, params) {
+  if (!params) return text;
+  return text.replace(/\{(\w+)\}/g, (match, key) => (key in params ? String(params[key]) : match));
+}
+
+/** Default `t` used when the editor does not provide its own translator. */
+export function defaultTranslate(text, params) {
+  return interpolate(STRINGS[text] ?? text, params);
+}
+
+function detectPlatform(nav = globalThis.navigator) {
+  const text = `${nav?.platform ?? ""} ${nav?.userAgent ?? ""}`;
+  if (/mac/i.test(text)) return "macos";
+  if (/win/i.test(text)) return "windows";
+  if (/linux/i.test(text)) return "linux";
+  return "unknown";
+}
+
+function toBytes(value, errorText = "se esperaban bytes del host") {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  throw new Error(errorText);
+}
+
+function toBody(value) {
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  throw new Error("los binarios deben enviarse como Uint8Array o ArrayBuffer");
+}
+
+function baseName(path) {
+  return String(path ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+}
+
+function extensionOf(name) {
+  const base = String(name ?? "").split(/[\\/]/).pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0 || dot === base.length - 1) return "";
+  return base.slice(dot + 1).toLowerCase();
+}
+
+/** Support level for a media file name from a `codec_table` response, or null for other files. */
+export function mediaSupport(name, table) {
+  const ext = extensionOf(name);
+  if (!ext || !table) return null;
+  if (table.video && ext in table.video) return table.video[ext];
+  if (table.audio && ext in table.audio) return table.audio[ext];
+  return null;
+}
+
+/**
+ * Returns the Spanish notice key rendered through `translate` when a media attachment is not
+ * expected to play on the current webview, or null when it is fine or not media.
+ */
+export function mediaNotice(name, table, translate = defaultTranslate) {
+  const ext = extensionOf(name);
+  const support = mediaSupport(name, table);
+  if (!support || support === "supported") return null;
+  const kind = table.video && ext in table.video ? "video" : "audio";
+  const webview = table.webview || "WebView";
+  const translatedKind = translate(kind);
+  if (support === "unsupported") {
+    return translate(`Este ${kind} no se puede reproducir en {webview}.`, { webview, kind: translatedKind });
+  }
+  return translate(`Este ${kind} puede fallar en {webview} porque faltan códecs en el sistema.`, {
+    webview,
+    kind: translatedKind,
+  });
+}
+
+/**
+ * Creates a DesktopHost for the editor.
+ *
+ * @param {object} [options]
+ * @param {Function} [options.invoke] `invoke(cmd, args, options?)`; defaults to Tauri's invoke.
+ * @param {Function} [options.listen] `listen(event, handler)`; defaults to Tauri's listen.
+ * @param {Function} [options.translate] i18n function; defaults to the built-in dictionary.
+ * @param {"macos"|"windows"|"linux"|"unknown"} [options.platform] override platform detection (tests).
+ */
+export function createDesktopHost({
+  invoke = tauriInvoke,
+  listen = tauriListen,
+  translate = defaultTranslate,
+  platform = detectPlatform(),
+} = {}) {
+  let session = { token: null, path: null, version: null };
+  let cachedCodecs = null;
+
+  async function ensureToken() {
+    if (session.token) return session.token;
+    const created = await invoke("document_new");
+    session = { token: created.token, path: null, version: null };
+    return session.token;
+  }
+
+  async function pickFile({ mode = "open", suggestedName } = {}) {
+    const path =
+      mode === "save"
+        ? await invoke("file_pick_save", { suggestedName: suggestedName ?? null })
+        : await invoke("file_pick_open");
+    if (!path) return null;
+    return { path, name: baseName(path) };
+  }
+
+  async function openFile(path) {
+    let target = path;
+    if (!target) {
+      const picked = await pickFile({ mode: "open" });
+      if (!picked) return null;
+      target = picked.path;
+    }
+    const opened = await invoke("document_open", { path: target });
+    session = { token: opened.token, path: opened.path, version: opened.version };
+    const bytes = toBytes(await invoke("document_bytes", { token: opened.token }));
+    return {
+      path: opened.path,
+      name: opened.name,
+      sizeBytes: opened.sizeBytes,
+      version: opened.version,
+      bytes,
+      historyError: opened.historyError ?? null,
+    };
+  }
+
+  async function newFile() {
+    const created = await invoke("document_new");
+    session = { token: created.token, path: null, version: null };
+  }
+
+  async function closeFile() {
+    const token = session.token;
+    if (!token) return;
+    session = { token: null, path: null, version: null };
+    await invoke("document_close", { token });
+  }
+
+  async function saveFile(options = {}) {
+    const { path, bytes, expectedVersion, suggestedName } = options;
+    let target = path;
+    if (!target) {
+      const picked = await pickFile({ mode: "save", suggestedName });
+      if (!picked) return null;
+      target = picked.path;
+    }
+    const token = await ensureToken();
+    const version = expectedVersion ?? (session.path === target ? session.version : null);
+    await invoke("document_prepare_save", {
+      token,
+      path: target,
+      expectedVersion: version ?? null,
+    });
+    const body = toBody(bytes);
+    const saved = await invoke("document_save_bytes", body, { headers: { token } });
+    session = { ...session, path: saved.path, version: saved.version };
+    return { path: saved.path, version: saved.version };
+  }
+
+  async function stageAsset(name, bytes) {
+    const token = await ensureToken();
+    const body = toBody(bytes);
+    return invoke("stage_asset", body, { headers: { token, name: encodeURIComponent(name) } });
+  }
+
+  async function readAsset(stagedName) {
+    const token = await ensureToken();
+    return toBytes(await invoke("read_staged_asset", { token, name: stagedName }));
+  }
+
+  async function discardAssets(names) {
+    const token = await ensureToken();
+    await invoke("discard_staged", { token, names });
+  }
+
+  async function trashFile(path) {
+    await invoke("trash_file", { path });
+  }
+
+  async function codecTable() {
+    if (!cachedCodecs) cachedCodecs = await invoke("codec_table");
+    return cachedCodecs;
+  }
+
+  async function codecNotice(name) {
+    return mediaNotice(name, await codecTable(), translate);
+  }
+
+  function onOpenFile(handler) {
+    let disposed = false;
+    let unlisten = null;
+    const listening = Promise.resolve(listen("open-file", (event) => handler(event.payload)))
+      .then((stop) => {
+        if (disposed) stop?.();
+        else unlisten = stop;
+      })
+      .catch(() => {});
+    const pending = Promise.resolve(invoke("take_pending_open"))
+      .then((paths) => {
+        for (const path of paths ?? []) if (!disposed) handler(path);
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+      void listening;
+      void pending;
+    };
+  }
+
+  function onMenuAction(handler) {
+    let disposed = false;
+    let unlisten = null;
+    Promise.resolve(listen("menu-action", (event) => handler(event.payload)))
+      .then((stop) => {
+        if (disposed) stop?.();
+        else unlisten = stop;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }
+
+  const draft = {
+    async save(text) {
+      const token = await ensureToken();
+      await invoke("draft_save", { token, draft: text == null ? null : String(text) });
+    },
+    async load() {
+      const token = await ensureToken();
+      return invoke("draft_read", { token });
+    },
+  };
+
+  const history = {
+    async status() {
+      const token = await ensureToken();
+      return invoke("history_status", { token });
+    },
+    async checkpoint(files, message, clockMs = Date.now()) {
+      const token = await ensureToken();
+      const assets = (files?.assets ?? []).map((asset) => ({
+        name: asset.name,
+        stagedName: asset.stagedName ?? asset.name,
+      }));
+      return invoke("history_checkpoint", {
+        token,
+        message,
+        clockMs,
+        markdown: files?.markdown ?? "",
+        docJson: files?.docJson ?? "",
+        title: files?.title ?? "",
+        assets,
+      });
+    },
+    async jump(id) {
+      const token = await ensureToken();
+      return invoke("history_jump", { token, id });
+    },
+    async export() {
+      const token = await ensureToken();
+      const bytes = toBytes(await invoke("history_export", { token }));
+      return bytes.byteLength === 0 ? null : bytes;
+    },
+  };
+
+  const clipboard = {
+    async writeImage(bytes) {
+      await invoke("clipboard_write_image", toBody(bytes));
+    },
+  };
+
+  const host = {
+    name: "desktop",
+    platform,
+    modKey: platform === "macos" ? "Meta" : "Control",
+    features: { history: true, clipboardImage: true, drafts: true, codecTable: true },
+    supports: { history: true, clipboardImage: true, pickFile: true },
+    actions: [],
+    t: translate,
+    appInfo() {
+      return invoke("app_info");
+    },
+    pickFile,
+    openFile,
+    newFile,
+    closeFile,
+    saveFile,
+    stageAsset,
+    readAsset,
+    discardAssets,
+    trashFile,
+    draft,
+    history,
+    clipboard,
+    codecTable,
+    codecNotice,
+    onOpenFile,
+    onMenuAction,
+  };
+  return host;
+}

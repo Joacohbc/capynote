@@ -163,3 +163,39 @@ Inventario obtenido con `cargo tree -p capynote-wasm --target wasm32-unknown-unk
 | --- | --- | --- | --- |
 | `wasm-bindgen-cli` | 0.2.130 | MIT OR Apache-2.0 | Genera el módulo ES y el `.wasm` en `packages/core-wasm/pkg/`; se instala dentro del devcontainer |
 | `binaryen` (`wasm-opt`) | 134 | Apache-2.0 | Opcional para `wasm-opt -Oz`; se usa solo si está disponible y es compatible |
+
+## 6. Dependencias agregadas en S6
+
+Versiones resueltas en `Cargo.lock` y `pnpm-lock.yaml`. `apps/desktop/src-tauri` agrega Tauri v2 y sus plugins de diálogo y portapapeles, almacenamiento de datos por sistema operativo, consulta de espacio libre y memoria, papelera del sistema y reutiliza `gix-hash` (ya en S2) para la huella SHA-1 de la comprobación de versión; `serde` y `serde_json` ya estaban en S1. Los plugins se llaman desde Rust, no desde la webview, y no se agrega el plugin de shell. `@tauri-apps/api` y `@tauri-apps/cli` se fijan en `apps/desktop/package.json`; el segundo instala paquetes opcionales específicos de plataforma con la misma licencia.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `tauri` | 2.13.0 | Apache-2.0 OR MIT | App de escritorio y puente IPC con la webview; feature `image-png` para decodificar PNG del portapapeles |
+| `tauri-build` | 2.8.0 | Apache-2.0 OR MIT | Script de compilación `build.rs` y `tauri::generate_context!` |
+| `tauri-plugin-dialog` | 2.9.0 | Apache-2.0 OR MIT | Diálogos nativos de abrir y guardar `.capynote` desde Rust |
+| `tauri-plugin-clipboard-manager` | 2.5.0 | Apache-2.0 OR MIT | `write_image` del portapapeles para copiar imágenes (N1) |
+| `dirs` | 7.0.0 | MIT OR Apache-2.0 | Carpeta de datos por sistema operativo (`AppData`, `Application Support`, XDG) para staging y borradores |
+| `fs4` | 1.1.1 | MIT OR Apache-2.0 | Espacio total y disponible del disco (`statvfs` en Unix, `GetDiskFreeSpaceExW` en Windows) |
+| `sysinfo` | 0.40.5 | MIT | Memoria total y disponible con la feature `system` |
+| `trash` | 5.4.2 | MIT | Mover archivos de usuario a la papelera del sistema en Linux, macOS y Windows |
+| `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | `invoke` y `listen` que usa `apps/desktop/ui/desktopHost.js` |
+| `@tauri-apps/cli` | 2.13.1 | Apache-2.0 OR MIT | Comando `pnpm tauri build` y empaquetado de escritorio; sus binarios opcionales por plataforma comparten licencia |
+| `vitest` | 5.1.2 | MIT | Ya figura en S0; corre los tests de `DesktopHost` |
+
+### Transitivas principales del escritorio
+
+Inventario seleccionado con `cargo metadata --format-version 1 --locked`; el resto de las transitivas quedan fijadas en `Cargo.lock` con sus licencias sin copiarse ni distribuirse en el repo.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `rfd` | 0.18.0 | MIT | Diálogos nativos de `tauri-plugin-dialog` |
+| `arboard` | 3.7.0 | MIT OR Apache-2.0 | Portapapeles del sistema de `tauri-plugin-clipboard-manager` |
+| `tauri-plugin-fs` | 2.8.0 | Apache-2.0 OR MIT | Tipos de ruta que usa `tauri-plugin-dialog` |
+| `wry` | 0.58.2 | Apache-2.0 OR MIT | Webview nativa (WebKitGTK, WebView2, WKWebView) |
+| `tao` | 0.38.0 | Apache-2.0 | Ventana y bucle de eventos de Tauri |
+| `muda` | 0.22.3 | Apache-2.0 OR MIT | Menú nativo de macOS y eventos de menú |
+| `webkit2gtk` | 3.1.0 | MIT | Bindings de WebKitGTK en Linux |
+| `dirs-sys` | 0.5.0 | MIT OR Apache-2.0 | Implementación de `dirs` |
+| `image` | 0.25.10 | MIT OR Apache-2.0 | Decodificación PNG de la imagen del portapapeles |
+| `png` | 0.18.1 | MIT OR Apache-2.0 | Códecs PNG de `image` |
+| `ico` | 0.6.0 | MIT | Icono de la app y del paquete de Windows |

@@ -1,0 +1,253 @@
+import { describe, expect, it, vi } from "vitest";
+import { createDesktopHost, mediaNotice, mediaSupport } from "./desktopHost.js";
+
+function bytesOf(value) {
+  if (value instanceof Uint8Array) return Array.from(value);
+  if (value instanceof ArrayBuffer) return Array.from(new Uint8Array(value));
+  return value;
+}
+
+function makeHost(overrides = {}) {
+  let preparedPath = "/notas/una.capynote";
+  const invoke = vi.fn(async (cmd, args, options) => {
+    switch (cmd) {
+      case "document_new":
+        return { token: "doc-1" };
+      case "document_open":
+        return {
+          token: "doc-open",
+          path: "/notas/una.capynote",
+          name: "una.capynote",
+          sizeBytes: 4,
+          version: { mtimeMs: 10, hash: "a".repeat(40) },
+          historyError: null,
+        };
+      case "document_bytes":
+        return new Uint8Array([1, 2, 3, 4]).buffer;
+      case "document_prepare_save":
+        preparedPath = args.path;
+        return { path: args.path };
+      case "document_save_bytes":
+        return { path: preparedPath, version: { mtimeMs: 11, hash: "b".repeat(40) } };
+      case "file_pick_open":
+        return "/notas/una.capynote";
+      case "file_pick_save":
+        return "/notas/nueva.capynote";
+      case "stage_asset":
+        return { stagedName: "00000001-foto.png", sizeBytes: 2 };
+      case "read_staged_asset":
+        return new Uint8Array([9, 8, 7]);
+      case "history_status":
+        return { current: "c1", undo: null, redo: null, total: 1, commits: [{ id: "c1", message: "Uno", time: 1, trailers: [] }] };
+      case "history_checkpoint":
+        return { current: "c2", undo: "c1", redo: null, total: 2, commits: [] };
+      case "history_jump":
+        return { markdown: "# Uno\n", docJson: "{}", meta: "{}", title: "Uno", sourceVersion: 3, assets: [] };
+      case "history_export":
+        return new Uint8Array([5, 6]).buffer;
+      case "draft_read":
+        return "{\"doc\":1}";
+      case "codec_table":
+        return {
+          platform: "windows",
+          webview: "WebView2",
+          modKey: "Control",
+          video: { mp4: "supported", ogv: "unsupported", webm: "supported" },
+          audio: { opus: "supported" },
+        };
+      case "take_pending_open":
+        return [];
+      default:
+        return undefined;
+    }
+  });
+  const listen = vi.fn(async () => () => {});
+  const host = createDesktopHost({ invoke, listen, platform: "windows", ...overrides });
+  return { host, invoke, listen };
+}
+
+describe("DesktopHost contract", () => {
+  it("exposes features.history and the platform modifier", () => {
+    const { host } = makeHost();
+    expect(host.features.history).toBe(true);
+    expect(host.modKey).toBe("Control");
+    expect(host.actions).toEqual([]);
+    const mac = createDesktopHost({ invoke: vi.fn(), listen: vi.fn(), platform: "macos" });
+    expect(mac.modKey).toBe("Meta");
+    expect(mac.t("Este audio no se puede reproducir en {webview}.", { webview: "WKWebView" })).toBe(
+      "This audio cannot be played in WKWebView.",
+    );
+  });
+
+  it("opens a file by path with bytes and version, and by dialog when path is omitted", async () => {
+    const { host, invoke } = makeHost();
+    const opened = await host.openFile("/notas/una.capynote");
+    expect(opened.bytes).toBeInstanceOf(Uint8Array);
+    expect(Array.from(opened.bytes)).toEqual([1, 2, 3, 4]);
+    expect(opened.version).toEqual({ mtimeMs: 10, hash: "a".repeat(40) });
+    expect(invoke).toHaveBeenCalledWith("document_open", { path: "/notas/una.capynote" });
+    expect(invoke).toHaveBeenCalledWith("document_bytes", { token: "doc-open" });
+
+    const picked = await host.openFile();
+    expect(picked.name).toBe("una.capynote");
+    expect(invoke).toHaveBeenCalledWith("file_pick_open");
+  });
+
+  it("saves bytes as a raw body with the session token header and expected version", async () => {
+    const { host, invoke } = makeHost();
+    await host.openFile("/notas/una.capynote");
+    const bytes = new Uint8Array([1, 2]);
+    const saved = await host.saveFile({ path: "/notas/una.capynote", bytes });
+    expect(invoke).toHaveBeenCalledWith("document_prepare_save", {
+      token: "doc-open",
+      path: "/notas/una.capynote",
+      expectedVersion: { mtimeMs: 10, hash: "a".repeat(40) },
+    });
+    const saveCall = invoke.mock.calls.find(([cmd]) => cmd === "document_save_bytes");
+    expect(saveCall[1]).toBeInstanceOf(Uint8Array);
+    expect(Array.from(saveCall[1])).toEqual([1, 2]);
+    expect(saveCall[2]).toEqual({ headers: { token: "doc-open" } });
+    expect(saved.version.mtimeMs).toBe(11);
+    expect(saved.path).toBe("/notas/una.capynote");
+  });
+
+  it("asks for a save path when none is given and returns null on cancel", async () => {
+    const { host, invoke } = makeHost();
+    await host.newFile();
+    const saved = await host.saveFile({ bytes: new Uint8Array([1]) });
+    expect(invoke).toHaveBeenCalledWith("file_pick_save", { suggestedName: null });
+    expect(saved.path).toBe("/notas/nueva.capynote");
+    const cancelledInvoke = vi.fn(async (cmd) => (cmd === "file_pick_save" ? null : undefined));
+    const cancelled = createDesktopHost({ invoke: cancelledInvoke, listen: vi.fn(), platform: "windows" });
+    expect(await cancelled.saveFile({ bytes: new Uint8Array([1]) })).toBeNull();
+  });
+
+  it("stages and reads assets as raw binary with an escaped name header", async () => {
+    const { host, invoke } = makeHost();
+    const staged = await host.stageAsset("mi foto ñ.png", new Uint8Array([1, 2]));
+    expect(staged).toEqual({ stagedName: "00000001-foto.png", sizeBytes: 2 });
+    const stageCall = invoke.mock.calls.find(([cmd]) => cmd === "stage_asset");
+    expect(stageCall[2]).toEqual({ headers: { token: "doc-1", name: "mi%20foto%20%C3%B1.png" } });
+    expect(stageCall[1]).toBeInstanceOf(Uint8Array);
+    const asset = await host.readAsset("00000001-foto.png");
+    expect(Array.from(asset)).toEqual([9, 8, 7]);
+    expect(invoke).toHaveBeenCalledWith("read_staged_asset", { token: "doc-1", name: "00000001-foto.png" });
+  });
+
+  it("writes clipboard images as raw bytes", async () => {
+    const { host, invoke } = makeHost();
+    await host.clipboard.writeImage(new Uint8Array([137, 80, 78, 71]));
+    const call = invoke.mock.calls.find(([cmd]) => cmd === "clipboard_write_image");
+    expect(Array.from(call[1])).toEqual([137, 80, 78, 71]);
+    expect(call[2]).toBeUndefined();
+  });
+
+  it("wires history.* to history_status/checkpoint/jump/export", async () => {
+    const { host, invoke } = makeHost();
+    await host.openFile("/notas/una.capynote");
+    const status = await host.history.status();
+    expect(status.total).toBe(1);
+    expect(invoke).toHaveBeenCalledWith("history_status", { token: "doc-open" });
+
+    const files = {
+      markdown: "# Uno\n",
+      docJson: "{\"version\":3}",
+      title: "Uno",
+      assets: [{ name: "01-foto.png", stagedName: "00000001-foto.png" }],
+    };
+    const next = await host.history.checkpoint(files, "Editar", 1_700_000_000_000);
+    expect(next.current).toBe("c2");
+    expect(invoke).toHaveBeenCalledWith("history_checkpoint", {
+      token: "doc-open",
+      message: "Editar",
+      clockMs: 1_700_000_000_000,
+      markdown: "# Uno\n",
+      docJson: "{\"version\":3}",
+      title: "Uno",
+      assets: [{ name: "01-foto.png", stagedName: "00000001-foto.png" }],
+    });
+
+    const jumped = await host.history.jump("c1");
+    expect(jumped.markdown).toBe("# Uno\n");
+    expect(invoke).toHaveBeenCalledWith("history_jump", { token: "doc-open", id: "c1" });
+
+    const exported = await host.history.export();
+    expect(exported).toBeInstanceOf(Uint8Array);
+    expect(Array.from(exported)).toEqual([5, 6]);
+    expect(invoke).toHaveBeenCalledWith("history_export", { token: "doc-open" });
+
+    const emptyInvoke = vi.fn(async (cmd) => (cmd === "document_new" ? { token: "t" } : new Uint8Array(0).buffer));
+    const empty = createDesktopHost({ invoke: emptyInvoke, listen: vi.fn(), platform: "windows" });
+    expect(await empty.history.export()).toBeNull();
+  });
+
+  it("saves and loads drafts through the active session", async () => {
+    const { host, invoke } = makeHost();
+    await host.draft.save("{\"doc\":1}");
+    expect(invoke).toHaveBeenCalledWith("draft_save", { token: "doc-1", draft: "{\"doc\":1}" });
+    expect(await host.draft.load()).toBe("{\"doc\":1}");
+    await host.draft.save(null);
+    expect(invoke).toHaveBeenCalledWith("draft_save", { token: "doc-1", draft: null });
+  });
+
+  it("subscribes to open-file and menu-action events and drains pending paths", async () => {
+    const handlers = new Map();
+    const invoke = vi.fn(async (cmd) => {
+      if (cmd === "take_pending_open") return ["/notas/pendiente.capynote"];
+      return undefined;
+    });
+    const listen = vi.fn(async (event, handler) => {
+      handlers.set(event, handler);
+      return () => handlers.delete(event);
+    });
+    const host = createDesktopHost({ invoke, listen, platform: "windows" });
+    const open = vi.fn();
+    const stopOpen = host.onOpenFile(open);
+    const menu = vi.fn();
+    const stopMenu = host.onMenuAction(menu);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(open).toHaveBeenCalledWith("/notas/pendiente.capynote");
+    handlers.get("open-file")({ payload: "/notas/evento.capynote" });
+    expect(open).toHaveBeenLastCalledWith("/notas/evento.capynote");
+    handlers.get("menu-action")({ payload: "save-as" });
+    expect(menu).toHaveBeenCalledWith("save-as");
+    stopOpen();
+    stopMenu();
+    expect(handlers.size).toBe(0);
+  });
+
+  it("trashes files and returns app/codec info", async () => {
+    const { host, invoke } = makeHost();
+    await host.trashFile("/notas/vieja.capynote");
+    expect(invoke).toHaveBeenCalledWith("trash_file", { path: "/notas/vieja.capynote" });
+    const table = await host.codecTable();
+    expect(table.webview).toBe("WebView2");
+    expect(await host.codecTable()).toBe(table);
+    expect(await host.codecNotice("clip.ogv")).toBe("This video cannot be played in WebView2.");
+    expect(await host.codecNotice("clip.mp4")).toBeNull();
+  });
+});
+
+describe("codec notices", () => {
+  const table = {
+    platform: "linux",
+    webview: "WebKitGTK",
+    video: { mp4: "partial", webm: "partial", ogv: "partial" },
+    audio: { wav: "supported", flac: "partial" },
+  };
+
+  it("maps extensions to support levels and returns notices only when needed", () => {
+    expect(mediaSupport("clip.MP4", table)).toBe("partial");
+    expect(mediaSupport("voz.wav", table)).toBe("supported");
+    expect(mediaSupport("nota.txt", table)).toBeNull();
+    expect(mediaNotice("clip.mp4", table)).toBe(
+      "This video may fail in WebKitGTK because system codecs are missing.",
+    );
+    expect(mediaNotice("voz.wav", table)).toBeNull();
+    expect(mediaNotice("voz.flac", table)).toBe(
+      "This audio may fail in WebKitGTK because system codecs are missing.",
+    );
+    expect(mediaNotice("voz.mp3", table)).toBeNull();
+  });
+});

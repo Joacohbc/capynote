@@ -42,20 +42,26 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Paso | Comando | Notas |
 | --- | --- | --- |
 | Dependencias del frontend | `pnpm install` | Desde la raíz del repo; actualiza `pnpm-lock.yaml` si cambian las versiones. |
-| Tests del frontend | `pnpm test` | Corre los tests de todos los paquetes del workspace (`packages/core-wasm`, `packages/editor` y `apps/web`). Un archivo: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`. El test de build de `apps/web` requiere `pnpm -r build` antes. |
+| Tests del frontend | `pnpm test` | Corre los tests de todos los paquetes del workspace (`packages/core-wasm`, `packages/editor`, `apps/web` y `apps/desktop`). Un archivo: `pnpm --filter capynote-editor exec vitest run src/imports.test.js` o `pnpm --filter capynote-desktop test`. El test de build de `apps/web` requiere `pnpm -r build` antes. |
 | Lint del frontend | `pnpm lint` | Corre el control de imports y lo que agreguen los paquetes. |
 | Build del frontend | `pnpm build` | Compila cada paquete; `packages/core-wasm` genera `pkg/`, `packages/editor` deja `dist/` y `apps/web` deja el sitio estático y `capynote.html` en `apps/web/dist/` con el informe de tamaños. |
 | Dev de la app web | `pnpm --filter capynote-web dev` | Servidor Vite en `127.0.0.1:5173` dentro del contenedor; para abrirlo desde el host, reenviar el puerto con `devcontainer-cli access forward 5173`. |
 | Build de la app web | `pnpm --filter capynote-web build` | Genera `apps/web/dist/index.html` (PWA con manifiesto y `sw.js`) y `apps/web/dist/capynote.html` autocontenido; imprime el tamaño crudo y gzip de cada archivo. |
 | Servir la app web | `pnpm --filter capynote-web preview` | Sirve `apps/web/dist/` en `127.0.0.1:4173`; reenviar el puerto con `devcontainer-cli access forward 4173`. El service worker y File System Access necesitan `http://localhost`/`https` (no `file://`). `capynote.html` también se puede abrir con doble clic desde el host. |
 | Build de bindings WASM | `pnpm --filter capynote-core-wasm build` | Compila `capynote-wasm` a wasm32 release, corre `wasm-bindgen --target web` en `packages/core-wasm/pkg/` y `wasm-opt -Oz` si hay binaryen 134+; informa tamaño crudo y gzip. |
+| Check del crate de escritorio | `cargo check -p capynote-desktop` | Necesita `libwebkit2gtk-4.1-dev` y las librerías de `.devcontainer-scripts/tauri-deps.sh`; valida el lado Rust y `tauri::generate_context!` contra `src-tauri/tauri.conf.json`. |
+| Tests del crate de escritorio | `cargo test -p capynote-desktop` | Escritura atómica, comprobación de versión, rutas de staging/borradores, apertura/guardado, comandos de historial con bundles fixture y tabla de códecs; sin levantar una ventana. |
+| Tests de `DesktopHost` | `pnpm --filter capynote-desktop test` | Vitest sobre `apps/desktop/ui/desktopHost.js` con `invoke` e `listen` simulados. |
+| Build de escritorio Linux | `cd apps/desktop && pnpm tauri build --bundles appimage` | Usa `@tauri-apps/cli` y las dependencias de Tauri del contenedor; deja el binario y el paquete en `target/release/bundle/`. |
 | Tests de bindings WASM | `pnpm --filter capynote-core-wasm test` | Vitest en Node sobre el WASM ya construido; requiere el build anterior. |
-| Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p capynote-core`, `cargo test -p capynote-history` o `cargo test -p capynote-wasm`; los tests de historial que usan el CLI `git` se saltan con aviso si falta. |
+| Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p capynote-core`, `cargo test -p capynote-history`, `cargo test -p capynote-wasm` o `cargo test -p capynote-desktop`; los tests de historial que usan el CLI `git` se saltan con aviso si falta. |
 | Lint de Rust | `cargo clippy --workspace -- -D warnings` | También `cargo fmt --all --check`. |
 | Core en WASM | `cargo check -p capynote-core --target wasm32-unknown-unknown` | Comprueba que el core no usa nada incompatible con WASM. |
 | Árbol WASM sin historial | `cargo tree -p capynote-wasm --target wasm32-unknown-unknown` | No debe incluir ningún crate `gix-*`; el historial vive solo en `capynote-history` nativo. |
 
-`target/`, `node_modules/`, `dist/` y `pkg/` son generados y no se commitean. macOS y Windows se validan en CI; en local se prueba Linux.
+`target/`, `node_modules/`, `dist/`, `pkg/` y `apps/desktop/src-tauri/gen/` (esquemas de Tauri) son generados y no se commitean. En el contenedor solo están instalados los objetivos `x86_64-unknown-linux-gnu` y `wasm32-unknown-unknown`; `cargo check -p capynote-desktop --target x86_64-pc-windows-msvc` (y los objetivos de Apple) se ejecutan en CI S7, igual que la validación real de macOS y Windows. En local se prueba Linux y, si las dependencias del contenedor lo permiten, el build `pnpm tauri build --bundles appimage`.
+
+El crate `apps/desktop/src-tauri` usa Tauri v2 con `tauri-plugin-dialog` y `tauri-plugin-clipboard-manager`; `apps/desktop/package.json` fija `@tauri-apps/api` y `@tauri-apps/cli`. El frontend actual es un `apps/desktop/ui/index.html` de marcador hasta que la parte B de S6 monte `packages/editor`.
 
 ### Cómo servir `apps/web`
 

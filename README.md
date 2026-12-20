@@ -2,11 +2,11 @@
 
 Editor de notas `.capynote`: texto con formato, tablas, imágenes, video, audio e historial de versiones en un solo archivo. Una sola base de código para:
 
-- **Escritorio:** Linux, macOS y Windows (Tauri v2), un archivo portable por sistema.
+- **Escritorio:** Linux, macOS y Windows (Tauri v2), un archivo portable por sistema, con escritura atómica, historial nativo, menú de macOS y asociación `.capynote`.
 - **Web sin servidor:** sitio estático o un único `capynote.html` que se abre con doble clic.
 - **capy:** el mismo editor como panel de notas.
 
-> **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4) y app web con `capynote.html` en `apps/web` (S5). El plan está en [`.docs/roadmap.md`](.docs/roadmap.md) y el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md).
+> **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4), app web con `capynote.html` en `apps/web` (S5) y app de escritorio Tauri v2 en `apps/desktop` (S6). El plan está en [`.docs/roadmap.md`](.docs/roadmap.md) y el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md).
 
 ## Uso de la app web
 
@@ -39,3 +39,14 @@ La app web es solo vista y edición: no tiene historial git y conserva `history.
 ## Licencia
 
 MIT. Ver [`LICENSE`](LICENSE).
+
+## Comandos rápidos
+
+Los comandos corren dentro del devcontainer (ver [`.docs/dev-environment.md`](.docs/dev-environment.md)):
+
+```bash
+cargo test --workspace
+cargo clippy --workspace -- -D warnings
+pnpm install && pnpm -r build && pnpm -r test
+cd apps/desktop && pnpm tauri build --bundles appimage
+```

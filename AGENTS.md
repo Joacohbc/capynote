@@ -5,7 +5,7 @@ Stack: Rust core compiled native and to WASM (`wasm-bindgen`), Svelte 5 editor, 
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish); the domain vocabulary is in `.docs/context.md`.
 
-**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-history` implements native-only git history on the gix crates (S2); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3); `packages/editor` is the reusable Svelte 5 note editor with `NoteHost`, pure JS model/editing modules, `--cn-*` theme and `es`/`en` i18n (S4); `apps/web` implements the WebHost, the static PWA and the self-contained `capynote.html` (S5).** Work follows `.docs/roadmap.md` point by point (C2, S6–S8, N1–N5). From S4 on, capy's `app/src/notes` is frozen except for bug fixes applied on both sides until S8.
+**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-history` implements native-only git history on the gix crates (S2); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3); `packages/editor` is the reusable Svelte 5 note editor with `NoteHost`, pure JS model/editing modules, `--cn-*` theme and `es`/`en` i18n (S4); `apps/web` implements the WebHost, the static PWA and the self-contained `capynote.html` (S5); `apps/desktop` implements the Tauri v2 desktop host and `DesktopHost` (S6).** Work follows `.docs/roadmap.md` point by point (C2, S7–S8, N1–N5). From S4 on, capy's `app/src/notes` is frozen except for bug fixes applied on both sides until S8.
 
 ## Where to look
 
@@ -43,8 +43,11 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Web app preview | `pnpm --filter capynote-web preview` (serves `apps/web/dist/`; forward port 4173) |
 | WASM bindings build | `pnpm --filter capynote-core-wasm build` (cargo wasm32 release + `wasm-bindgen --target web` + `wasm-opt -Oz` when binaryen 134+ is available; reports raw/gzip size) |
 | WASM bindings tests | `pnpm --filter capynote-core-wasm test` (after build; loads the wasm in Node) |
+| Desktop crate check/tests | `cargo check -p capynote-desktop` / `cargo test -p capynote-desktop` |
+| DesktopHost tests | `pnpm --filter capynote-desktop test` (Vitest, mocked `invoke`) |
+| Desktop Linux bundle | `cd apps/desktop && pnpm tauri build --bundles appimage` (inside the devcontainer) |
 | wasm-bindgen CLI (container only) | `cargo install wasm-bindgen-cli --version 0.2.130 --locked` |
-| Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core`, `cargo test -p capynote-history` or `cargo test -p capynote-wasm`; history git-CLI tests skip with a message if git is missing) |
+| Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core`, `cargo test -p capynote-history`, `cargo test -p capynote-wasm` or `cargo test -p capynote-desktop`; history git-CLI tests skip with a message if git is missing) |
 | Rust clippy | `cargo clippy --workspace -- -D warnings` |
 | Core WASM check | `cargo check -p capynote-core --target wasm32-unknown-unknown` |
 | WASM dependency check | `cargo tree -p capynote-wasm --target wasm32-unknown-unknown` (must not contain `gix-*`) |
@@ -56,7 +59,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 
 - `crates/capynote-core` owns the file: zip, limits, compatibility rules and history tree shape in pure Rust with no fs/OS access, native and `wasm32-unknown-unknown`; `crates/capynote-history` owns native-only git history on `gix-object`, `gix-pack`, `gix-hash` and `gix-zlib` and never compiles for wasm32.
 - `packages/editor` owns the document model, `doc.json ↔ note.md`, DOM and editing in JS: whatever runs on every keystroke stays in JS. `NoteEditor.svelte` splits into `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel` (rendered only when `features.history`) and `WarningsDialog`, with logic in pure `.js` modules.
-- The editor talks to its environment only through `NoteHost`; hosts (web, desktop, capy) just move bytes and add `actions`. `host.features.history` controls whether history UI exists at all.
+- The editor talks to its environment only through `NoteHost`; hosts (web, desktop, capy) just move bytes and add `actions`. `host.features.history` controls whether history UI exists at all. `apps/desktop` is the Tauri v2 DesktopHost: `ui/desktopHost.js` invokes native commands, the format stays in WASM and native history uses `capynote-history` with untrusted-bundle budgets.
 - The format always runs in WASM, on desktop too; history exists only in native hosts and the web build keeps `history.bundle` as untouched opaque bytes. Binaries cross as `Uint8Array`/`Blob`, never base64 or JSON (the only base64 is the build artifact inside `capynote.html`, decoded to `Uint8Array` before `init`).
 - Heavy pieces (WASM, Excalidraw, Mermaid, image processing) load on first use; nothing touches the network after load.
 
@@ -67,7 +70,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 - **Limits:** warning thresholds defined once in the core and read in JS through `limits()`; never copy a threshold into JS. Notes have no enforced limits; only device-safety checks block (unsafe paths, duplicates, insufficient free disk space, lying zip headers, writing over a newer version).
 - **No new block types:** new content (annotated images, diagrams) is an image chip with associated files.
 - **Core purity:** `capynote-core` never uses `std::fs`, network, `umask`, `/tmp`, `XDG_*` or hardcoded `/` separators; CI builds it for `wasm32-unknown-unknown`. `capynote-history` is equally in-memory (bytes in/out), not compiled for `wasm32`, and `capynote-wasm` never depends on it or on any `gix-*` crate.
-- **Host boundary:** the editor never imports Tauri, capy or browser file APIs directly; a new capability goes through `NoteHost` in every host. Skill `cn-add-host-capability`.
+- **Host boundary:** the editor never imports Tauri, capy or browser file APIs directly; a new capability goes through `NoteHost` in every host. Skill `cn-add-host-capability`. DesktopHost methods and raw binary IPC are documented in `.docs/architecture.md` §3; desktop writes are atomic with expected-version checks, dialogs/clipboard go through Rust-only plugins and the Tauri capability stays minimal (`core:event:default`).
 - **Untrusted input:** zips, bundles, SVG, `.excalidraw` and pasted content follow `.docs/security.md`; SVG is always shown as `<img>` from a blob.
 - **Offline:** CSP allows no external origin; Excalidraw fonts/assets are served from the build (`EXCALIDRAW_ASSET_PATH`).
 - **i18n:** every visible string goes through `t("Spanish literal")` with its English entry in the same change.

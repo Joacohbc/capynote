@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal desktop capability: the webview only listens to app events and calls the custom commands registered by the backend. Dialogs and clipboard are invoked from Rust, never directly from JS.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:default"
+  ]
+}

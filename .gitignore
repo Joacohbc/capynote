@@ -2,6 +2,7 @@ target/
 node_modules/
 dist/
 pkg/
+apps/desktop/src-tauri/gen/
 .docs/wayfinder/
 *.tmp
 .DS_Store

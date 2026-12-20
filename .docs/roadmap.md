@@ -21,7 +21,7 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: C2 (en paralelo) → S6 → S7 → S8. N1 ya no depende de S4 (puede ir en paralelo si no choca archivos); N2 después de C1 y S4; N3 después de N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: C2 (en paralelo) → S7 → S8. N1 ya no depende de S4 (puede ir en paralelo si no choca archivos); N2 después de C1 y S4; N3 después de N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy
 
@@ -33,8 +33,7 @@ Orden de dependencias: C2 (en paralelo) → S6 → S7 → S8. N1 ya no depende d
 
 ### Migración
 
-- **S6 — DesktopHost Tauri.** Escritura atómica, diálogos, asociación de `.capynote` (con capy instalado, capynote es la app por defecto en Linux), `Cmd`/`Ctrl` y menú nativo de macOS, tabla de códecs por plataforma con aviso en la interfaz. Host nativo del historial con `capynote-history`: checkpoints, salto, rehacer y exportación del bundle con presupuesto de memoria.
-- **S7 — CI y releases.** Matriz `ubuntu`/`macos`/`windows`: tests del core, del historial nativo y de las bindings WASM, comprobar que el árbol de `capynote-wasm` para wasm32 no incluye `gix-*`, `wasm-pack test --headless`, build Tauri, `.exe`, `.AppImage`, `.app` en `.dmg`/`.zip` (universal), deploy a Pages. Bench: latencia de tecla, abrir y guardar 20 adjuntos / 250 MB, tiempo hasta poder escribir en `capynote.html`. (S6)
+- **S7 — CI y releases.** Matriz `ubuntu`/`macos`/`windows`: tests del core, del historial nativo y de las bindings WASM, comprobar que el árbol de `capynote-wasm` para wasm32 no incluye `gix-*`, `wasm-pack test --headless`, build Tauri, `.exe`, `.AppImage`, `.app` en `.dmg`/`.zip` (universal), deploy a Pages. Bench: latencia de tecla, abrir y guardar 20 adjuntos / 250 MB, tiempo hasta poder escribir en `capynote.html`.
 - **S8 — capy consume capynote.** Core y editor por tag, historial nativo del core (`capynote-history`), borrar duplicados (incluida la regla de límites en dos lugares), `CapyHost` fino, actualizar los docs de capy con una decisión nueva (incluido el historial solo en hosts nativos y el aviso de 50 MB). (S7)
 
 ### Funciones nuevas (v1)

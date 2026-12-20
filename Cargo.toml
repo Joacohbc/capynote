@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/capynote-core", "crates/capynote-history", "crates/capynote-wasm"]
+members = ["crates/capynote-core", "crates/capynote-history", "crates/capynote-wasm", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +10,7 @@ license = "MIT"
 
 [workspace.dependencies]
 capynote-core = { path = "crates/capynote-core" }
+capynote-history = { path = "crates/capynote-history" }
 gix-hash = { version = "=0.29.0", default-features = false, features = ["sha1"] }
 gix-object = { version = "=0.67.0", default-features = false }
 gix-pack = { version = "=0.78.0", default-features = false, features = ["sha1"] }
