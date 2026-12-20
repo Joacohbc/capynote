@@ -22,7 +22,7 @@ Goal: before writing code, know the format rules, architectural boundaries and o
 | --- | --- |
 | Zip, `doc.json`, `meta.json`, versions, limits (`crates/capynote-core`) | `.docs/format.md` §1–§5, `.docs/architecture.md` D2, D5, D7; skill `cn-change-format`; agent `format-auditor` |
 | History, checkpoints, bundles, trailers | `.docs/format.md` §6, `.docs/architecture.md` D6, roadmap S2/N3; skill `cn-change-format` |
-| WASM bindings (`crates/capynote-wasm`) | `.docs/architecture.md` §2, §4, D3; `.docs/code-conventions.md` §1–§2 |
+| WASM bindings (`crates/capynote-wasm`, `packages/core-wasm`) | `.docs/architecture.md` §2, §5, D3, D13; `.docs/code-conventions.md` §1–§2 |
 | Editor model, markdown, DOM, paste, undo (`packages/editor`) | `.docs/architecture.md` §4, D2; `.docs/code-conventions.md` §3; `.docs/format.md` §5 |
 | `NoteHost`, web/desktop/capy hosts (`apps/*`) | `.docs/architecture.md` §3, D4, D8; skill `cn-add-host-capability` |
 | New attachment kinds (annotations, Excalidraw, Mermaid) | `.docs/format.md` §4, `.docs/architecture.md` D5, D10, roadmap N2/N4/N5; skill `cn-add-chip-kind` |

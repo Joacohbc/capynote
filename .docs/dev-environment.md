@@ -22,6 +22,15 @@ Módulos:
 
 `.devcontainer-scripts/tauri-deps.sh` (versionado en git) instala `libwebkit2gtk-4.1-dev`, GTK, `librsvg2-dev`, `librsvg2-bin`, `pkg-config`, `build-essential`, Xvfb, `xdotool` y utilidades de X11 que necesitan Tauri y las pruebas bajo Xvfb.
 
+Herramientas de WASM dentro del contenedor (nunca en el host):
+
+```bash
+# Versión que tiene que coincidir con el crate wasm-bindgen fijado en Cargo.lock
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+```
+
+El build de `core-wasm` consulta `wasm-bindgen --version` y falla si no coincide con `Cargo.lock`. `wasm-opt` es opcional: aplica `wasm-opt -Oz` si encuentra binaryen 134 o posterior y, si no, deja el WASM sin optimizar. El paquete `binaryen` de Ubuntu es más viejo y se omite.
+
 Todos los comandos se corren así:
 
 ```bash
@@ -33,10 +42,12 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Paso | Comando | Notas |
 | --- | --- | --- |
 | Dependencias del frontend | `pnpm install` | Desde la raíz del repo; actualiza `pnpm-lock.yaml` si cambian las versiones. |
-| Tests del frontend | `pnpm test` | Corre los tests de todos los paquetes del workspace (por ahora `packages/editor`). Un archivo: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`. |
+| Tests del frontend | `pnpm test` | Corre los tests de todos los paquetes del workspace (`packages/editor` y `packages/core-wasm`). Un archivo: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`. |
 | Lint del frontend | `pnpm lint` | Corre el control de imports y lo que agreguen los paquetes. |
-| Build del frontend | `pnpm build` | Compila cada paquete; `packages/editor` deja `dist/`. |
-| Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p capynote-core`. |
+| Build del frontend | `pnpm build` | Compila cada paquete; `packages/editor` deja `dist/` y `packages/core-wasm` genera `pkg/`. |
+| Build de bindings WASM | `pnpm --filter capynote-core-wasm build` | Compila `capynote-wasm` a wasm32 release, corre `wasm-bindgen --target web` en `packages/core-wasm/pkg/` y `wasm-opt -Oz` si hay binaryen 134+; informa tamaño crudo y gzip. |
+| Tests de bindings WASM | `pnpm --filter capynote-core-wasm test` | Vitest en Node sobre el WASM ya construido; requiere el build anterior. |
+| Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p capynote-core` o `cargo test -p capynote-wasm`. |
 | Lint de Rust | `cargo clippy --workspace -- -D warnings` | También `cargo fmt --all --check`. |
 | Core en WASM | `cargo check -p capynote-core --target wasm32-unknown-unknown` | Comprueba que el core no usa nada incompatible con WASM. |
 

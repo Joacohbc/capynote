@@ -23,7 +23,7 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: C2 (en paralelo) → (S2 ∥ S3 ∥ S4) → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de S2 y N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: C2 (en paralelo) → (S2 ∥ S4) → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de S2 y N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy
 
@@ -35,11 +35,10 @@ Orden de dependencias: C2 (en paralelo) → (S2 ∥ S3 ∥ S4) → (S5 ∥ S6) �
 
 ### Migración
 
-- **S2 — Historial.** Spike y después el git mínimo: blob/tree/commit (SHA-1 + zlib con `miniz_oxide`), `main` y `refs/capy/tip`, trailers, recorte a 80 commits y tope de tamaño de `history.bundle` (aplasta primero las versiones intermedias de cada adjunto). Tests: un bundle propio pasa `git bundle verify` y `git clone`; un bundle de capy se importa.
-- **S3 — `capynote-wasm`.** `wasm-bindgen`, objetivo < 300 KB gzip, tests en vitest con un `.capynote` de ejemplo; el historial se suma cuando S2 esté listo.
-- **S4 — `packages/editor`.** Mover `doc/dom/editing.js` y partir `NotePanel.svelte` (1758 líneas) en editor, barra, historial y chips; `NoteHost` con `actions`; variables `--cn-*`; i18n `es`/`en`. Desde aquí se congela `app/src/notes` en capy salvo bugs, que se arreglan en los dos lados hasta S8. (en paralelo a S3)
-- **S5 — WebHost.** File System Access / `<input type=file>`, OPFS, PWA, Pages y `capynote.html` con CSP por hashes, `'wasm-unsafe-eval'` y `worker-src blob:`. (S3 + S4)
-- **S6 — DesktopHost Tauri.** Escritura atómica, diálogos, asociación de `.capynote` (con capy instalado, capynote es la app por defecto en Linux), `Cmd`/`Ctrl` y menú nativo de macOS, tabla de códecs por plataforma con aviso en la interfaz. (S3 + S4, en paralelo a S5)
+- **S2 — Historial.** Spike y después el git mínimo: blob/tree/commit (SHA-1 + zlib con `miniz_oxide`), `main` y `refs/capy/tip`, trailers, recorte a 80 commits y tope de tamaño de `history.bundle` (aplasta primero las versiones intermedias de cada adjunto). Tests: un bundle propio pasa `git bundle verify` y `git clone`; un bundle de capy se importa. Las bindings WASM ya exponen el bundle como bytes opacos; el historial se suma cuando S2 esté listo.
+- **S4 — `packages/editor`.** Mover `doc/dom/editing.js` y partir `NotePanel.svelte` (1758 líneas) en editor, barra, historial y chips; `NoteHost` con `actions`; variables `--cn-*`; i18n `es`/`en`. Desde aquí se congela `app/src/notes` en capy salvo bugs, que se arreglan en los dos lados hasta S8.
+- **S5 — WebHost.** File System Access / `<input type=file>`, OPFS, PWA, Pages y `capynote.html` con CSP por hashes, `'wasm-unsafe-eval'` y `worker-src blob:`. (S4)
+- **S6 — DesktopHost Tauri.** Escritura atómica, diálogos, asociación de `.capynote` (con capy instalado, capynote es la app por defecto en Linux), `Cmd`/`Ctrl` y menú nativo de macOS, tabla de códecs por plataforma con aviso en la interfaz. (S4, en paralelo a S5)
 - **S7 — CI y releases.** Matriz `ubuntu`/`macos`/`windows`: tests del core, `wasm-pack test --headless`, build Tauri, `.exe`, `.AppImage`, `.app` en `.dmg`/`.zip` (universal), deploy a Pages. Bench: latencia de tecla, abrir y guardar 20 adjuntos / 250 MB, tiempo hasta poder escribir en `capynote.html`. (S5 + S6)
 - **S8 — capy consume capynote.** Core y editor por tag, historial del core, borrar duplicados (incluida la regla de límites en dos lugares), `CapyHost` fino, actualizar los docs de capy con una decisión nueva. (S7)
 
@@ -51,7 +50,7 @@ Orden de dependencias: C2 (en paralelo) → (S2 ∥ S3 ∥ S4) → (S5 ∥ S6) �
 
 ### Funciones nuevas (después de v1)
 
-- **N4 — Diagramas con Excalidraw** ([D10](architecture.md#5-decisiones)).
+- **N4 — Diagramas con Excalidraw** ([D10](architecture.md#6-decisiones)).
   - Chip de imagen: `archivePath` → `assets/NN-diagrama.svg`; archivo asociado `assets/NN-diagrama.excalidraw` (escena, fuente de verdad, se abre en excalidraw.com y se importa al revés).
   - Un clic abre Excalidraw a pantalla completa; al cerrar se regenera el SVG con `exportToSvg`. Montado en su propio root de React.
   - Solo el compilado: pnpm con versión fija en el lockfile, chunk aparte en `dist/`.

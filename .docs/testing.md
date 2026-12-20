@@ -1,6 +1,6 @@
 # Testing
 
-> **Estado:** S0 deja el workspace y las suites mínimas; S1 suma las pruebas unitarias y golden de `capynote-core` y sus fixtures de capy. Esta es la estrategia que cada punto del [roadmap](roadmap.md) tiene que cumplir; los comandos están en [dev-environment.md](dev-environment.md).
+> **Estado:** S0 deja el workspace y las suites mínimas; S1 suma las pruebas unitarias y golden de `capynote-core` y sus fixtures de capy; S3 suma las bindings WASM probadas en Node con Vitest. Esta es la estrategia que cada punto del [roadmap](roadmap.md) tiene que cumplir; los comandos están en [dev-environment.md](dev-environment.md).
 
 Todo se compila y prueba dentro del devcontainer; nada se instala en el host. macOS y Windows se prueban en CI.
 
@@ -12,7 +12,7 @@ Todo se compila y prueba dentro del devcontainer; nada se instala en el host. ma
 | Core: compatibilidad | Unit | Las 5 reglas de [format.md §4](format.md#4-reglas-de-compatibilidad): versión futura en solo lectura, campos desconocidos de bloques y chips, archivos asociados conservados, avisos que no bloquean y bloqueos de seguridad |
 | Core: salida estable | Golden, reloj fijo | Los fixtures de capy salen byte-idénticos |
 | Core: historial | Unit + `git` real en el devcontainer | Checkpoint, ir y rehacer, recorte a 80, tope de tamaño, trailers; el bundle pasa `git bundle verify` y `git clone`; un bundle de capy se importa |
-| Core en WASM | `wasm-pack test --headless` | Las mismas funciones compiladas a WASM |
+| Core en WASM | Unit en Rust + Vitest en Node | El glue de `capynote-wasm` en Rust nativo; el paquete `core-wasm` carga el WASM compilado y prueba fixtures golden (pack byte a byte y open), v5 solo lectura, cabecera zip que miente y `sourceVersion` faltante en pack |
 | Editor | Vitest + happy-dom | `doc.json ↔ DOM`, golden completo de `note.md` y `doc.json`, pegar, autoformato, deshacer |
 | Hosts | Vitest con un `NoteHost` falso | El editor no llama a nada fuera de `NoteHost` |
 | Offline | Navegador con la red cortada | Abrir, editar y guardar (y, desde N4, un diagrama) sin peticiones externas |
@@ -44,3 +44,13 @@ Para regenerarlos (sin modificar archivos versionados de capy):
 2. Correrlo dentro del devcontainer de capy: `devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capy && cargo run -p capy-note --example capynote_fixtures'` desde el checkout de capy.
 3. Copiar `target/capynote-fixtures/` a `crates/capynote-core/tests/fixtures/` y borrar el ejemplo temporal. `git -C <checkout de capy> status` tiene que quedar limpio.
 4. Correr `cargo test -p capynote-core` dentro del devcontainer de capynote.
+
+## 4. Bindings WASM
+
+`crates/capynote-wasm` tiene tests unitarios nativos para el glue (`cargo test -p capynote-wasm`). El paquete `packages/core-wasm` compila el WASM y lo prueba en Node con Vitest:
+
+1. `pnpm install` en la raíz.
+2. `pnpm --filter capynote-core-wasm build` compila `cargo build --target wasm32-unknown-unknown --release -p capynote-wasm`, verifica que `wasm-bindgen --version` coincida con `Cargo.lock`, ejecuta `wasm-bindgen --target web` en `packages/core-wasm/pkg/` y pasa `wasm-opt -Oz` si hay binaryen 134 o posterior; informa el tamaño crudo y gzip y falla si supera 300 KB gzip.
+3. `pnpm --filter capynote-core-wasm test` carga `pkg/capynote_core_wasm_bg.wasm` en Node y prueba los cinco fixtures golden (`v3-text`, `v3-images`, `v4-media`, `v4-associated`, `v3-history`), la ruta de solo lectura de una nota v5, la cabecera zip que miente, el presupuesto de memoria, `sourceVersion` faltante en `pack`, los límites y los umbrales. El glue de `crates/capynote-wasm` prueba el presupuesto con un zip sintético y un tope inyectable.
+
+Desde la raíz, `pnpm -r build && pnpm -r test` construye y prueba todos los paquetes en ese orden. Los archivos generados de `packages/core-wasm/pkg/` quedan ignorados por git.

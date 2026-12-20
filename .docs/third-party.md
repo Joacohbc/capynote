@@ -68,3 +68,35 @@ Inventario obtenido con `cargo tree -p capynote-core -e normal` (nativo y `wasm3
 | `arbitrary` | 1.5.0 | MIT OR Apache-2.0 | Opcional de `zip` en el lock, no activa |
 | `derive_arbitrary` | 1.5.0 | MIT OR Apache-2.0 | Opcional transitiva de `arbitrary`, no activa |
 | `crossbeam-utils` | 0.8.23 | MIT OR Apache-2.0 | Opcional de `zip` en el lock, no activa |
+
+## 4. Dependencias agregadas en S3
+
+Versiones resueltas en `Cargo.lock`. `capynote-wasm` agrega `wasm-bindgen`, `js-sys`, `serde` y `serde_json` (estos dos últimos ya estaban en S1) y usa `zip` como dependencia de desarrollo para los tests del glue; `capynote-core` no cambia. `wasm-bindgen-cli` y `wasm-opt` se usan solo al compilar dentro del devcontainer y no se distribuyen.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `wasm-bindgen` | 0.2.130 | MIT OR Apache-2.0 | Exportar el core a JS como módulo ES |
+| `js-sys` | 0.3.107 | MIT OR Apache-2.0 | Construir objetos, arreglos, `Error`, `Uint8Array` y `Reflect.set` desde Rust |
+
+### Transitivas de las bindings WASM
+
+Inventario obtenido con `cargo tree -p capynote-wasm --target wasm32-unknown-unknown -e normal,build` y licencias de `cargo metadata --format-version 1 --locked`. Las versiones son las de `Cargo.lock`.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 | Proc-macro de `#[wasm_bindgen]` |
+| `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 | Soporte de la proc-macro de `wasm-bindgen` |
+| `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 | Tipos y metadatos compartidos de `wasm-bindgen` |
+| `rustversion` | 1.0.23 | MIT OR Apache-2.0 | Dependencia de build de `wasm-bindgen` |
+| `futures-core` | 0.3.34 | MIT OR Apache-2.0 | Dependencia de `js-sys` |
+| `futures-task` | 0.3.34 | MIT OR Apache-2.0 | Dependencia de `js-sys` |
+| `futures-util` | 0.3.34 | MIT OR Apache-2.0 | Dependencia de `js-sys` |
+| `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT | Dependencia de `futures-util` |
+| `slab` | 0.4.12 | MIT | Dependencia de `futures-util` |
+
+### Herramientas de compilación WASM
+
+| Herramienta | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `wasm-bindgen-cli` | 0.2.130 | MIT OR Apache-2.0 | Genera el módulo ES y el `.wasm` en `packages/core-wasm/pkg/`; se instala dentro del devcontainer |
+| `binaryen` (`wasm-opt`) | 134 | Apache-2.0 | Opcional para `wasm-opt -Oz`; se usa solo si está disponible y es compatible |

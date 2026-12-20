@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado:** diseño acordado, workspace armado (S0) y núcleo del formato en memoria (S1). El historial (S2), las bindings WASM (S3) y el editor (S4) todavía no existen. Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
+> **Estado:** diseño acordado, workspace armado (S0), núcleo del formato en memoria (S1) y bindings WASM (S3). El historial (S2) y el editor (S4) todavía no existen. Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
 
 ## 1. Vista general
 
@@ -18,7 +18,8 @@ flowchart LR
 | Módulo | Responsabilidad | No hace |
 | --- | --- | --- |
 | `crates/capynote-core` | Zip en memoria (`open`, `inspect`, `pack`, `source_version`), umbrales en `limits()`, avisos al editar (`threshold_warnings`), estimación de memoria, `history.bundle` a demanda (`bundle_bytes`) y validación de la forma del árbol del historial (`TreeShape`); en S2 suma el historial git en Rust puro | Acceso a disco, red, reloj o APIs del SO; compila nativo y a `wasm32-unknown-unknown` |
-| `crates/capynote-wasm` | Expone el core al navegador con `wasm-bindgen`: `open`, `pack`, `validate`, `limits`, `history.*` | Lógica propia |
+| `crates/capynote-wasm` | Expone el core a JS con `wasm-bindgen` (objetivo `web`, módulo ES): `open`, `assetBytes`, `bundleBytes`, `inspect`, `sourceVersion`, `limits`, `thresholdWarnings`, `pack`; el historial viaja como bundle opaco por índice | Lógica propia del formato; la validación de entrada y el armado de respuestas viven en `src/glue.rs` |
+| `packages/core-wasm` | Módulo ES que envuelve el WASM generado en `pkg/` (ignorado por git) y expone la API pública al editor; `scripts/build.mjs` compila el crate, corre `wasm-bindgen --target web` y `wasm-opt -Oz` si hay binaryen compatible | Lógica del formato; binarios por JSON, base64 o arreglos de números |
 | `packages/editor` | Editor Svelte 5: modelo del documento, `doc.json ↔ note.md`, DOM, edición, deshacer | Llamar a Tauri, al disco o a la red; solo habla con `NoteHost` |
 | `apps/web` | WebHost + build estático, PWA y `capynote.html` | — |
 | `apps/desktop` | DesktopHost Tauri v2 | Lógica del formato |
@@ -45,7 +46,23 @@ flowchart LR
 - **Offline:** ninguna petición de red después de cargar; CSP sin orígenes externos.
 - **Multiplataforma:** el core no usa `umask`, `/tmp`, `XDG_*`, permisos Unix ni separadores `/` fijos.
 
-## 5. Decisiones
+## 5. Bindings WASM
+
+- **Crate:** `crates/capynote-wasm` es glue fina sobre `capynote-core`; `src/glue.rs` valida la entrada de `pack` y arma las respuestas, con tests unitarios en Rust. `src/history.rs` es el punto de extensión del historial: hoy el bundle viaja como bytes opacos y se lee por índice; S2 agrega checkpoint y restauración al lado de ese paso directo.
+- **Paquete JS:** `packages/core-wasm` publica `index.js` como módulo ES. `pnpm --filter capynote-core-wasm build` corre `cargo build --target wasm32-unknown-unknown --release -p capynote-wasm`, verifica que `wasm-bindgen --version` coincida con el crate fijado en `Cargo.lock` y ejecuta `wasm-bindgen --target web` hacia `packages/core-wasm/pkg/` (generado e ignorado por git); después aplica `wasm-opt -Oz` si encuentra una versión compatible (binaryen 134 o posterior; las anteriores no soportan tablas externref). El script informa el tamaño crudo y gzip y falla si supera 300 KB gzip.
+- **Inicialización:** `await init(source?)` carga el WASM una vez. En el navegador se omite `source` y el módulo generado resuelve el `.wasm` por `import.meta.url`; en Node los tests le pasan los bytes porque `fetch` no lee `file://`.
+- **API:** nombres camelCase en JS y errores del core como `Error` de JS con el mensaje en español tal cual.
+  - `open(bytes: Uint8Array)` devuelve `{ markdown, docJson, title, meta, sourceVersion, readOnlyReason, assets: [{ path, name, sizeBytes, index }], history: { index, sizeBytes } | null }`. `docJson` y `readOnlyReason` son `null` cuando no aplican; `history` describe la entrada de `history.bundle` sin materializarla.
+  - `assetBytes(bytes, index)` y `bundleBytes(bytes, index)` devuelven `Uint8Array` leyendo la entrada del zip por su índice.
+  - `inspect(bytes)` devuelve el resultado de `inspect` del core (incluidos `warnings`) más `neededBytes` y `neededMemory`.
+  - `sourceVersion(bytes)` devuelve un número; si supera `limits().maxDocVersion` la nota entra por el camino de solo lectura.
+  - `limits()` devuelve el objeto de umbrales y extensiones del core más `wasmMemoryBudget`.
+  - `thresholdWarnings(before, after)` recibe dos snapshots y devuelve los avisos que cruzan un umbral.
+  - `pack(input, assets: Uint8Array[], bundle?: Uint8Array)` devuelve `Uint8Array`. `input` es un objeto JS sin campos binarios (`markdown`, `docJson`, `meta`, `title`, `sourceVersion` obligatorio, `clockMs` y `assets: [{ exportName }]`); el wrapper pasa `markdown`, `docJson` y `meta` como argumentos de texto separados a WASM y solo serializa a JSON los metadatos chicos (`title`, `sourceVersion`, `clockMs` y los nombres de adjuntos). Los bytes de cada adjunto y el bundle viajan como argumentos `Uint8Array` separados, en el mismo orden. Nunca se pasan binarios por JSON, base64 ni arreglos de números.
+- **Copias y memoria:** el zip queda una sola vez en JS (`Uint8Array`); ninguna llamada guarda una copia en WASM entre llamadas. Cada función copia el archivo completo una vez de JS a la memoria lineal de WASM al entrar (`&[u8]`) y lo libera al salir: `open`, `inspect` y `sourceVersion` pagan una copia del zip aunque hagan varias pasadas internas; `assetBytes` y `bundleBytes` copian el zip entero una vez por llamada más los bytes del adjunto o bundle que devuelven; `pack` copia cada adjunto y el bundle una vez hacia WASM y el zip resultante una vez hacia JS. Las respuestas de texto (`markdown`, `docJson`, `meta`, `title`) se copian una vez como UTF-8. En `pack`, `markdown`, `docJson` y `meta` se copian una sola vez de JS a WASM como `String` UTF-8 y se mueven al core sin escape JSON ni copia extra; solo los metadatos chicos y los snapshots de `thresholdWarnings` usan texto JSON.
+- **Presupuesto de memoria:** wasm32 tiene 4 GiB de espacio de direcciones y la memoria lineal no se reduce al liberar: tras una operación grande el máximo alcanzado queda reservado hasta recargar la instancia. `WASM_MEMORY_BUDGET` fija 3 GiB y se expone como `limits().wasmMemoryBudget` para que los hosts lo sumen a su chequeo de memoria. Antes de materializar, `open`, `assetBytes` y `bundleBytes` rechazan con el error español «la nota no entra en la memoria del navegador» si el tamaño del zip más los tamaños declarados de sus entradas (los del zip, con el lector contado protegiendo cabeceras que mienten) supera el presupuesto; `pack` hace lo mismo con la suma de las entradas (texto, metadatos, adjuntos y bundle) más la estimación del zip de salida. Así se evita el `RuntimeError: unreachable` que deja la instancia inservible.
+
+## 6. Decisiones
 
 | # | Decisión | Por qué |
 | --- | --- | --- |
@@ -61,3 +78,4 @@ flowchart LR
 | D10 | Diagramas con `@excalidraw/excalidraw` compilado, cargado a demanda y sin red | Es la única forma de que se vea y funcione como Excalidraw; React queda aislado en su chunk y el editor de texto no cambia de velocidad. |
 | D11 | Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([skill `cn-orchestrate`](../.agents/skills/cn-orchestrate/SKILL.md)) | Implementación barata y revisión fuerte: Opus prepara, audita y corrige; DeepSeek escribe. |
 | D12 | Builds de macOS y Windows sin firmar en v1 | Firmar cuesta una cuenta de Apple y un certificado; se documenta cómo abrirlos. |
+| D13 | `wasm-bindgen` con objetivo `web` (módulo ES) generado en `packages/core-wasm/pkg/` y envuelto por `packages/core-wasm/index.js`; el archivo cruza como `Uint8Array` una vez por llamada | El paquete se importa directo en navegador, WebView de escritorio y Vitest en Node sin framework extra; mantiene el binario fuera de JSON y acota las copias a una por llamada |

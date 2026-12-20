@@ -15,7 +15,7 @@ El formato es un contrato entre capy y capynote: los dos leen y escriben exactam
 - **Bloques:** `paragraph`, `heading` (`level` 1–6), `bullet`, `numbered` y `check` (con `indent` 0–4; `check` lleva `checked`), `quote`, `codeblock`, `table` (`rows[r][c]` con runs) y `divider`.
 - **Runs:** `{ type: "text", text, bold, italic, underline, strike, code, link }` o el chip `{ type: "chip", id, archivePath, assetName, caption, width, height, sizeBytes, media? }`.
 - **Al abrir** se usa `doc.json`; si falta, se parsea `note.md`.
-- **Compresión:** zip + deflate. Se descartó zstd ([architecture.md D7](architecture.md#5-decisiones)).
+- **Compresión:** zip + deflate. Se descartó zstd ([architecture.md D7](architecture.md#6-decisiones)).
 
 ## 2. Versiones
 
@@ -41,7 +41,7 @@ Una nota no tiene límites obligatorios de contenido: puede superar estos valore
 | Archivo / descomprimido | 250 MB / 300 MB |
 | Ratio de compresión | 100:1 |
 
-Los umbrales tienen un solo dueño: el core en Rust. JS los lee de `limits()` y nunca los copia ([architecture.md D2](architecture.md#5-decisiones)).
+Los umbrales tienen un solo dueño: el core en Rust. JS los lee de `limits()` y nunca los copia ([architecture.md D2](architecture.md#6-decisiones)).
 
 Solo bloquea lo que pone en riesgo el dispositivo o la integridad de los datos:
 

@@ -5,7 +5,7 @@ Stack: Rust core compiled native and to WASM (`wasm-bindgen`), Svelte 5 editor, 
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish); the domain vocabulary is in `.docs/context.md`.
 
-**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1).** Work follows `.docs/roadmap.md` point by point (C2, S2–S8, N1–N5).
+**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3).** Work follows `.docs/roadmap.md` point by point (C2, S2, S4–S8, N1–N5).
 
 ## Where to look
 
@@ -36,7 +36,10 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Frontend tests | `pnpm test` (one file: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`) |
 | Frontend lint | `pnpm lint` |
 | Frontend build | `pnpm build` |
-| Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core`) |
+| WASM bindings build | `pnpm --filter capynote-core-wasm build` (cargo wasm32 release + `wasm-bindgen --target web` + `wasm-opt -Oz` when binaryen 134+ is available; reports raw/gzip size) |
+| WASM bindings tests | `pnpm --filter capynote-core-wasm test` (after build; loads the wasm in Node) |
+| wasm-bindgen CLI (container only) | `cargo install wasm-bindgen-cli --version 0.2.130 --locked` |
+| Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core` or `cargo test -p capynote-wasm`) |
 | Rust clippy | `cargo clippy --workspace -- -D warnings` |
 | Core WASM check | `cargo check -p capynote-core --target wasm32-unknown-unknown` |
 | Full build | `pnpm build && cargo build --workspace` |
