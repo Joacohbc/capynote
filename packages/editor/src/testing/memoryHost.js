@@ -105,8 +105,8 @@ export function createMemoryHost(options = {}) {
         currentFile = { path, bytes };
         return { path };
       },
-      async stageAsset({ name, bytes }) {
-        const data = toBytes(bytes);
+      async stageAsset({ name, bytes, blob }) {
+        const data = blob ? new Uint8Array(await blob.arrayBuffer()) : toBytes(bytes);
         seq += 1;
         const stagedName = `staged-${seq}-${name}`;
         staged.set(stagedName, data);

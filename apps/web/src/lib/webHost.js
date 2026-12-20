@@ -1,0 +1,212 @@
+// WebHost: NoteHost implementation for the static web app. It moves bytes and blobs only; the
+// format always runs in WASM and the web build never has git history.
+import { checkArchiveSize, limits as wasmLimits } from "capynote-core-wasm";
+import { t } from "capynote-editor";
+import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.js";
+import {
+  openWithFsa,
+  openWithInput,
+  pickMediaWithInput,
+  saveWithDownload,
+  saveWithFsa,
+} from "@/lib/fsAccess.js";
+import { extensionFromMime, stagedNameFor } from "@/lib/names.js";
+import { openWebStorage } from "@/lib/storage.js";
+
+function isBlob(value) {
+  return Boolean(value)
+    && typeof value === "object"
+    && typeof value.slice === "function"
+    && typeof value.arrayBuffer === "function"
+    && typeof value.size === "number";
+}
+
+function toBlob(env, { bytes, blob }) {
+  if (isBlob(blob)) return blob;
+  const BlobCtor = env.Blob ?? Blob;
+  return new BlobCtor([bytes ?? new Uint8Array()]);
+}
+
+export async function chooseNoteFile({ env = globalThis } = {}) {
+  const capabilities = detectCapabilities(env);
+  if (selectFileIoMode(capabilities) === "fsa") return openWithFsa(env);
+  return openWithInput(env);
+}
+
+export function createWebHost({
+  env = globalThis,
+  initialFile = null,
+  onNotice = () => {},
+  getLimits = () => wasmLimits(),
+  checkSize = checkArchiveSize,
+  storage = null,
+} = {}) {
+  const capabilities = detectCapabilities(env);
+  const ioMode = selectFileIoMode(capabilities);
+  const urlApi = env.URL ?? URL;
+  const storagePromise = storage ? Promise.resolve(storage) : openWebStorage(env, capabilities);
+  const stagedRecords = new Map();
+  const urls = new Map();
+  let stagedKeys = [];
+  let seq = 0;
+  let fileHandle = initialFile?.handle ?? null;
+  let sourceFile = initialFile?.file ?? null;
+
+  function notice(message) {
+    onNotice(String(message));
+  }
+
+  function systemConfirm(request) {
+    return Promise.resolve(Boolean(env.confirm?.(request?.message ?? "")));
+  }
+
+  async function clipboardReadImage() {
+    if (!capabilities.clipboardImage) return null;
+    const clipboard = env.navigator?.clipboard;
+    if (!clipboard?.read) return null;
+    try {
+      const items = await clipboard.read();
+      for (const item of items ?? []) {
+        for (const type of item.types ?? []) {
+          if (!String(type).startsWith("image/")) continue;
+          const blob = await item.getType(type);
+          return {
+            blob,
+            type,
+            name: `clipboard.${extensionFromMime(type)}`,
+          };
+        }
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  async function readClipboardText() {
+    const clipboard = env.navigator?.clipboard;
+    if (!clipboard?.readText) return "";
+    try {
+      return await clipboard.readText();
+    } catch {
+      return "";
+    }
+  }
+
+  async function writeClipboardText(text) {
+    const clipboard = env.navigator?.clipboard;
+    if (!clipboard?.writeText) return;
+    try {
+      await clipboard.writeText(String(text));
+    } catch {
+      // Clipboard permissions may be denied; copying is best-effort.
+    }
+  }
+
+  const host = {
+    capabilities,
+    ioMode,
+    bytes: {
+      async openFile() {
+        if (!sourceFile) return null;
+        const file = sourceFile;
+        if (typeof file.size === "number") checkSize(file.size, getLimits());
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        checkSize(bytes.byteLength, getLimits());
+        return {
+          path: initialFile?.path || file.name || "nota.capynote",
+          bytes,
+        };
+      },
+      async saveFile({ path, bytes }) {
+        if (ioMode === "fsa") {
+          const target = await saveWithFsa(env, fileHandle, { path, bytes });
+          fileHandle = target;
+          return { path: target.name || path };
+        }
+        return saveWithDownload(env, { path, bytes });
+      },
+      async stageAsset({ name, bytes, blob }) {
+        const data = toBlob(env, { bytes, blob });
+        seq += 1;
+        const stagedName = stagedNameFor(seq, name);
+        const storageAdapter = await storagePromise;
+        await storageAdapter.put(stagedName, data);
+        stagedKeys.push(stagedName);
+        stagedRecords.set(stagedName, { name, sizeBytes: data.size, blob: data });
+        return { stagedName, sizeBytes: data.size };
+      },
+      async readAsset(stagedName) {
+        const record = stagedRecords.get(stagedName);
+        let blob = record?.blob ?? null;
+        if (!blob) {
+          const storageAdapter = await storagePromise;
+          blob = await storageAdapter.get(stagedName);
+        }
+        if (!blob) throw new Error(`no se encontró ${stagedName}`);
+        return new Uint8Array(await blob.arrayBuffer());
+      },
+      async headOf(stagedName, maxBytes = 65536) {
+        const record = stagedRecords.get(stagedName);
+        let blob = record?.blob ?? null;
+        if (!blob) {
+          const storageAdapter = await storagePromise;
+          blob = await storageAdapter.get(stagedName);
+        }
+        if (!blob) throw new Error(`no se encontró ${stagedName}`);
+        const head = blob.slice(0, Math.max(0, Number(maxBytes) || 0));
+        return new Uint8Array(await head.arrayBuffer());
+      },
+      async urlFor(stagedName) {
+        if (urls.has(stagedName)) return urls.get(stagedName);
+        const record = stagedRecords.get(stagedName);
+        let blob = record?.blob ?? null;
+        if (!blob) {
+          const storageAdapter = await storagePromise;
+          blob = await storageAdapter.get(stagedName);
+        }
+        if (!blob) throw new Error(`no se encontró ${stagedName}`);
+        const url = urlApi.createObjectURL(blob);
+        urls.set(stagedName, url);
+        return url;
+      },
+      async pickFile(options = {}) {
+        return pickMediaWithInput(env, options);
+      },
+    },
+    system: {
+      clipboard: {
+        readText: readClipboardText,
+        writeText: writeClipboardText,
+        readImage: clipboardReadImage,
+      },
+      t: (text, params) => t(text, params),
+      notice,
+      confirm: systemConfirm,
+    },
+    // NoteEditor also accepts top-level aliases for hosts that expose the contract at the root.
+    t: (text, params) => t(text, params),
+    notice,
+    confirm: systemConfirm,
+    features: {
+      history: false,
+      clipboardImage: capabilities.clipboardImage,
+      nativeConfirm: false,
+    },
+    async dispose() {
+      for (const url of urls.values()) {
+        try { urlApi.revokeObjectURL(url); } catch {}
+      }
+      urls.clear();
+      stagedRecords.clear();
+      const keys = stagedKeys;
+      stagedKeys = [];
+      try {
+        const storageAdapter = await storagePromise;
+        for (const key of keys) await storageAdapter.delete(key);
+      } catch {}
+    },
+  };
+
+  return host;
+}

@@ -1,0 +1,16 @@
+{
+  "name": "capynote",
+  "short_name": "capynote",
+  "description": "Editor de notas .capynote sin servidor.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

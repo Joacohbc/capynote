@@ -5,7 +5,7 @@ Stack: Rust core compiled native and to WASM (`wasm-bindgen`), Svelte 5 editor, 
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish); the domain vocabulary is in `.docs/context.md`.
 
-**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-history` implements native-only git history on the gix crates (S2); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3); `packages/editor` is the reusable Svelte 5 note editor with `NoteHost`, pure JS model/editing modules, `--cn-*` theme and `es`/`en` i18n (S4).** Work follows `.docs/roadmap.md` point by point (C2, S5–S8, N1–N5). From S4 on, capy's `app/src/notes` is frozen except for bug fixes applied on both sides until S8.
+**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-history` implements native-only git history on the gix crates (S2); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3); `packages/editor` is the reusable Svelte 5 note editor with `NoteHost`, pure JS model/editing modules, `--cn-*` theme and `es`/`en` i18n (S4); `apps/web` implements the WebHost, the static PWA and the self-contained `capynote.html` (S5).** Work follows `.docs/roadmap.md` point by point (C2, S6–S8, N1–N5). From S4 on, capy's `app/src/notes` is frozen except for bug fixes applied on both sides until S8.
 
 ## Where to look
 
@@ -37,7 +37,10 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Frontend deps | `pnpm install` (root) |
 | Frontend tests | `pnpm test` (one file: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`) |
 | Frontend lint | `pnpm lint` |
-| Frontend build | `pnpm build` |
+| Frontend build | `pnpm build` (includes `apps/web`: static PWA in `apps/web/dist/` and `apps/web/dist/capynote.html`; reports raw/gzip sizes) |
+| Web app dev | `pnpm --filter capynote-web dev` (forward port 5173 with `devcontainer-cli access forward 5173`) |
+| Web app build | `pnpm --filter capynote-web build` |
+| Web app preview | `pnpm --filter capynote-web preview` (serves `apps/web/dist/`; forward port 4173) |
 | WASM bindings build | `pnpm --filter capynote-core-wasm build` (cargo wasm32 release + `wasm-bindgen --target web` + `wasm-opt -Oz` when binaryen 134+ is available; reports raw/gzip size) |
 | WASM bindings tests | `pnpm --filter capynote-core-wasm test` (after build; loads the wasm in Node) |
 | wasm-bindgen CLI (container only) | `cargo install wasm-bindgen-cli --version 0.2.130 --locked` |
@@ -54,7 +57,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 - `crates/capynote-core` owns the file: zip, limits, compatibility rules and history tree shape in pure Rust with no fs/OS access, native and `wasm32-unknown-unknown`; `crates/capynote-history` owns native-only git history on `gix-object`, `gix-pack`, `gix-hash` and `gix-zlib` and never compiles for wasm32.
 - `packages/editor` owns the document model, `doc.json ↔ note.md`, DOM and editing in JS: whatever runs on every keystroke stays in JS. `NoteEditor.svelte` splits into `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel` (rendered only when `features.history`) and `WarningsDialog`, with logic in pure `.js` modules.
 - The editor talks to its environment only through `NoteHost`; hosts (web, desktop, capy) just move bytes and add `actions`. `host.features.history` controls whether history UI exists at all.
-- The format always runs in WASM, on desktop too; history exists only in native hosts and the web build keeps `history.bundle` as untouched opaque bytes. Binaries cross as `Uint8Array`/`Blob`, never base64 or JSON.
+- The format always runs in WASM, on desktop too; history exists only in native hosts and the web build keeps `history.bundle` as untouched opaque bytes. Binaries cross as `Uint8Array`/`Blob`, never base64 or JSON (the only base64 is the build artifact inside `capynote.html`, decoded to `Uint8Array` before `init`).
 - Heavy pieces (WASM, Excalidraw, Mermaid, image processing) load on first use; nothing touches the network after load.
 
 ## MUST

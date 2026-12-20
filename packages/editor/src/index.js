@@ -2,7 +2,7 @@
 import "@/theme.css";
 
 export { default as NoteEditor } from "@/NoteEditor.svelte";
-export { defaultCore, initCore, isCoreReady, limits, open, inspect, pack, assetBytes, bundleBytes, thresholdWarnings } from "@/core.js";
+export { defaultCore, initCore, isCoreReady, limits, open, inspect, pack, assetBytes, bundleBytes, thresholdWarnings, checkArchiveSize } from "@/core.js";
 export { t, tn, setLang, getLang, resolveLang, createTranslator } from "@/i18n.js";
 export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.js";
 export {

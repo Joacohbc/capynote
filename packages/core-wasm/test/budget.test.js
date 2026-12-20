@@ -24,7 +24,7 @@ vi.mock("../pkg/capynote_core_wasm.js", () => ({
   pack: wasm.pack,
 }));
 
-import { assetBytes, bundleBytes, open, pack } from "../index.js";
+import { assetBytes, bundleBytes, inspect, open, pack, sourceVersion } from "../index.js";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -40,6 +40,10 @@ describe("pre-call budget checks", () => {
     expect(wasm.open).not.toHaveBeenCalled();
     expect(wasm.assetBytes).not.toHaveBeenCalled();
     expect(wasm.bundleBytes).not.toHaveBeenCalled();
+    expect(() => inspect(bytes)).toThrowError(/memoria del navegador/);
+    expect(() => sourceVersion(bytes)).toThrowError(/memoria del navegador/);
+    expect(wasm.inspect).not.toHaveBeenCalled();
+    expect(wasm.sourceVersion).not.toHaveBeenCalled();
   });
 
   it("rejects archives and assets above the max buffer before calling wasm", () => {

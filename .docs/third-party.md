@@ -22,9 +22,9 @@ capy es el proyecto del mismo autor y la implementación de referencia del forma
 
 Desde S4 `app/src/notes` en capy queda congelado: solo se le aplican correcciones de bugs, en los dos lados, hasta S8; el resto del editor de capy (por ejemplo el visor de Markdown y C2) sigue su roadmap. Hasta S8 el editor y el formato existen en los dos repos ([roadmap.md](roadmap.md)).
 
-## 1.1 Dependencias agregadas en S4
+## 1.1 Dependencias agregadas en S4 y S5
 
-S4 no agrega dependencias externas: `packages/editor` depende del paquete del workspace `capynote-core-wasm` y usa las versiones de Svelte, Vite, Vitest y happy-dom ya registradas en §2.
+S4 no agrega dependencias externas: `packages/editor` depende del paquete del workspace `capynote-core-wasm` y usa las versiones de Svelte, Vite, Vitest y happy-dom ya registradas en §2. S5 tampoco agrega dependencias externas: `apps/web` usa esos mismos paquetes y los del workspace `capynote-editor` y `capynote-core-wasm`; el service worker, el manifiesto y los iconos son propios.
 
 ## 2. Dependencias agregadas en S0
 

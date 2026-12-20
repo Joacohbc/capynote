@@ -42,9 +42,12 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Paso | Comando | Notas |
 | --- | --- | --- |
 | Dependencias del frontend | `pnpm install` | Desde la raíz del repo; actualiza `pnpm-lock.yaml` si cambian las versiones. |
-| Tests del frontend | `pnpm test` | Corre los tests de todos los paquetes del workspace (`packages/editor` y `packages/core-wasm`). Un archivo: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`. |
+| Tests del frontend | `pnpm test` | Corre los tests de todos los paquetes del workspace (`packages/core-wasm`, `packages/editor` y `apps/web`). Un archivo: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`. El test de build de `apps/web` requiere `pnpm -r build` antes. |
 | Lint del frontend | `pnpm lint` | Corre el control de imports y lo que agreguen los paquetes. |
-| Build del frontend | `pnpm build` | Compila cada paquete; `packages/editor` deja `dist/` y `packages/core-wasm` genera `pkg/`. |
+| Build del frontend | `pnpm build` | Compila cada paquete; `packages/core-wasm` genera `pkg/`, `packages/editor` deja `dist/` y `apps/web` deja el sitio estático y `capynote.html` en `apps/web/dist/` con el informe de tamaños. |
+| Dev de la app web | `pnpm --filter capynote-web dev` | Servidor Vite en `127.0.0.1:5173` dentro del contenedor; para abrirlo desde el host, reenviar el puerto con `devcontainer-cli access forward 5173`. |
+| Build de la app web | `pnpm --filter capynote-web build` | Genera `apps/web/dist/index.html` (PWA con manifiesto y `sw.js`) y `apps/web/dist/capynote.html` autocontenido; imprime el tamaño crudo y gzip de cada archivo. |
+| Servir la app web | `pnpm --filter capynote-web preview` | Sirve `apps/web/dist/` en `127.0.0.1:4173`; reenviar el puerto con `devcontainer-cli access forward 4173`. El service worker y File System Access necesitan `http://localhost`/`https` (no `file://`). `capynote.html` también se puede abrir con doble clic desde el host. |
 | Build de bindings WASM | `pnpm --filter capynote-core-wasm build` | Compila `capynote-wasm` a wasm32 release, corre `wasm-bindgen --target web` en `packages/core-wasm/pkg/` y `wasm-opt -Oz` si hay binaryen 134+; informa tamaño crudo y gzip. |
 | Tests de bindings WASM | `pnpm --filter capynote-core-wasm test` | Vitest en Node sobre el WASM ya construido; requiere el build anterior. |
 | Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p capynote-core`, `cargo test -p capynote-history` o `cargo test -p capynote-wasm`; los tests de historial que usan el CLI `git` se saltan con aviso si falta. |
@@ -53,6 +56,13 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Árbol WASM sin historial | `cargo tree -p capynote-wasm --target wasm32-unknown-unknown` | No debe incluir ningún crate `gix-*`; el historial vive solo en `capynote-history` nativo. |
 
 `target/`, `node_modules/`, `dist/` y `pkg/` son generados y no se commitean. macOS y Windows se validan en CI; en local se prueba Linux.
+
+### Cómo servir `apps/web`
+
+1. Construir: `pnpm --filter capynote-web build` (o `pnpm -r build` si falta el WASM o el editor). Quedan `apps/web/dist/index.html` con sus assets, manifiesto y `sw.js`, y `apps/web/dist/capynote.html` autocontenido.
+2. Para desarrollo con recarga: correr `pnpm --filter capynote-web dev` dentro del contenedor y reenviar `5173` con `devcontainer-cli access forward 5173` desde el host; abrir `http://127.0.0.1:5173`.
+3. Para probar el build servido (PWA, service worker, File System Access, OPFS): correr `pnpm --filter capynote-web preview` y reenviar `4173` con `devcontainer-cli access forward 4173`; abrir `http://127.0.0.1:4173`.
+4. `apps/web/dist/capynote.html` se abre directo con doble clic (`file://`): funciona con `<input type=file>` + descarga y staging en memoria; File System Access, OPFS y el service worker no se usan en `file://`. El portapapeles de imagen aparece solo si el navegador ofrece contexto seguro, `ClipboardItem` y `clipboard.read`.
 
 ## 4. Problemas comunes
 

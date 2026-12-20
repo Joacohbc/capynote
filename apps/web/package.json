@@ -1,0 +1,23 @@
+{
+  "name": "capynote-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/build.mjs",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "capynote-core-wasm": "workspace:*",
+    "capynote-editor": "workspace:*"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "happy-dom": "15.11.7",
+    "svelte": "5.59.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

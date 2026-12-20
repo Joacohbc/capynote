@@ -13,6 +13,8 @@ import initWasm, {
 } from "./pkg/capynote_core_wasm.js";
 import { checkArchiveSize, checkPackInputs } from "./budget.js";
 
+export { checkArchiveSize, checkPackInputs, MEMORY_BUDGET_ERROR, MAX_BUFFER_ERROR } from "./budget.js";
+
 export async function init(moduleOrPath) {
   if (typeof moduleOrPath === "undefined") return initWasm();
   return initWasm({ module_or_path: moduleOrPath });
@@ -34,10 +36,12 @@ export function bundleBytes(bytes, index) {
 }
 
 export function inspect(bytes) {
+  checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmInspect(bytes);
 }
 
 export function sourceVersion(bytes) {
+  checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmSourceVersion(bytes);
 }
 

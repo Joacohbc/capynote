@@ -33,7 +33,10 @@
 
   let { host, core = defaultCore, clock = () => Date.now() } = $props();
 
-  const tr = (text, params = null) => (typeof host?.t === "function" ? host.t(text, params) : packageT(text, params));
+  const tr = (text, params = null) => {
+    const translate = host?.system?.t ?? host?.t;
+    return typeof translate === "function" ? translate(text, params) : packageT(text, params);
+  };
 
   let limits = $state(null);
   let loading = $state(true);
@@ -81,12 +84,14 @@
   const hostActions = $derived(Array.isArray(host?.actions) ? host.actions : []);
 
   function notice(message) {
-    Promise.resolve(host?.notice?.(message)).catch(() => {});
+    const notify = host?.notice ?? host?.system?.notice;
+    Promise.resolve(notify?.(message)).catch(() => {});
   }
 
   function askConfirm(request) {
-    if (host?.features?.nativeConfirm && typeof host?.confirm === "function") {
-      return host.confirm(request);
+    const confirm = host?.confirm ?? host?.system?.confirm;
+    if (host?.features?.nativeConfirm && typeof confirm === "function") {
+      return confirm(request);
     }
     return new Promise((resolve) => {
       pendingResolver = resolve;
@@ -181,22 +186,39 @@
     const record = assetStore.recordOf(stagedName);
     if (record && mediaOf(record.name || "") !== "image") return { url, dims: { width: 0, height: 0 } };
     try {
-      const bytes = await assetStore.bytesOf(stagedName);
-      const dims = readImageDimensionsFromBytes(bytes.subarray(0, 65536), extensionOf(record?.name ?? stagedName));
+      const head = await assetStore.headOf(stagedName, 65536);
+      const dims = readImageDimensionsFromBytes(head, extensionOf(record?.name ?? stagedName));
       return { url, dims };
     } catch {
       return { url, dims: { width: 0, height: 0 } };
     }
   }
 
-  async function stageFile({ name, bytes }) {
-    const staged = await host.bytes.stageAsset({ name, bytes });
+  function isBlobLike(value) {
+    return Boolean(value)
+      && typeof value === "object"
+      && typeof value.slice === "function"
+      && typeof value.arrayBuffer === "function"
+      && typeof value.size === "number";
+  }
+
+  async function headBytesOf({ bytes, blob, headBytes }) {
+    if (headBytes instanceof Uint8Array) return headBytes;
+    if (bytes instanceof Uint8Array) return bytes.subarray(0, 65536);
+    if (isBlobLike(blob)) return new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+    return new Uint8Array();
+  }
+
+  async function stageFile({ name, bytes, blob, sizeBytes: declaredSize, headBytes }) {
+    const payload = isBlobLike(blob) ? { blob } : { bytes };
+    const staged = await host.bytes.stageAsset({ name, ...payload });
     const stagedName = typeof staged === "string" ? staged : staged?.stagedName;
     if (!stagedName) throw new Error("el host no devolvió stagedName");
-    const sizeBytes = Number(typeof staged === "object" ? staged?.sizeBytes : bytes.byteLength) || bytes.byteLength;
+    const fallbackSize = Number(declaredSize) || bytes?.byteLength || (isBlobLike(blob) ? blob.size : 0);
+    const sizeBytes = Number(typeof staged === "object" ? staged?.sizeBytes : undefined) || fallbackSize;
     assetStore.addStaged({ stagedName, assetName: name, sizeBytes });
     const dims = mediaOf(name) === "image"
-      ? readImageDimensionsFromBytes(bytes.subarray(0, 65536), extensionOf(name))
+      ? readImageDimensionsFromBytes(await headBytesOf({ bytes, blob, headBytes }), extensionOf(name))
       : { width: 0, height: 0 };
     return { stagedName, sizeBytes, dims };
   }
@@ -364,6 +386,7 @@
       }
       const bytes = file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes);
       filePath = file.path ?? null;
+      if (typeof core.checkArchiveSize === "function") core.checkArchiveSize(bytes.byteLength, limits);
       const inspection = core.inspect(bytes);
       if (inspection?.warnings?.length && !(await confirmInspect(inspection))) {
         error = tr("Se canceló la apertura de la nota.");

@@ -115,12 +115,13 @@ export function createClipboardTools({
     if (typeof readClipboardImage !== "function") return false;
     let image;
     try { image = await readClipboardImage(); } catch { return false; }
-    if (!image?.bytes) return false;
+    if (!image?.bytes && !image?.blob) return false;
     const name = image.name || "clipboard.png";
-    const warnings = images.stagedFileWarnings([{ name, bytes: image.bytes.byteLength }]);
+    const sizeBytes = image.bytes?.byteLength ?? image.blob.size;
+    const warnings = images.stagedFileWarnings([{ name, bytes: sizeBytes }]);
     if (!(await confirmThresholds(warnings))) return true;
     try {
-      const blob = new Blob([image.bytes], { type: image.type || "image/png" });
+      const blob = image.blob ?? new Blob([image.bytes], { type: image.type || "image/png" });
       await images.insertImages([await images.stageBlob(blob, name)], { skipConfirm: true });
     } catch (err) {
       onNotice(String(err));

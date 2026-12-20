@@ -6,7 +6,21 @@ Editor de notas `.capynote`: texto con formato, tablas, imágenes, video, audio 
 - **Web sin servidor:** sitio estático o un único `capynote.html` que se abre con doble clic.
 - **capy:** el mismo editor como panel de notas.
 
-> **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3) y editor reutilizable en `packages/editor` (S4). El plan está en [`.docs/roadmap.md`](.docs/roadmap.md) y el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md).
+> **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4) y app web con `capynote.html` en `apps/web` (S5). El plan está en [`.docs/roadmap.md`](.docs/roadmap.md) y el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md).
+
+## Uso de la app web
+
+```bash
+pnpm install
+pnpm --filter capynote-web build
+```
+
+Quedan dos formas de usarla:
+
+- **Sitio estático con PWA:** servir `apps/web/dist/index.html` y sus assets por `http(s)` (por ejemplo `pnpm --filter capynote-web preview` desde el devcontainer y reenviar el puerto 4173). Usa File System Access en Chrome/Edge y `<input type=file>` + descarga en el resto; el service worker cachea la app para usarla sin conexión.
+- **Un solo archivo:** abrir `apps/web/dist/capynote.html` con doble clic. Es autocontenido (JS, CSS y WASM embebidos con CSP por hashes) y usa `<input type=file>` + descarga, sin pedir red.
+
+La app web es solo vista y edición: no tiene historial git y conserva `history.bundle` byte a byte al guardar. Los detalles de desarrollo están en [`.docs/dev-environment.md`](.docs/dev-environment.md).
 
 ## Documentación
 

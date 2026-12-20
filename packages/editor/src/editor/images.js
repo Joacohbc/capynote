@@ -107,10 +107,12 @@ export function createImageTools({
     );
   }
 
-  function fileBytes(file) {
-    if (file?.bytes instanceof Uint8Array) return Promise.resolve(file.bytes);
-    if (typeof file?.arrayBuffer === "function") return file.arrayBuffer().then((buffer) => new Uint8Array(buffer));
-    return Promise.resolve(new Uint8Array());
+  function isBlobLike(value) {
+    return Boolean(value)
+      && typeof value === "object"
+      && typeof value.slice === "function"
+      && typeof value.arrayBuffer === "function"
+      && typeof value.size === "number";
   }
 
   async function stageFiles(files) {
@@ -125,8 +127,12 @@ export function createImageTools({
       }
       const assetName = sanitizeAssetName(sourceName.split("/").pop(), ext);
       try {
-        const bytes = await fileBytes(file);
-        const res = await stageFile({ name: assetName, bytes });
+        const blob = file?.blob ?? file?.file ?? (isBlobLike(file) ? file : null);
+        const bytes = !blob && file?.bytes instanceof Uint8Array ? file.bytes : null;
+        const res = await stageFile({
+          name: assetName,
+          ...(blob ? { blob, sizeBytes: blob.size } : { bytes: bytes ?? new Uint8Array() }),
+        });
         staged.push({ ...res, assetName });
       } catch (error) {
         onNotice(String(error));
@@ -145,8 +151,9 @@ export function createImageTools({
       .replace("x-m4a", "m4a");
     const ext = isAllowedMediaExt(fromName) ? fromName : typeSub;
     const assetName = sanitizeAssetName(name || `clipboard.${ext}`, ext);
-    const bytes = await fileBytes(blob);
-    const res = await stageFile({ name: assetName, bytes });
+    const res = isBlobLike(blob)
+      ? await stageFile({ name: assetName, blob, sizeBytes: blob.size })
+      : await stageFile({ name: assetName, bytes: new Uint8Array() });
     return { ...res, assetName };
   }
 

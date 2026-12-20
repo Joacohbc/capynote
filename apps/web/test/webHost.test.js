@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import { createMemoryStorage } from "@/lib/storage.js";
+import { createWebHost } from "@/lib/webHost.js";
+
+function fakeEnv(overrides = {}) {
+  const clicks = [];
+  const revoked = [];
+  const anchor = {
+    style: {},
+    click: () => clicks.push({ href: anchor.href, download: anchor.download }),
+    remove: () => {},
+  };
+  const env = {
+    location: { protocol: "https:" },
+    isSecureContext: true,
+    Blob,
+    URL: {
+      createObjectURL: (blob) => `blob:${blob.size}`,
+      revokeObjectURL: (url) => revoked.push(url),
+    },
+    document: {
+      createElement: () => anchor,
+      body: { appendChild: () => {} },
+    },
+    setTimeout: (fn) => { fn(); return 1; },
+    navigator: {},
+    ...overrides,
+  };
+  return { env, clicks, revoked };
+}
+
+function fakeFile(name, bytes) {
+  return {
+    name,
+    size: bytes.byteLength,
+    async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); },
+  };
+}
+
+describe("WebHost", () => {
+  it("declares view/edit features without history and hides clipboard image outside a secure context", () => {
+    const { env } = fakeEnv({ isSecureContext: false, navigator: {} });
+    const host = createWebHost({ env, storage: createMemoryStorage() });
+    expect(host.features.history).toBe(false);
+    expect(host.features.clipboardImage).toBe(false);
+    expect("history" in host).toBe(false);
+  });
+
+  it("checks the archive size against the core limits before reading the File", async () => {
+    let read = 0;
+    const file = {
+      name: "grande.capynote",
+      size: 20,
+      async arrayBuffer() { read += 1; return new ArrayBuffer(20); },
+    };
+    const env = fakeEnv().env;
+    const host = createWebHost({
+      env,
+      initialFile: { path: "grande.capynote", file, handle: null },
+      storage: createMemoryStorage(),
+      getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 10 }),
+    });
+    await expect(host.bytes.openFile()).rejects.toThrow(/búfer/);
+    expect(read).toBe(0);
+  });
+
+  it("checks the archive size against the WASM memory budget before reading the File", async () => {
+    let read = 0;
+    const file = {
+      name: "grande.capynote",
+      size: 20,
+      async arrayBuffer() { read += 1; return new ArrayBuffer(20); },
+    };
+    const host = createWebHost({
+      env: fakeEnv().env,
+      initialFile: { path: "grande.capynote", file, handle: null },
+      storage: createMemoryStorage(),
+      getLimits: () => ({ wasmMemoryBudget: 10, wasmMaxBufferBytes: 1000 }),
+    });
+    await expect(host.bytes.openFile()).rejects.toThrow(/memoria del navegador/);
+    expect(read).toBe(0);
+  });
+
+  it("keeps the File System Access handle and reuses it on save", async () => {
+    const writes = [];
+    const permissions = [];
+    const handle = {
+      name: "nota.capynote",
+      async queryPermission() { return "prompt"; },
+      async requestPermission(options) {
+        permissions.push(options.mode);
+        return "granted";
+      },
+      async createWritable() {
+        return {
+          async write(bytes) { writes.push(new Uint8Array(bytes)); },
+          async close() {},
+        };
+      },
+    };
+    const { env } = fakeEnv({
+      showOpenFilePicker: async () => [handle],
+      showSaveFilePicker: async () => { throw new Error("should not ask again"); },
+      navigator: {},
+    });
+    const host = createWebHost({
+      env,
+      initialFile: { path: "nota.capynote", file: fakeFile("nota.capynote", new Uint8Array([1, 2])), handle },
+      storage: createMemoryStorage(),
+      getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
+      checkSize: () => {},
+    });
+    const opened = await host.bytes.openFile();
+    expect(opened.path).toBe("nota.capynote");
+    expect([...opened.bytes]).toEqual([1, 2]);
+    const saved = await host.bytes.saveFile({ path: "otro-nombre.capynote", bytes: new Uint8Array([3, 4]) });
+    expect(saved.path).toBe("nota.capynote");
+    expect(permissions).toEqual(["readwrite"]);
+    expect(writes).toEqual([new Uint8Array([3, 4])]);
+  });
+
+  it("falls back to a Blob download with a normalized name", async () => {
+    const { env, clicks, revoked } = fakeEnv({ navigator: {} });
+    const host = createWebHost({
+      env,
+      initialFile: { path: "dir/Mi nota", file: fakeFile("Mi nota", new Uint8Array([1])), handle: null },
+      storage: createMemoryStorage(),
+      getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
+      checkSize: () => {},
+    });
+    const saved = await host.bytes.saveFile({ path: "dir/Mi nota", bytes: new Uint8Array([9]) });
+    expect(saved.path).toBe("Mi nota.capynote");
+    expect(clicks[0].download).toBe("Mi nota.capynote");
+    expect(revoked).toEqual(["blob:1"]);
+  });
+
+  it("stages blobs, slices a head and revokes URLs on dispose", async () => {
+    const { env, revoked } = fakeEnv({ navigator: {} });
+    const storage = createMemoryStorage();
+    const host = createWebHost({ env, storage });
+    const bytes = new Uint8Array(20).fill(7);
+    const staged = await host.bytes.stageAsset({ name: "foto.png", blob: new Blob([bytes]) });
+    expect(staged.sizeBytes).toBe(20);
+    expect([...await host.bytes.headOf(staged.stagedName, 4)]).toEqual([7, 7, 7, 7]);
+    expect([...(await host.bytes.readAsset(staged.stagedName))].length).toBe(20);
+    const url = await host.bytes.urlFor(staged.stagedName);
+    expect(url).toBe("blob:20");
+    await host.dispose();
+    expect(revoked).toEqual(["blob:20"]);
+    expect(await storage.get(staged.stagedName)).toBeNull();
+  });
+
+  it("reads clipboard images only when the capability is enabled", async () => {
+    const { env } = fakeEnv({
+      navigator: {
+        clipboard: {
+          read: async () => [{
+            types: ["image/png"],
+            getType: async () => new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }),
+          }],
+        },
+      },
+      ClipboardItem: class {},
+    });
+    const host = createWebHost({ env, storage: createMemoryStorage() });
+    expect(host.features.clipboardImage).toBe(true);
+    const image = await host.system.clipboard.readImage();
+    expect(image.type).toBe("image/png");
+    expect(image.name).toBe("clipboard.png");
+    expect(image.blob.size).toBe(3);
+  });
+});

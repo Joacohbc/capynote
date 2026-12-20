@@ -1,6 +1,6 @@
 # Producto
 
-> **Estado:** el workspace está armado (S0), con el núcleo del formato (S1), el historial nativo (S2), las bindings WASM (S3) y el editor reutilizable en `packages/editor` (S4). Este documento describe el producto acordado; lo que falta construir está en [roadmap.md](roadmap.md).
+> **Estado:** el workspace está armado (S0), con el núcleo del formato (S1), el historial nativo (S2), las bindings WASM (S3), el editor reutilizable en `packages/editor` (S4) y la app web con `capynote.html` en `apps/web` (S5). Este documento describe el producto acordado; lo que falta construir está en [roadmap.md](roadmap.md).
 
 ## 1. Propósito
 

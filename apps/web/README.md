@@ -1,3 +1,16 @@
 # Web
 
-Pendiente (S5): WebHost, PWA y `capynote.html`.
+App estática de capynote: WebHost (`src/lib/`), app Svelte 5 (`src/App.svelte`), PWA y `capynote.html` autocontenido.
+
+```bash
+pnpm --filter capynote-web dev      # desarrollo en 127.0.0.1:5173
+pnpm --filter capynote-web build    # genera dist/ (sitio + PWA) y dist/capynote.html
+pnpm --filter capynote-web preview  # sirve dist/ en 127.0.0.1:4173
+pnpm --filter capynote-web test     # requiere el build anterior
+```
+
+- En `http(s)` seguros usa File System Access (`showOpenFilePicker`/`showSaveFilePicker`) y conserva el handle para guardar; si no, `<input type=file>` + descarga con `Blob`.
+- El staging vive en OPFS, con IndexedDB de respaldo y memoria como último recurso; nunca hace pedidos de red.
+- En `file://` usa siempre el fallback y staging en memoria (sin File System Access, OPFS ni service worker).
+- No tiene historial: `features.history = false` y `history.bundle` se conserva byte a byte.
+- El detalle de CSP, PWA y tamaños está en [`.docs/architecture.md`](../../.docs/architecture.md), [`.docs/security.md`](../../.docs/security.md) y [`.docs/dev-environment.md`](../../.docs/dev-environment.md).

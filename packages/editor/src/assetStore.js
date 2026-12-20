@@ -66,13 +66,34 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return host.bytes.readAsset(stagedName);
   }
 
+  async function headOf(stagedName, maxBytes = 65536) {
+    const record = records.get(stagedName);
+    if (!record) throw new Error(`no se encontró el adjunto ${stagedName}`);
+    if (record.kind === "host" && typeof host.bytes.headOf === "function") {
+      return host.bytes.headOf(stagedName, maxBytes);
+    }
+    const bytes = await headBytesOfArchiveOrMemory(record, stagedName);
+    return bytes.subarray(0, maxBytes);
+  }
+
+  async function headBytesOfArchiveOrMemory(record, stagedName) {
+    if (record.kind === "memory") return record.bytes;
+    if (record.kind === "archive") return core.assetBytes(sourceBytes, record.index);
+    return bytesOf(stagedName);
+  }
+
   async function urlFor(stagedName) {
     if (urls.has(stagedName)) return urls.get(stagedName);
-    const pending = bytesOf(stagedName).then((bytes) => {
+    const pending = (async () => {
       const record = records.get(stagedName);
+      if (record?.kind === "host" && typeof host.bytes.urlFor === "function") {
+        const url = await host.bytes.urlFor(stagedName);
+        if (url) return url;
+      }
+      const bytes = await bytesOf(stagedName);
       const blob = new Blob([bytes], { type: mimeFor(record?.name ?? stagedName) });
       return URL.createObjectURL(blob);
-    }).catch((error) => {
+    })().catch((error) => {
       urls.delete(stagedName);
       throw error;
     });
@@ -94,6 +115,7 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     addStaged,
     addMemory,
     bytesOf,
+    headOf,
     urlFor,
     dispose,
     recordOf: (stagedName) => records.get(stagedName) ?? null,

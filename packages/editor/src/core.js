@@ -4,6 +4,7 @@
 import {
   assetBytes as wasmAssetBytes,
   bundleBytes as wasmBundleBytes,
+  checkArchiveSize as wasmCheckArchiveSize,
   init as wasmInit,
   inspect as wasmInspect,
   limits as wasmLimits,
@@ -61,6 +62,10 @@ export function thresholdWarnings(before, after) {
   return wasmThresholdWarnings(before, after);
 }
 
+export function checkArchiveSize(byteLength, limits) {
+  return wasmCheckArchiveSize(byteLength, limits);
+}
+
 /** Default note-format API; NoteEditor accepts a replacement with this shape (used by tests). */
 export const defaultCore = Object.freeze({
   init: initCore,
@@ -71,4 +76,5 @@ export const defaultCore = Object.freeze({
   assetBytes,
   bundleBytes,
   thresholdWarnings,
+  checkArchiveSize,
 });

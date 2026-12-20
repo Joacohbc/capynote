@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado:** diseño acordado, workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3) y editor reutilizable en `packages/editor` (S4). Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
+> **Estado:** diseño acordado, workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4) y WebHost con la app estática y `capynote.html` en `apps/web` (S5). Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
 
 ## 1. Vista general
 
@@ -24,7 +24,7 @@ flowchart LR
 | `crates/capynote-wasm` | Expone el core a JS con `wasm-bindgen` (objetivo `web`, módulo ES): `open`, `assetBytes`, `bundleBytes`, `inspect`, `sourceVersion`, `limits`, `thresholdWarnings`, `pack`; el historial viaja como bundle opaco por índice y no se agregan funciones de historial | Lógica propia del formato; la validación de entrada y el armado de respuestas viven en `src/glue.rs` |
 | `packages/core-wasm` | Módulo ES que envuelve el WASM generado en `pkg/` (ignorado por git) y expone la API pública al editor; `scripts/build.mjs` compila el crate, corre `wasm-bindgen --target web` y `wasm-opt -Oz` si hay binaryen compatible | Lógica del formato; binarios por JSON, base64 o arreglos de números |
 | `packages/editor` | Editor Svelte 5 reutilizable: `doc.js`/`dom.js`/`editing.js` con el modelo `doc.json ↔ note.md` y DOM; `tableWidths.js`/`tableDom.js`; componentes `NoteEditor`, `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel`, `WarningsDialog`; lógica de edición en módulos `.js` (`editor/controller.js`, `editor/blocks.js`, `editor/clipboard.js`, `editor/tables.js`, `editor/images.js`, `editor/selection.js`, `editor/undo.js`); `core.js` envuelve `packages/core-wasm`; `i18n.js`/`locales/en.js`; `theme.css`; `host.js` documenta `NoteHost` y `testing/memoryHost.js` es el host en memoria de los tests | Llamar a Tauri, al disco, a la red o a APIs de archivo del navegador; el formato se lo pide a `packages/core-wasm` y el entorno a `NoteHost`; solo el host mueve bytes |
-| `apps/web` | WebHost + build estático, PWA y `capynote.html` | — |
+| `apps/web` | WebHost (`src/lib/webHost.js`), selección de capacidades y fallback de archivos (`fsAccess.js`), staging OPFS/IndexedDB/memoria (`storage.js`), app Svelte 5, PWA con service worker de app shell y `capynote.html` autocontenido con CSP por hashes | Lógica del formato o del editor; historial git |
 | `apps/desktop` | DesktopHost Tauri v2 | Lógica del formato |
 
 ## 3. NoteHost
@@ -34,9 +34,11 @@ flowchart LR
 - **Bytes:**
   - `openFile(): Promise<{ path, bytes: Uint8Array } | null>`: abre la nota que se va a editar o devuelve `null` para una nota nueva sin guardar.
   - `saveFile({ path, bytes: Uint8Array }): Promise<{ path? } | void>`: escribe el zip ya empaquetado; el host decide disco/subida y escritura atómica.
-  - `stageAsset({ name, bytes: Uint8Array }): Promise<{ stagedName, sizeBytes? }>`: guarda un binario elegido, pegado o soltado y devuelve el nombre opaco de staging.
+  - `stageAsset({ name, bytes?: Uint8Array, blob?: Blob }): Promise<{ stagedName, sizeBytes? }>`: guarda un binario elegido, pegado o soltado como bytes o Blob (nunca base64 ni JSON) y devuelve el nombre opaco de staging. Con Blob el adjunto grande no se copia hasta que hace falta.
   - `readAsset(stagedName): Promise<Uint8Array>`: lee un binario previamente stageado. Los adjuntos que ya venían en la nota se leen con `core.assetBytes`.
-  - `pickFile(options?): Promise<Array<{ name, bytes: Uint8Array }>>`: selector del host para imágenes, video o audio; devuelve bytes, nunca rutas ni base64.
+  - `headOf(stagedName, maxBytes?): Promise<Uint8Array>` (opcional): lee solo el encabezado de un adjunto stageado (dimensiones de una imagen grande con `Blob.slice`).
+  - `urlFor(stagedName): Promise<string>` (opcional): URL de objeto para mostrar un adjunto stageado; el editor la revoca al cerrar.
+  - `pickFile(options?): Promise<Array<{ name, bytes?: Uint8Array, blob?: Blob }>>`: selector del host para imágenes, video o audio; devuelve bytes o Blob, nunca rutas ni base64.
 - **Sistema:** `clipboard` (`readText?`, `writeText?`, `readImage?` → `{ bytes, type?, name? } | null`), `t(texto, params?)` (override opcional de i18n), `notice(texto)` y `confirm(request)` (confirmación nativa opcional; el editor usa su `WarningsDialog` por defecto y solo llama a `confirm` si `features.nativeConfirm` es `true`).
 - **`features`:** `{ history: boolean, clipboardImage: boolean, ... }`. El historial solo se muestra, consulta y actualiza si `features.history` es `true`; `clipboardImage` habilita el pegado de imágenes desde el portapapeles del host; `nativeConfirm` habilita `system.confirm`. Un host que no soporta una capacidad la expone en `false` y el editor oculta o deshabilita la UI correspondiente.
 - **`history` (opcional):** `{ status(), checkpoint(request), jump(id) }`. Se lee únicamente cuando `features.history` es `true`. `status()` devuelve `{ commits: [{ id, message, time, trailers }], current, undo, redo, total }`; `checkpoint` recibe `{ markdown, docJson, title, message, clockMs, assets: [{ name, bytes }] }` y devuelve el estado; `jump` devuelve `{ markdown, docJson, meta, title, sourceVersion, assets: [{ name, bytes }] }`. En web no existe este objeto: `history.bundle` viaja como bytes opacos y se conserva byte a byte al guardar.
@@ -49,6 +51,8 @@ flowchart LR
 | DesktopHost | Lectura y escritura atómica, diálogos nativos, asociación de `.capynote` | `dirs` (AppData, Application Support, XDG) |
 | CapyHost | `invoke` de capy (también en `capy-web`) | El staging de capy |
 | Test host | `packages/editor/src/testing/memoryHost.js`, en memoria | Map en memoria, con historial falso opcional |
+
+**WebHost (`apps/web`).** El host web es vista y edición, sin git: `features.history` es `false`, no existe `host.history` y `history.bundle` se conserva byte a byte como bytes opacos al guardar. La app muestra una portada con «Abrir nota»/«Nueva nota» para que el selector se abra con un gesto del usuario y el WASM se inicialice recién al abrir la primera nota. En contextos `http(s)` seguros usa `showOpenFilePicker`/`showSaveFilePicker` y conserva el handle para guardar sobre el mismo archivo; si faltan las APIs cae a `<input type=file>` y descarga con `Blob` + `a[download]`. El staging y los borradores viven en OPFS cuando está disponible, en IndexedDB si no y en memoria como último recurso; nunca hace peticiones de red. Los adjuntos grandes se stagean como `Blob`, se muestran con `URL.createObjectURL` (revocada al cerrar) y solo se corta su encabezado con `Blob.slice` para leer dimensiones. Antes de abrir, el host y el wrapper del core chequean `limits().wasmMemoryBudget` y `limits().wasmMaxBufferBytes`; un exceso muestra el error en español del core sin copiar el archivo a WASM. `features.clipboardImage` es `true` solo en un contexto seguro con `ClipboardItem` y `navigator.clipboard.read`; si no, el pegado de imagen del portapapeles queda oculto. En `file://` el host fuerza el modo básico (ver [security.md §3](security.md#3-archivos-del-usuario) y [D15](#6-decisiones)).
 
 ## 4. Reglas transversales
 
@@ -67,7 +71,7 @@ flowchart LR
 - **API:** nombres camelCase en JS y errores del core como `Error` de JS con el mensaje en español tal cual.
   - `open(bytes: Uint8Array)` devuelve `{ markdown, docJson, title, meta, sourceVersion, readOnlyReason, assets: [{ path, name, sizeBytes, index }], history: { index, sizeBytes } | null }`. `docJson` y `readOnlyReason` son `null` cuando no aplican; `history` describe la entrada de `history.bundle` sin materializarla.
   - `assetBytes(bytes, index)` y `bundleBytes(bytes, index)` devuelven `Uint8Array` leyendo la entrada del zip por su índice.
-  - `inspect(bytes)` devuelve el resultado de `inspect` del core (incluidos `warnings`) más `neededBytes` y `neededMemory`.
+  - `inspect(bytes)` devuelve el resultado de `inspect` del core (incluidos `warnings`) más `neededBytes` y `neededMemory`; al igual que `sourceVersion(bytes)`, chequea el tamaño del archivo contra el presupuesto y el tope de búfer antes de copiarlo a WASM.
   - `sourceVersion(bytes)` devuelve un número; si supera `limits().maxDocVersion` la nota entra por el camino de solo lectura.
   - `limits()` devuelve el objeto de umbrales y extensiones del core (incluido `maxHistoryBundleBytes`) más `wasmMemoryBudget` y `wasmMaxBufferBytes`.
   - `thresholdWarnings(before, after)` recibe dos snapshots y devuelve los avisos que cruzan un umbral.
@@ -93,3 +97,4 @@ flowchart LR
 | D12 | Builds de macOS y Windows sin firmar en v1 | Firmar cuesta una cuenta de Apple y un certificado; se documenta cómo abrirlos. |
 | D13 | `wasm-bindgen` con objetivo `web` (módulo ES) generado en `packages/core-wasm/pkg/` y envuelto por `packages/core-wasm/index.js`; el archivo cruza como `Uint8Array` una vez por llamada | El paquete se importa directo en navegador, WebView de escritorio y Vitest en Node sin framework extra; mantiene el binario fuera de JSON y acota las copias a una por llamada |
 | D14 | La UI de historial depende de `NoteHost.features.history`; el host web lo declara en `false` y nunca recibe ni llama al objeto `history`; los hosts nativos lo declaran en `true` y aportan `status`, `checkpoint` y `jump` | Un solo editor sirve en web (sin git, `history.bundle` opaco byte a byte) y en hosts nativos sin ramas por plataforma ni botones de historial que fallen; `HistoryPanel` solo se monta cuando el host lo soporta |
+| D15 | WebHost usa File System Access en `http(s)` seguros con `showOpenFilePicker`/`showSaveFilePicker` y cae a `<input type=file>` + descarga (`Blob` + `a[download]`) si faltan las APIs; en `file://` fuerza siempre el fallback y staging en memoria (sin OPFS, IndexedDB ni service worker). El portapapeles de imagen se decide por `isSecureContext` + `ClipboardItem` + `clipboard.read` | File System Access depende de contexto seguro y permisos por origen; en `file://` el origen no es estable y OPFS/PWA no están garantizados. Forzar el modo básico evita fallos impredecibles y el portapapeles se oculta cuando el navegador no ofrece la API completa |

@@ -16,11 +16,14 @@ Usuario único, sin cuentas ni servidor. El riesgo está en los archivos que se 
 ## 2. Red
 
 - Ninguna petición después de cargar. CSP sin orígenes externos en escritorio y web.
-- `capynote.html`: CSP con hashes de los scripts incluidos, `'wasm-unsafe-eval'` y `worker-src blob:`.
+- `capynote.html` es un único archivo: script y estilo inline con hashes SHA-256 en la CSP, `'wasm-unsafe-eval'` para el WASM embebido y `worker-src blob:`; `connect-src 'none'`, `default-src 'none'` y sin orígenes externos. El WASM viaja como base64 en un `<template>` y se decodifica a `Uint8Array` recién al primer abrir; nunca se pide por red.
+- Sitio estático servido por `http(s)`: CSP `default-src 'self'` con `'wasm-unsafe-eval'`, `worker-src 'self' blob:` y `connect-src 'self'`; el service worker solo cachea recursos del mismo origen (app shell) y nunca origina peticiones externas.
 - Excalidraw sin colaboración, bibliotecas remotas, embebidos ni servicios externos.
 
 ## 3. Archivos del usuario
 
 - Escritorio: escritura atómica (`.tmp` + `rename`); un guardado fallido nunca trunca el archivo.
 - Una nota con versión futura nunca se reescribe.
-- El portapapeles en web solo se usa en contexto seguro.
+- Web: en `http(s)` seguros, File System Access solo sobre handles que eligió el usuario (`showOpenFilePicker`/`showSaveFilePicker`) y se conserva el handle para guardar; en Firefox/Safari o sin APIs se usa `<input type=file>` y descarga `Blob` + `a[download]`. En `file://` se usa siempre el fallback y el staging en memoria, sin File System Access, OPFS, IndexedDB ni service worker.
+- Staging web: OPFS si está disponible, IndexedDB si no, memoria como último recurso; nunca sale a la red. Los adjuntos grandes se guardan como `Blob` y se muestran con `URL.createObjectURL` (revocada al cerrar), leyendo solo su encabezado con `Blob.slice` para las dimensiones.
+- El portapapeles en web solo se usa en contexto seguro. La imagen del portapapeles se habilita solo con `isSecureContext`, `ClipboardItem` y `navigator.clipboard.read`; si falta alguno, `features.clipboardImage` es `false` y el editor oculta el pegado. En `file://` depende de lo que exponga el navegador y, si no, queda oculto.

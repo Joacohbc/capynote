@@ -8,11 +8,18 @@
 //
 // @typedef {Object} PickedFile
 // @property {string} name
-// @property {Uint8Array} bytes
+// @property {Uint8Array} [bytes]
+// @property {Blob} [blob] File or Blob picked by the host; large attachments stay as blobs until needed.
 //
 // @typedef {Object} StagedAsset
 // @property {string} stagedName Opaque identifier the host uses to later read this binary.
 // @property {number} [sizeBytes]
+//
+// @typedef {Object} ClipboardImage
+// @property {Uint8Array} [bytes]
+// @property {Blob} [blob]
+// @property {string} [type]
+// @property {string} [name]
 //
 // @typedef {Object} NoteHostHistory
 // @property {() => Promise<HistoryStatus>} status Current commits, current/undo/redo ids and total.
@@ -53,11 +60,13 @@
 // @property {Object} bytes
 // @property {() => Promise<NoteFile|null>} bytes.openFile Returns the note to edit, or null for a new untitled note.
 // @property {(file: {path: string, bytes: Uint8Array}) => Promise<{path?: string}|void>} bytes.saveFile Writes a packed archive.
-// @property {(file: {name: string, bytes: Uint8Array}) => Promise<StagedAsset>} bytes.stageAsset Stores a picked/pasted binary.
+// @property {(file: {name: string, bytes?: Uint8Array, blob?: Blob}) => Promise<StagedAsset>} bytes.stageAsset Stores a picked/pasted binary (bytes or blob, never both).
 // @property {(stagedName: string) => Promise<Uint8Array>} bytes.readAsset Reads a previously staged binary.
+// @property {(stagedName: string, maxBytes?: number) => Promise<Uint8Array>} [bytes.headOf] Reads only the leading bytes of a staged blob (large-image dimensions without copying it).
+// @property {(stagedName: string) => Promise<string>} [bytes.urlFor] Object URL for a staged blob; the editor revokes it on close.
 // @property {(options?: Object) => Promise<PickedFile[]|PickedFile|null>} bytes.pickFile Host file picker for media.
 // @property {Object} system
-// @property {{readText?: () => Promise<string>, writeText?: (text: string) => Promise<void>, readImage?: () => Promise<{bytes: Uint8Array, type?: string, name?: string}|null>}} [system.clipboard]
+// @property {{readText?: () => Promise<string>, writeText?: (text: string) => Promise<void>, readImage?: () => Promise<ClipboardImage|null>}} [system.clipboard]
 // @property {(text: string, params?: Object) => string} system.t Translates Spanish source strings (hosts may override).
 // @property {(message: string) => void|Promise<void>} system.notice Shows a short notice.
 // @property {(request: {message: string, detail?: string, action?: string, cancel?: string}) => Promise<boolean>} [system.confirm] Host-native confirmation, used only when features.nativeConfirm is true.
