@@ -3,6 +3,17 @@
 // Blob URLs are revoked on dispose; bytes are never encoded as base64 or JSON.
 import { mimeFor } from "@/media.js";
 
+export function safeStagedComponent(name) {
+  const cleaned = String(name ?? "")
+    .replace(/[^A-Za-z0-9._-]/gu, "_")
+    .replace(/[. ]+$/g, "");
+  return cleaned || "asset";
+}
+
+export function archiveStagedName(index, name) {
+  return `load-${index}-${safeStagedComponent(name)}`;
+}
+
 export function createAssetStore({ core, host, sourceBytes = null, openedAssets = [] }) {
   const records = new Map();
   const urls = new Map();
@@ -10,9 +21,10 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
 
   function addLoadedAssets(assets = openedAssets) {
     for (const asset of assets ?? []) {
-      const stagedName = `load-${asset.index}-${asset.name}`;
+      const stagedName = archiveStagedName(asset.index, asset.name);
       records.set(stagedName, {
         kind: "archive",
+        stagedName,
         index: asset.index,
         name: asset.name,
         archivePath: asset.path,
@@ -41,15 +53,23 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
 
   function addStaged({ stagedName, assetName, sizeBytes }) {
     if (!stagedName) return null;
-    records.set(stagedName, { kind: "host", name: assetName, sizeBytes: Number(sizeBytes) || 0 });
+    records.set(stagedName, {
+      kind: "host",
+      stagedName,
+      name: assetName,
+      archivePath: `assets/${assetName}`,
+      sizeBytes: Number(sizeBytes) || 0,
+    });
     return stagedName;
   }
 
-  function addMemory(name, bytes) {
+  function addMemory(name, bytes, hostStagedName = null) {
     memorySeq += 1;
     const stagedName = `jump-${memorySeq}-${name}`;
     records.set(stagedName, {
       kind: "memory",
+      stagedName,
+      hostStagedName: hostStagedName || null,
       name,
       archivePath: `assets/${name}`,
       bytes,
@@ -101,12 +121,26 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return pending;
   }
 
-  // Maps an editor staged name to the plain file name the host keeps in its staging folder:
-  // host-staged assets keep their opaque stagedName, archive/jumped assets use their plain name.
+  // Maps an editor staged name to the immutable file name the host keeps in its staging folder.
+  // Archive assets use `load-<entry>-<safe>`, jumped assets keep the host's fresh stagedName and
+  // pasted assets keep their opaque stagedName; a bare archive name would collide after a jump.
   function stagedNameFor(stagedName) {
     const record = records.get(stagedName);
     if (!record) return stagedName;
-    return record.kind === "host" ? stagedName : record.name;
+    if (record.kind === "archive") return record.stagedName;
+    if (record.kind === "memory") return record.hostStagedName ?? record.stagedName;
+    return stagedName;
+  }
+
+  function resolveArchive({ index, assetName, archivePath }) {
+    for (const [stagedName, record] of records) {
+      if (record.kind !== "archive") continue;
+      if (record.index !== Number(index)) continue;
+      if (record.name !== assetName) continue;
+      if (archivePath && record.archivePath !== archivePath) continue;
+      return { stagedName, record };
+    }
+    return null;
   }
 
   function dispose() {
@@ -125,6 +159,7 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     bytesOf,
     headOf,
     stagedNameFor,
+    resolveArchive,
     urlFor,
     dispose,
     recordOf: (stagedName) => records.get(stagedName) ?? null,

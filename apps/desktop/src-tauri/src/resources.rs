@@ -4,6 +4,7 @@
 //! this module reads the machine's free space through `fs4` (`statvfs` on Unix,
 //! `GetDiskFreeSpaceExW` on Windows) and free memory through `sysinfo`.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const MIB: u64 = 1024 * 1024;
@@ -189,6 +190,64 @@ pub fn draft_file(root: &Path, token: &str) -> Result<PathBuf, String> {
     Ok(drafts_root(root).join(format!("{token}.json")))
 }
 
+pub fn draft_assets_dir(root: &Path, token: &str) -> Result<PathBuf, String> {
+    validate_token(token)?;
+    Ok(drafts_root(root).join(format!("{token}.assets")))
+}
+
+/// Creates a private directory (0700 on Unix) for staging, drafts or their subdirectories.
+pub fn ensure_private_dir(path: &Path) -> Result<(), String> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder
+        .create(path)
+        .map_err(|error| format!("no se pudo crear la carpeta {}: {error}", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+            .map_err(|error| format!("no se pudieron fijar los permisos de {}: {error}", path.display()))?;
+    }
+    Ok(())
+}
+
+/// Ensures the app data root, staging and drafts directories are private (0700 on Unix).
+pub fn ensure_private_data_dirs(root: &Path) -> Result<(), String> {
+    ensure_private_dir(root)?;
+    ensure_private_dir(&staging_root(root))?;
+    ensure_private_dir(&drafts_root(root))?;
+    Ok(())
+}
+
+/// Maps an archive/history asset name that capy accepts (for example `aux.png` or `a:b.png`) to a
+/// component that is safe as a plain file name on every platform.
+pub fn safe_staged_component(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+            out.push(ch);
+        } else {
+            out.push('_');
+        }
+    }
+    let trimmed = out.trim_end_matches(['.', ' ']);
+    if trimmed.is_empty() {
+        "asset".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Immutable staging name used for an archive asset opened at `entry_index`.
+pub fn archive_staged_name(entry_index: usize, name: &str) -> String {
+    format!("load-{entry_index}-{}", safe_staged_component(name))
+}
+
 /// Validates a user-supplied absolute path, rejecting NUL bytes and `..` components.
 pub fn validate_absolute_path(path: &str) -> Result<PathBuf, String> {
     if path.is_empty() || path.contains('\0') {
@@ -226,6 +285,16 @@ pub fn validate_plain_name(name: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("nombre de adjunto inválido: {name}"))
+    }
+}
+
+/// Asset names stored in notes/history keep capy compatibility; hosts map them to safe staging
+/// file names instead of rejecting the note.
+pub fn validate_archive_asset_name(name: &str) -> Result<(), String> {
+    if capynote_core::is_archive_asset_name(name) {
+        Ok(())
+    } else {
+        Err(format!("nombre de asset inválido: {name}"))
     }
 }
 
@@ -347,6 +416,22 @@ mod tests {
             "trailing ",
         ] {
             assert!(validate_plain_name(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn archive_names_are_mapped_to_safe_staged_components() {
+        assert_eq!(safe_staged_component("01-foto.png"), "01-foto.png");
+        assert_eq!(safe_staged_component("aux.png"), "aux.png");
+        assert_eq!(safe_staged_component("a:b?.png"), "a_b_.png");
+        assert_eq!(safe_staged_component("trailing."), "trailing");
+        assert_eq!(safe_staged_component("..."), "asset");
+        assert_eq!(archive_staged_name(7, "a:b.png"), "load-7-a_b.png");
+        for name in ["aux.png", "a:b.png", "con.txt", "a b.png", "trailing."] {
+            assert!(validate_archive_asset_name(name).is_ok(), "{name:?}");
+        }
+        for bad in ["", ".", "..", "a/b", "a\\b", "a\0b"] {
+            assert!(validate_archive_asset_name(bad).is_err(), "{bad:?}");
         }
     }
 

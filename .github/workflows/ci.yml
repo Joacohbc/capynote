@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -21,27 +22,28 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 12.30.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: pnpm
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: 1.100.1
           targets: wasm32-unknown-unknown
           components: clippy, rustfmt
 
       - name: Cache cargo
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/bin
@@ -87,15 +89,20 @@ jobs:
         run: cargo check -p capynote-core --target wasm32-unknown-unknown
 
       - name: WASM crate check without history
-        run: cargo check -p capynote-wasm --target wasm32-unknown-unknown --no-default-features
+        run: cargo check -p capynote-wasm --target wasm32-unknown-unknown
 
       - name: Assert no gix crates in the WASM dependency tree
         shell: bash
         run: |
-          tree="$(cargo tree -p capynote-wasm --target wasm32-unknown-unknown)"
+          tree="$(cargo tree -e normal --target wasm32-unknown-unknown -p capynote-wasm --prefix none)"
           printf '%s\n' "$tree"
-          if printf '%s\n' "$tree" | grep -q 'gix-'; then
-            echo "capynote-wasm must not depend on gix-* crates" >&2
+          if printf '%s\n' "$tree" | grep -Eq '^gix(-[a-z0-9-]+)? v'; then
+            echo "capynote-wasm must not depend on gix or gix-* crates" >&2
+            exit 1
+          fi
+          core_tree="$(cargo tree -e normal -p capynote-core --prefix none)"
+          if printf '%s\n' "$core_tree" | grep -Eq '^gix(-[a-z0-9-]+)? v'; then
+            echo "capynote-core must not depend on gix or gix-* crates" >&2
             exit 1
           fi
 

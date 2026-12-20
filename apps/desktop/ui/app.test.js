@@ -72,6 +72,7 @@ function makeDesktop({ fixture = "v3-text", pending = [], platform = "linux", la
     },
     handlers: new Map(),
     calls: [],
+    drafts: new Map(),
   };
   const bytes = fixtureBytes(fixture);
   const invoke = vi.fn(async (cmd, args, options) => {
@@ -97,6 +98,16 @@ function makeDesktop({ fixture = "v3-text", pending = [], platform = "linux", la
         return bytes.slice(0);
       case "document_close":
         return undefined;
+      case "draft_save":
+        if (args.draft == null) state.drafts.delete(args.token);
+        else state.drafts.set(args.token, args.draft);
+        return undefined;
+      case "draft_read":
+        return state.drafts.get(args.token) ?? null;
+      case "draft_asset_save":
+        return undefined;
+      case "draft_asset_read":
+        return new Uint8Array([1, 2, 3]).buffer;
       case "document_new":
         return { token: "tok-new" };
       case "file_pick_open":
@@ -355,10 +366,96 @@ describe("desktop UI", () => {
       "history_checkpoint command",
     );
     expect(call[1].assets).toEqual([
-      { name: "01-foto.png", stagedName: "01-foto.png" },
-      { name: "02-diagrama.jpg", stagedName: "02-diagrama.jpg" },
+      { name: "01-foto.png", stagedName: "load-3-01-foto.png" },
+      { name: "02-diagrama.jpg", stagedName: "load-4-02-diagrama.jpg" },
     ]);
     for (const asset of call[1].assets) expect("bytes" in asset).toBe(false);
     expect(invoke.mock.calls.some(([cmd]) => cmd === "stage_asset")).toBe(false);
   });
+  it("clears the pending draft when the user discards changes and reopening shows the file", async () => {
+    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target } = mountApp(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await waitFor(() => doc.querySelector("p"), "note paragraph");
+    doc.querySelector("p").textContent = "Cambio descartado";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    const token = draftTokenFor("/notas/argv.capynote");
+    expect(state.drafts.has(token)).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", ctrlKey: true, bubbles: true }));
+    const dialog = await waitFor(() => target.querySelector(".desktop-confirm"), "discard dialog");
+    dialog.querySelector("button.danger").click();
+    await waitFor(() => !state.drafts.has(token), "draft cleared on discard");
+    expect(invoke).toHaveBeenCalledWith("draft_save", { token, draft: null });
+    await waitFor(() => state.handlers.has("open-file"), "open-file handler");
+    state.handlers.get("open-file")({ payload: "/notas/argv.capynote" });
+    const reopened = await waitFor(() => {
+      const paragraph = target.querySelector(".doc p");
+      return paragraph?.textContent.includes("Hola desde capynote.") ? paragraph : null;
+    }, "reopened paragraph");
+    expect(reopened.textContent).toContain("Hola desde capynote.");
+    expect(reopened.textContent).not.toContain("Cambio descartado");
+  });
+
+  it("uses unique untitled draft tokens so new, type, Save As, new gives an empty note", async () => {
+    const { host, state } = makeDesktop();
+    const { target } = mountApp(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "blank editor");
+    await waitFor(() => doc.querySelector("p"), "blank paragraph");
+    doc.querySelector("p").textContent = "Contenido antes de guardar";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(state.drafts.size).toBeGreaterThan(0);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, shiftKey: true, bubbles: true }));
+    await waitFor(() => state.saved, "Save As");
+    expect(state.saved.path).toBe("/notas/guardada.capynote");
+    await waitFor(() => state.drafts.size === 0, "saved draft cleared");
+    await waitFor(
+      () => !target.querySelector('button[title="Guardar (Ctrl+S)"]')?.textContent.includes("guardando"),
+      "save finished",
+    );
+
+    const newDocsBefore = state.calls.filter((call) => call.cmd === "document_new").length;
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", ctrlKey: true, bubbles: true }));
+    await waitFor(
+      () => state.calls.filter((call) => call.cmd === "document_new").length > newDocsBefore,
+      "new blank session",
+    );
+    const blank = await waitFor(() => {
+      const next = target.querySelector(".doc p");
+      return next && target.querySelector("input.title")?.value === "" ? next : null;
+    }, "new blank note");
+    await settle();
+    expect(blank.textContent).not.toContain("Contenido antes de guardar");
+  });
+
+  it("guards window close with close-requested and closes directly only when clean or discarded", async () => {
+    const clean = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    mountApp(clean.host);
+    await waitFor(() => clean.state.handlers.has("close-requested"), "clean close handler");
+    clean.state.handlers.get("close-requested")({ payload: null });
+    await waitFor(() => clean.invoke.mock.calls.some(([cmd]) => cmd === "window_close"), "clean close");
+
+    const dirty = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target } = mountApp(dirty.host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "dirty editor");
+    await waitFor(() => doc.querySelector("p"), "dirty paragraph");
+    doc.querySelector("p").textContent = "Cambio sin guardar";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => dirty.state.handlers.has("close-requested"), "dirty close handler");
+    dirty.state.handlers.get("close-requested")({ payload: null });
+    const dialog = await waitFor(() => target.querySelector(".desktop-confirm"), "close discard dialog");
+    dialog.querySelector("button:not(.danger)").click();
+    await settle();
+    expect(dirty.invoke.mock.calls.some(([cmd]) => cmd === "window_close")).toBe(false);
+    dirty.state.handlers.get("close-requested")({ payload: null });
+    const second = await waitFor(() => target.querySelector(".desktop-confirm"), "second close dialog");
+    second.querySelector("button.danger").click();
+    await waitFor(() => dirty.invoke.mock.calls.some(([cmd]) => cmd === "window_close"), "confirmed close");
+  });
+
 });

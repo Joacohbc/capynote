@@ -88,6 +88,11 @@ export function draftTokenFor(path) {
   return `draft-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
 
+function untitledDraftToken(sequence, sessionToken) {
+  const suffix = String(sessionToken ?? "session").replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 80);
+  return `draft-u-${sequence}-${suffix}`;
+}
+
 /** Support level for a media file name from a `codec_table` response, or null for other files. */
 export function mediaSupport(name, table) {
   const ext = extensionOf(name);
@@ -133,14 +138,22 @@ export function createDesktopHost({
   platform = detectPlatform(),
   lang = "es",
 } = {}) {
-  let session = { token: null, path: null, version: null };
+  let session = { token: null, path: null, version: null, draftToken: null, draftPersisted: new Set() };
   let currentLang = lang;
   let cachedCodecs = null;
+  let untitledSequence = 0;
+
+  function newSession({ token, path = null, version = null }) {
+    const draftToken = path
+      ? draftTokenFor(path)
+      : untitledDraftToken((untitledSequence += 1), token);
+    return { token, path, version, draftToken, draftPersisted: new Set() };
+  }
 
   async function ensureToken() {
     if (session.token) return session.token;
     const created = await invoke("document_new");
-    session = { token: created.token, path: null, version: null };
+    session = newSession({ token: created.token });
     return session.token;
   }
 
@@ -168,7 +181,7 @@ export function createDesktopHost({
     }
     const previousToken = session.token;
     const opened = await invoke("document_open", { path: target });
-    session = { token: opened.token, path: opened.path, version: opened.version };
+    session = newSession({ token: opened.token, path: opened.path, version: opened.version });
     const bytes = toBytes(await invoke("document_bytes", { token: opened.token }));
     if (previousToken && previousToken !== opened.token) {
       invoke("document_close", { token: previousToken }).catch(() => {});
@@ -186,7 +199,7 @@ export function createDesktopHost({
   async function newFile() {
     const previousToken = session.token;
     const created = await invoke("document_new");
-    session = { token: created.token, path: null, version: null };
+    session = newSession({ token: created.token });
     if (previousToken && previousToken !== created.token) {
       invoke("document_close", { token: previousToken }).catch(() => {});
     }
@@ -195,7 +208,7 @@ export function createDesktopHost({
   async function closeFile() {
     const token = session.token;
     if (!token) return;
-    session = { token: null, path: null, version: null };
+    session = { token: null, path: null, version: null, draftToken: null, draftPersisted: new Set() };
     await invoke("document_close", { token });
   }
 
@@ -217,7 +230,18 @@ export function createDesktopHost({
     });
     const body = toBody(bytes);
     const saved = await invoke("document_save_bytes", body, { headers: { token } });
-    session = { ...session, path: saved.path, version: saved.version };
+    const previousDraftToken = session.draftToken;
+    const nextDraftToken = draftTokenFor(saved.path);
+    if (previousDraftToken && previousDraftToken !== nextDraftToken) {
+      await invoke("draft_save", { token: previousDraftToken, draft: null }).catch(() => {});
+    }
+    session = {
+      ...session,
+      path: saved.path,
+      version: saved.version,
+      draftToken: nextDraftToken,
+      draftPersisted: new Set(),
+    };
     return { path: saved.path, version: saved.version };
   }
 
@@ -303,19 +327,73 @@ export function createDesktopHost({
     };
   }
 
+  function onCloseRequested(handler) {
+    let disposed = false;
+    let unlisten = null;
+    Promise.resolve(listen("close-requested", () => handler()))
+      .then((stop) => {
+        if (disposed) stop?.();
+        else unlisten = stop;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }
+
+  async function closeWindow() {
+    await invoke("window_close");
+  }
+
+  async function currentDraftToken() {
+    await ensureToken();
+    if (!session.draftToken) {
+      session.draftToken = session.path ? draftTokenFor(session.path) : untitledDraftToken((untitledSequence += 1), session.token);
+    }
+    return session.draftToken;
+  }
+
   const draft = {
-    async save(text) {
-      const token = draftTokenFor(session.path);
-      await invoke("draft_save", { token, draft: text == null ? null : String(text) });
+    async save(text, assets = []) {
+      const token = await currentDraftToken();
+      if (text == null) {
+        await invoke("draft_save", { token, draft: null });
+        session.draftPersisted = new Set();
+        return;
+      }
+      const persisted = session.draftPersisted ?? (session.draftPersisted = new Set());
+      for (const asset of Array.isArray(assets) ? assets : []) {
+        const key = asset?.key;
+        if (!key || persisted.has(key)) continue;
+        let bytes;
+        if (asset.bytes instanceof Uint8Array || ArrayBuffer.isView(asset.bytes) || asset.bytes instanceof ArrayBuffer) {
+          bytes = toBody(asset.bytes);
+        } else {
+          const sessionToken = await ensureToken();
+          bytes = toBytes(await invoke("read_staged_asset", { token: sessionToken, name: asset.stagedName ?? key }));
+        }
+        await invoke("draft_asset_save", bytes, { headers: { token, name: encodeURIComponent(key) } });
+        persisted.add(key);
+      }
+      await invoke("draft_save", { token, draft: String(text) });
     },
     async load() {
-      const token = draftTokenFor(session.path);
+      const token = await currentDraftToken();
       return invoke("draft_read", { token });
+    },
+    async restoreAsset({ key } = {}) {
+      if (!key) return null;
+      const draftToken = await currentDraftToken();
+      const bytes = toBytes(await invoke("draft_asset_read", { token: draftToken, name: key }));
+      const staged = await stageAsset(key, bytes);
+      return { stagedName: staged.stagedName, sizeBytes: staged.sizeBytes ?? bytes.byteLength };
     },
   };
   const drafts = {
-    write: (snapshot) => draft.save(snapshot),
+    write: (snapshot, assets = []) => draft.save(snapshot, assets),
     read: () => draft.load(),
+    restoreAsset: (descriptor) => draft.restoreAsset(descriptor),
   };
 
   const history = {
@@ -385,6 +463,7 @@ export function createDesktopHost({
     readAsset: (stagedName) => readAsset(stagedName),
     discardAssets: (names) => discardAssets(names),
     pickFile: (options) => pickMedia(options),
+    openCancelled: () => closeFile(),
   };
 
   const system = {
@@ -442,6 +521,8 @@ export function createDesktopHost({
     codecNotice,
     onOpenFile,
     onMenuAction,
+    onCloseRequested,
+    closeWindow,
   };
   return host;
 }

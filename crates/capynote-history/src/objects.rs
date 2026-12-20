@@ -121,6 +121,22 @@ pub(crate) fn insert_object(
     Ok(oid)
 }
 
+/// Inserts an object under an already verified object id, avoiding a second hash on asset
+/// checkpoint paths where the host hashed the file outside its lock.
+pub(crate) fn insert_object_with_oid(
+    store: &mut ObjectStore,
+    oid: ObjectId,
+    kind: ObjectKind,
+    data: Vec<u8>,
+    compressed: Option<CompressedEntry>,
+) {
+    store.entry(oid).or_insert(StoredObject {
+        kind,
+        data,
+        compressed,
+    });
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct ParsedCommit {
     pub tree: ObjectId,

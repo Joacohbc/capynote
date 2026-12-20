@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createAssetStore } from "@/assetStore.js";
+import { archiveStagedName, createAssetStore, safeStagedComponent } from "@/assetStore.js";
 import { initCore, limits } from "@/core.js";
 import { makeImageChip, serializeDocJson } from "@/doc.js";
 import { buildPayload, checkpointRequestOf, collectPayloadAssets, packInputOf } from "@/payload.js";
@@ -97,9 +97,34 @@ describe("payload", () => {
     expect(await store.bytesOf(loaded.stagedName)).toEqual(new Uint8Array([7]));
     store.addStaged({ stagedName: "staged-1", assetName: "nuevo.png", sizeBytes: 2 });
     expect(await store.bytesOf("staged-1")).toBe(staged);
-    const memoryName = store.addMemory("viejo.png", new Uint8Array([9]));
+    const memoryName = store.addMemory("viejo.png", new Uint8Array([9]), "jump-host-viejo.png");
     expect(store.lookup().get("assets/viejo.png").stagedName).toBe(memoryName);
     expect(await store.bytesOf(memoryName)).toEqual(new Uint8Array([9]));
+    expect(store.stagedNameFor(loaded.stagedName)).toBe("load-7-01-foto.png");
+    expect(store.stagedNameFor(memoryName)).toBe("jump-host-viejo.png");
+    store.dispose();
+  });
+
+  it("maps capy-compatible archive names to safe staged names and resolves by archive identity", () => {
+    expect(safeStagedComponent("aux.png")).toBe("aux.png");
+    expect(safeStagedComponent("a:b?.png")).toBe("a_b_.png");
+    expect(safeStagedComponent("...")).toBe("asset");
+    expect(archiveStagedName(3, "aux.png")).toBe("load-3-aux.png");
+    expect(archiveStagedName(4, "a:b.png")).toBe("load-4-a_b.png");
+    const store = createAssetStore({
+      core: { assetBytes: () => new Uint8Array() },
+      host: { bytes: { readAsset: async () => new Uint8Array() } },
+      sourceBytes: new Uint8Array(),
+      openedAssets: [
+        { index: 3, path: "assets/aux.png", name: "aux.png", sizeBytes: 1 },
+        { index: 4, path: "assets/a:b.png", name: "a:b.png", sizeBytes: 1 },
+      ],
+    });
+    expect(store.stagedNameFor("load-3-aux.png")).toBe("load-3-aux.png");
+    const match = store.resolveArchive({ index: 4, assetName: "a:b.png", archivePath: "assets/a:b.png" });
+    expect(match.stagedName).toBe("load-4-a_b.png");
+    expect(store.resolveArchive({ index: 3, assetName: "a:b.png", archivePath: "assets/a:b.png" })).toBeNull();
+    expect(store.resolveArchive({ index: 4, assetName: "a:b.png", archivePath: "assets/02-a-b.png" })).toBeNull();
     store.dispose();
   });
 });

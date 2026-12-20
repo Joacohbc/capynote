@@ -274,6 +274,7 @@ describe("NoteEditor with a memory NoteHost", () => {
     expect(target.querySelector(".error").textContent).toContain("Se canceló la apertura de la nota.");
     expect(target.querySelector(".doc")).toBeNull();
     expect(openCalls).toHaveLength(0);
+    expect(host.calls.openCancelled).toBe(1);
   });
 
   it("confirms threshold warnings when inserting an oversized image and cannot silence them", async () => {
@@ -683,12 +684,287 @@ describe("NoteEditor review fixes", () => {
 
     const history = createFakeHistory();
     history.export = async () => { throw new Error("export roto"); };
-    const exportHost = createMemoryHost({ file: fixtureFile("v3-history"), features: { history: true }, history });
+    const exportHost = createMemoryHost({
+      file: fixtureFile("v3-history"),
+      features: { history: true, nativeConfirm: true },
+      history,
+    });
+    exportHost.setConfirm(false);
     const exported = mountEditor(exportHost, {});
     await waitFor(() => exported.target.querySelector(".doc"), "history editor");
     await expect(exported.component.saveNow()).rejects.toThrow(/export roto/);
     expect(exportHost.calls.saves).toHaveLength(0);
     expect(exportHost.calls.notices.some((message) => message.includes("export roto"))).toBe(true);
+  });
+
+  it("allows saving without updating history after confirming a red export warning", async () => {
+    const originalBundle = new Uint8Array(readFileSync(join(fixturesDir, "v3-history", "files/history.bundle")));
+    const history = createFakeHistory();
+    history.export = async () => { throw new Error("export roto"); };
+    const host = createMemoryHost({
+      file: fixtureFile("v3-history"),
+      features: { history: true, nativeConfirm: true },
+      history,
+    });
+    host.setConfirm(true);
+    const { target, component } = mountEditor(host, { clock: () => 1700000000000 });
+    await waitFor(() => target.querySelector(".doc"), "editor");
+    const result = await component.saveNow();
+    expect(result.cancelled).toBe(false);
+    expect(host.calls.saves).toHaveLength(1);
+    expect(host.calls.confirms.at(-1).danger).toBe(true);
+    const opened = coreOpen(host.savedBytes());
+    const savedBundle = bundleBytes(host.savedBytes(), opened.history.index);
+    expect(Buffer.from(savedBundle)).toEqual(Buffer.from(originalBundle));
+  });
+
+  it("joins an in-flight saveNow instead of rejecting when a second save is requested", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    let releaseSave;
+    const originalSave = host.bytes.saveFile.bind(host.bytes);
+    host.bytes.saveFile = async (options) => {
+      await new Promise((resolve) => { releaseSave = resolve; });
+      return originalSave(options);
+    };
+    const { component } = mountEditor(host, {});
+    await waitFor(() => host.calls.open >= 1, "editor loaded");
+    await settle();
+    const first = component.saveNow();
+    const second = component.saveNow();
+    expect(second).toBe(first);
+    await waitFor(() => typeof releaseSave === "function", "save waiting");
+    releaseSave();
+    const [one, two] = await Promise.all([first, second]);
+    expect(one.cancelled).toBe(false);
+    expect(two).toBe(one);
+    expect(host.calls.saves).toHaveLength(1);
+  });
+
+  it("keeps the note dirty and writes the draft when the model changes during a save", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    let releaseSave;
+    const originalSave = host.bytes.saveFile.bind(host.bytes);
+    host.bytes.saveFile = async (options) => {
+      await new Promise((resolve) => { releaseSave = resolve; });
+      return originalSave(options);
+    };
+    const { target, component } = mountEditor(host, {});
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    const pending = component.saveNow();
+    await waitFor(() => typeof releaseSave === "function", "save waiting");
+    doc.querySelector("p").textContent = "Cambio durante guardado";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    releaseSave();
+    const result = await pending;
+    expect(result.cancelled).toBe(false);
+    expect(component.isDirty()).toBe(true);
+    expect(host.calls.drafts.at(-1)).toContain("Cambio durante guardado");
+    expect(host.drafts.peek()).toContain("Cambio durante guardado");
+  });
+
+  it("discard clears the pending draft and suppresses the destroy flush on reopen", async () => {
+    const draftStore = { snapshot: null, assets: new Map() };
+    const host = createMemoryHost({ file: fixtureFile("v3-text"), draftStore });
+    const first = mountEditor(host);
+    const doc = await waitFor(() => first.target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    doc.querySelector("p").textContent = "Contenido descartado";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    await first.component.discard();
+    first.detach();
+    await settle();
+    expect(draftStore.snapshot).toBeNull();
+    expect(host.calls.drafts.at(-1)).toBeNull();
+
+    const secondHost = createMemoryHost({ file: fixtureFile("v3-text"), draftStore });
+    const second = mountEditor(secondHost);
+    const restored = await waitFor(() => second.target.querySelector(".doc"), "reopened editor");
+    await waitFor(() => restored.querySelector("p"), "file paragraph");
+    expect(restored.textContent).not.toContain("Contenido descartado");
+    expect(restored.textContent).toContain("Hola desde capynote.");
+    expect(secondHost.calls.drafts).toHaveLength(0);
+  });
+
+  it("restores a draft with an archive image and a pasted image across a restart", async () => {
+    const draftStore = { snapshot: null, assets: new Map() };
+    const pasted = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4, 5]);
+    const host1 = createMemoryHost({ file: fixtureFile("v3-images"), draftStore });
+    const first = mountEditor(host1);
+    const doc1 = await waitFor(() => first.target.querySelector(".doc"), "editor");
+    await waitFor(() => doc1.querySelectorAll(".nchip").length === 2, "archive chips");
+    await first.component.insertFiles([{ name: "pegada.png", bytes: pasted }]);
+    await waitFor(() => doc1.querySelectorAll(".nchip").length === 3, "pasted chip");
+    doc1.querySelector("p").append(document.createTextNode(" con pegado"));
+    doc1.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(draftStore.snapshot).not.toBeNull();
+    expect(draftStore.assets.size).toBeGreaterThanOrEqual(1);
+    first.detach();
+    await settle();
+
+    const host2 = createMemoryHost({ file: fixtureFile("v3-images"), draftStore });
+    const second = mountEditor(host2);
+    const doc2 = await waitFor(() => second.target.querySelector(".doc"), "restored editor");
+    await waitFor(() => doc2.querySelectorAll(".nchip").length === 3, "three restored chips");
+    expect(doc2.textContent).toContain("con pegado");
+    const staged = [...doc2.querySelectorAll(".nchip")].map((chip) => chip.dataset.staged);
+    expect(staged[0]).toMatch(/^load-\d+-01-foto\.png$/);
+    expect(staged[1]).toMatch(/^load-\d+-02-diagrama\.jpg$/);
+    await second.component.saveNow();
+    const saved = host2.savedBytes();
+    const opened = coreOpen(saved);
+    expect(opened.assets).toHaveLength(3);
+    const bytes = opened.assets.map((asset) => Array.from(defaultCore.assetBytes(saved, asset.index)));
+    expect(bytes.some((item) => item.length === pasted.length && item.every((value, index) => value === pasted[index]))).toBe(true);
+    expect(bytes.some((item) => item.length === readFileSync(join(fixturesDir, "v3-images/files/01-foto.png")).length)).toBe(true);
+  });
+
+  it("orders draft writes and ignores stale snapshots when writes resolve out of order", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    const writes = [];
+    let releaseFirst;
+    let stored = null;
+    host.drafts.write = (snapshot) => {
+      writes.push(snapshot);
+      return new Promise((resolve) => {
+        const finish = () => { stored = snapshot; resolve(); };
+        if (writes.length === 1) releaseFirst = finish;
+        else setTimeout(finish, 0);
+      });
+    };
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    doc.querySelector("p").textContent = "Borrador primero";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => typeof releaseFirst === "function", "first write");
+    doc.querySelector("p").textContent = "Borrador segundo";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle(10);
+    expect(writes).toHaveLength(1);
+    releaseFirst();
+    await settle(30);
+    expect(writes).toHaveLength(2);
+    expect(stored).toContain("Borrador segundo");
+    expect(writes.at(-1)).toContain("Borrador segundo");
+  });
+
+  it("shows the same history error notice only once until history recovers", async () => {
+    const history = createFakeHistory();
+    let fail = true;
+    let count = 0;
+    history.checkpoint = async (request) => {
+      history.calls.checkpoint.push(request);
+      count += 1;
+      if (fail) throw new Error("historial caído");
+      return { ...history.state, total: history.state.total + 1, commits: [...history.state.commits, { id: `c${count}`, message: request.message, time: request.clockMs, trailers: [] }] };
+    };
+    const host = createMemoryHost({ file: fixtureFile("v3-text"), features: { history: true }, history });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    const edit = (value) => {
+      doc.querySelector("p").textContent = value;
+      doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    edit("Uno");
+    await waitFor(() => history.calls.checkpoint.length === 1, "first checkpoint");
+    edit("Dos");
+    await waitFor(() => history.calls.checkpoint.length === 2, "second checkpoint");
+    await settle();
+    expect(host.calls.notices.filter((message) => message.includes("historial caído"))).toHaveLength(1);
+    fail = false;
+    edit("Tres");
+    await waitFor(() => history.calls.checkpoint.length === 3, "successful checkpoint");
+    fail = true;
+    edit("Cuatro");
+    await waitFor(() => history.calls.checkpoint.length === 4, "failure after recovery");
+    await settle();
+    expect(host.calls.notices.filter((message) => message.includes("historial caído"))).toHaveLength(2);
+  }, 15000);
+
+  it("routes dropped HTML through the inert parser without executing handlers", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    let fired = false;
+    globalThis.__cnDropXss = () => { fired = true; };
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    drop.dataTransfer = {
+      files: [],
+      getData(type) {
+        if (type === "text/html") return '<img src="x" onerror="__cnDropXss()"><p>caído seguro</p>';
+        return "";
+      },
+    };
+    doc.dispatchEvent(drop);
+    await settle();
+    expect(drop.defaultPrevented).toBe(true);
+    expect(fired).toBe(false);
+    expect(doc.querySelector("[onerror]")).toBeNull();
+    expect(doc.textContent).toContain("caído seguro");
+  });
+
+  it("checkpoints pre-jump archive bytes after jump and undo instead of the jumped bytes", async () => {
+    const history = jumpHistory({
+      docJson: JSON.stringify({
+        version: 3,
+        title: "Restaurada",
+        blocks: [{
+          id: "r1",
+          type: "paragraph",
+          children: [
+            textRun("Restaurada"),
+            { type: "chip", id: "j1", archivePath: "assets/01-foto.png", assetName: "01-foto.png", caption: "", width: 1, height: 1, sizeBytes: 1 },
+          ],
+        }],
+      }),
+    });
+    history.jump = async (id) => {
+      history.calls.jump.push(id);
+      return {
+        markdown: "# Restaurada\n",
+        docJson: JSON.stringify({
+          version: 3,
+          title: "Restaurada",
+          blocks: [{
+            id: "r1",
+            type: "paragraph",
+            children: [
+              textRun("Restaurada"),
+              { type: "chip", id: "j1", archivePath: "assets/01-foto.png", assetName: "01-foto.png", caption: "", width: 1, height: 1, sizeBytes: 1 },
+            ],
+          }],
+        }),
+        meta: JSON.stringify({ version: 3, title: "Restaurada" }),
+        title: "Restaurada",
+        sourceVersion: 3,
+        assets: [{ name: "01-foto.png", stagedName: "jump-host-01-foto.png", sizeBytes: 1, bytes: new Uint8Array([9]) }],
+      };
+    };
+    const host = createMemoryHost({ file: fixtureFile("v3-images"), features: { history: true }, history });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelectorAll(".nchip").length === 2, "archive chips");
+    target.querySelector('button[title="Checkpoints guardados en la nota"]').click();
+    const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
+    panel.querySelector("button").click();
+    await waitFor(() => target.querySelector(".doc").textContent.includes("Restaurada"), "jumped doc");
+    target.querySelector('.actions-bar button[title="Deshacer (Ctrl+Z)"]').click();
+    await settle();
+    expect(target.querySelector(".doc").textContent).toContain("Dos imágenes:");
+    doc.querySelector("p").append(document.createTextNode(" editado"));
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => history.calls.checkpoint.length >= 1, "checkpoint after undo");
+    const assets = history.calls.checkpoint.at(-1).assets;
+    const photo = assets.find((asset) => asset.name === "01-foto.png");
+    expect(photo.stagedName).toMatch(/^load-\d+-01-foto\.png$/);
+    expect(photo.stagedName).not.toBe("jump-host-01-foto.png");
   });
 
   it("debounces drafts, flushes them on visibility/unload/destroy independent of history and restores read()", async () => {

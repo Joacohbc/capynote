@@ -3,20 +3,22 @@
 //! and clock probes.
 
 use crate::atomic::{
-    atomic_write_expected, atomic_write_private, check_expected_version, version_from_metadata, FileVersion,
+    atomic_write_expected, atomic_write_private, check_expected_version, file_version,
+    version_from_metadata, FileVersion,
 };
 use crate::resources::{
-    check_free_memory_against, default_data_root, draft_file, ensure_free_inodes_with,
-    ensure_free_memory_with, ensure_free_space_with, history_memory_budget_with, normalize_note_save_path,
-    session_assets_dir, session_dir, validate_absolute_path, validate_plain_name, validate_token, InodeFn,
-    MemoryFn, SpaceFn,
+    archive_staged_name, check_free_memory_against, default_data_root, draft_assets_dir, draft_file,
+    ensure_free_inodes_with, ensure_free_memory_with, ensure_free_space_with,
+    ensure_private_data_dirs, ensure_private_dir, history_memory_budget_with, normalize_note_save_path, safe_staged_component, session_assets_dir,
+    session_dir, validate_absolute_path, validate_archive_asset_name, validate_plain_name, validate_token,
+    InodeFn, MemoryFn, SpaceFn,
 };
-use capynote_history::{self as history, CheckpointAsset, CheckpointFiles, Repository, Status};
+use capynote_history::{self as history, CheckpointAsset, Repository, Status};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -40,6 +42,13 @@ struct PendingSave {
     expected: Option<FileVersion>,
 }
 
+#[derive(Clone)]
+struct CachedAsset {
+    len: u64,
+    modified: Option<SystemTime>,
+    oid: history::ObjectId,
+}
+
 struct Session {
     path: Option<PathBuf>,
     version: Option<FileVersion>,
@@ -47,6 +56,32 @@ struct Session {
     repo: Option<Repository>,
     history_error: Option<String>,
     original_bundle: Option<Vec<u8>>,
+    asset_cache: HashMap<String, CachedAsset>,
+}
+
+/// Tracks whether the user already confirmed closing the window (clean note or discard confirm),
+/// so the `CloseRequested` guard lets that close through without asking again.
+#[derive(Clone)]
+pub struct CloseGuard(Arc<AtomicBool>);
+
+impl CloseGuard {
+    pub fn new() -> Self {
+        Self(Arc::new(AtomicBool::new(false)))
+    }
+
+    pub fn allow(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_allowed(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+impl Default for CloseGuard {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 pub struct AppState {
@@ -54,6 +89,7 @@ pub struct AppState {
     sessions: Mutex<HashMap<String, Session>>,
     pending_open: Mutex<Vec<String>>,
     picked_paths: Mutex<HashSet<PathBuf>>,
+    confirmed_save_paths: Mutex<HashSet<PathBuf>>,
     next_token: AtomicU64,
     space: SpaceProbe,
     memory: MemoryProbe,
@@ -161,6 +197,7 @@ impl AppState {
             sessions: Mutex::new(HashMap::new()),
             pending_open: Mutex::new(Vec::new()),
             picked_paths: Mutex::new(HashSet::new()),
+            confirmed_save_paths: Mutex::new(HashSet::new()),
             next_token: AtomicU64::new(1),
             space: Arc::new(space),
             memory: Arc::new(memory),
@@ -195,6 +232,53 @@ impl AppState {
             .lock()
             .map(|mut picked| picked.remove(path))
             .unwrap_or(false)
+    }
+
+    /// Remembers a path confirmed by the native Save dialog (including its OS overwrite prompt),
+    /// so `prepare_save` may use the existing file's version as the expected one.
+    pub fn register_save_pick(&self, path: PathBuf) {
+        if let Ok(mut confirmed) = self.confirmed_save_paths.lock() {
+            confirmed.insert(path.clone());
+            if let Ok(normalized) = normalize_note_save_path(&path.to_string_lossy()) {
+                confirmed.insert(normalized);
+            }
+        }
+    }
+
+    pub fn take_confirmed_save_path(&self, path: &Path) -> bool {
+        self.confirmed_save_paths
+            .lock()
+            .map(|mut confirmed| confirmed.remove(path))
+            .unwrap_or(false)
+    }
+
+    /// Reads a file picked in the native media dialog after checking per-type size and available
+    /// memory through the injected probes.
+    pub fn read_picked_file(&self, path: &str) -> Result<Vec<u8>, String> {
+        let target = validate_absolute_path(path)?;
+        if !self.take_picked_path(&target) {
+            return Err("el archivo no fue elegido en un diálogo de esta sesión".into());
+        }
+        let metadata = fs::symlink_metadata(&target)
+            .map_err(|error| format!("no se puede leer {}: {error}", target.display()))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err(format!("no es un archivo válido: {}", target.display()));
+        }
+        let name = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let limit = capynote_core::media_limit_bytes(name);
+        if metadata.len() > limit {
+            return Err(format!(
+                "{name}: el archivo supera el tamaño permitido ({} MB)",
+                limit / (1024 * 1024)
+            ));
+        }
+        let memory_probe: MemoryFn<'_> = self.memory.as_ref();
+        let (total, available) = memory_probe()?;
+        check_free_memory_against(total, available, metadata.len())?;
+        fs::read(&target).map_err(|error| format!("no se puede leer {}: {error}", target.display()))
     }
 
     pub fn push_pending_open(&self, path: String) {
@@ -254,8 +338,8 @@ impl AppState {
     pub fn new_document(&self) -> Result<NewDocument, String> {
         let token = self.next_token();
         let assets = session_assets_dir(&self.root, &token)?;
-        fs::create_dir_all(&assets)
-            .map_err(|error| format!("no se pudo crear la carpeta de trabajo: {error}"))?;
+        ensure_private_data_dirs(&self.root)?;
+        ensure_private_dir(&assets)?;
         let session = Session {
             path: None,
             version: None,
@@ -263,6 +347,7 @@ impl AppState {
             repo: Some(Repository::new()),
             history_error: None,
             original_bundle: None,
+            asset_cache: HashMap::new(),
         };
         self.sessions
             .lock()
@@ -307,11 +392,12 @@ impl AppState {
         self.ensure_space(&assets_dir, needed_disk)?;
 
         let result = (|| -> Result<(OpenedDocument, Session), String> {
-            fs::create_dir_all(&assets_dir)
-                .map_err(|error| format!("no se pudo crear la carpeta de trabajo: {error}"))?;
+            ensure_private_data_dirs(&self.root)?;
+            ensure_private_dir(&assets_dir)?;
             let opened = capynote_core::open(&bytes)?;
             for asset in &opened.assets {
-                let target = joined_in_dir(&assets_dir, &asset.asset_name)?;
+                let staged = archive_staged_name(asset.entry_index, &asset.asset_name);
+                let target = joined_in_dir(&assets_dir, &staged)?;
                 let data = capynote_core::asset_bytes(&bytes, asset.entry_index)?;
                 atomic_write_private(&target, &data)?;
             }
@@ -350,6 +436,7 @@ impl AppState {
                 repo,
                 history_error,
                 original_bundle,
+                asset_cache: HashMap::new(),
             };
             Ok((view, session))
         })();
@@ -416,7 +503,15 @@ impl AppState {
         } else {
             None
         };
-        let expected = expected_version.or(session_version);
+        let confirmed_existing = expected_version.is_none()
+            && session.path.as_deref() != Some(target.as_path())
+            && self.take_confirmed_save_path(&target)
+            && fs::metadata(&target).map(|metadata| metadata.is_file()).unwrap_or(false);
+        let expected = match expected_version.or(session_version) {
+            Some(version) => Some(version),
+            None if confirmed_existing => Some(file_version(&target)?),
+            None => None,
+        };
         check_expected_version(&target, expected.as_ref())?;
         session.pending_save = Some(PendingSave {
             target: target.clone(),
@@ -442,14 +537,6 @@ impl AppState {
         if bytes.is_empty() {
             return Err("la nota está vacía".into());
         }
-        check_expected_version(&pending.target, pending.expected.as_ref())?;
-        if let Ok(metadata) = fs::metadata(&pending.target) {
-            if metadata.is_file() {
-                let on_disk = fs::read(&pending.target)
-                    .map_err(|error| format!("no se puede leer la nota actual: {error}"))?;
-                capynote_core::check_version(capynote_core::source_version(&on_disk))?;
-            }
-        }
         let needed_disk = capynote_core::needed_bytes_to_open(bytes)?;
         let source_version = capynote_core::source_version(bytes);
         capynote_core::check_version(source_version)?;
@@ -460,6 +547,13 @@ impl AppState {
             .parent()
             .ok_or_else(|| "ruta inválida".to_string())?;
         self.ensure_space(parent, needed_disk)?;
+        if let Ok(metadata) = fs::metadata(&pending.target) {
+            if metadata.is_file() {
+                let file = fs::File::open(&pending.target)
+                    .map_err(|error| format!("no se puede leer la nota actual: {error}"))?;
+                capynote_core::check_version(capynote_core::source_version_from_reader(file))?;
+            }
+        }
         atomic_write_expected(&pending.target, bytes, pending.expected.as_ref())?;
         let metadata = fs::metadata(&pending.target)
             .map_err(|error| format!("no se puede leer la nota guardada: {error}"))?;
@@ -467,9 +561,6 @@ impl AppState {
         session.path = Some(pending.target.clone());
         session.version = Some(version.clone());
         session.pending_save = None;
-        if let Ok(draft) = draft_file(&self.root, token) {
-            let _ = fs::remove_file(draft);
-        }
         Ok(SavedDocument {
             path: pending.target.to_string_lossy().into_owned(),
             version,
@@ -535,8 +626,8 @@ impl AppState {
             }
         }
         let assets = session_assets_dir(&self.root, token)?;
-        fs::create_dir_all(&assets)
-            .map_err(|error| format!("no se pudo crear la carpeta de adjuntos: {error}"))?;
+        ensure_private_data_dirs(&self.root)?;
+        ensure_private_dir(&assets)?;
         self.ensure_space(&assets, bytes.len() as u64)?;
         let staged_name = unique_staged_name(&assets, name);
         let target = joined_in_dir(&assets, &staged_name)?;
@@ -594,14 +685,24 @@ impl AppState {
         let file = draft_file(&self.root, token)?;
         match draft {
             Some(text) => {
-                self.ensure_space(&self.root.join("drafts"), text.len() as u64)?;
+                let root = self.root.join("drafts");
+                ensure_private_data_dirs(&self.root)?;
+                ensure_private_dir(&root)?;
+                self.ensure_space(&root, text.len() as u64)?;
                 atomic_write_private(&file, text.as_bytes())
             }
-            None => match fs::remove_file(&file) {
-                Ok(()) => Ok(()),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                Err(error) => Err(format!("no se pudo borrar el borrador: {error}")),
-            },
+            None => {
+                let result = match fs::remove_file(&file) {
+                    Ok(()) => Ok(()),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    Err(error) => Err(format!("no se pudo borrar el borrador: {error}")),
+                };
+                let assets = draft_assets_dir(&self.root, token)?;
+                if assets.exists() {
+                    let _ = fs::remove_dir_all(&assets);
+                }
+                result
+            }
         }
     }
 
@@ -613,6 +714,29 @@ impl AppState {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(format!("no se pudo leer el borrador: {error}")),
         }
+    }
+
+    /// Persists one staged asset owned by a draft so it survives session close and restarts.
+    pub fn draft_asset_save(&self, token: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
+        validate_plain_name(name)?;
+        ensure_private_data_dirs(&self.root)?;
+        let dir = draft_assets_dir(&self.root, token)?;
+        ensure_private_dir(&dir)?;
+        self.ensure_space(&dir, bytes.len() as u64)?;
+        let target = joined_in_dir(&dir, name)?;
+        atomic_write_private(&target, bytes)
+    }
+
+    pub fn draft_asset_read(&self, token: &str, name: &str) -> Result<Vec<u8>, String> {
+        validate_plain_name(name)?;
+        let dir = draft_assets_dir(&self.root, token)?;
+        let path = joined_in_dir(&dir, name)?;
+        let metadata =
+            fs::symlink_metadata(&path).map_err(|_| format!("no existe el adjunto del borrador: {name}"))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err(format!("no es un archivo válido: {name}"));
+        }
+        fs::read(&path).map_err(|error| format!("no se puede leer el adjunto del borrador {name}: {error}"))
     }
 
     pub fn history_status(&self, token: &str) -> Result<Status, String> {
@@ -638,6 +762,61 @@ impl AppState {
         token: &str,
         input: CheckpointInput,
     ) -> Result<Status, String> {
+        validate_token(token)?;
+        let assets_dir = session_assets_dir(&self.root, token)?;
+        let cached: HashMap<String, CachedAsset> = {
+            let sessions = self
+                .sessions
+                .lock()
+                .map_err(|_| "estado de la aplicación bloqueado".to_string())?;
+            let session = sessions
+                .get(token)
+                .ok_or_else(|| "la nota no está abierta".to_string())?;
+            if let Some(error) = &session.history_error {
+                return Err(error.clone());
+            }
+            let Some(repo) = session.repo.as_ref() else {
+                return Err("el historial no está disponible".to_string());
+            };
+            session
+                .asset_cache
+                .iter()
+                .filter(|(_, entry)| repo.has_object(&entry.oid))
+                .map(|(name, entry)| (name.clone(), entry.clone()))
+                .collect()
+        };
+        // Read and hash changed assets outside the sessions mutex; unchanged files reuse their
+        // cached blob id by (staged name, length, mtime) and keep `bytes: None`.
+        let mut prepared = Vec::with_capacity(input.assets.len());
+        let mut cache_updates = Vec::with_capacity(input.assets.len());
+        for asset in &input.assets {
+            validate_archive_asset_name(&asset.name)?;
+            let staged = asset.staged_name.as_deref().unwrap_or(&asset.name);
+            validate_plain_name(staged)?;
+            let path = joined_in_dir(&assets_dir, staged)?;
+            let metadata = fs::symlink_metadata(&path)
+                .map_err(|_| format!("no existe el adjunto preparado: {}", asset.name))?;
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err(format!("no es un archivo válido: {}", asset.name));
+            }
+            let len = metadata.len();
+            let modified = metadata.modified().ok();
+            let (oid, bytes) = match cached.get(staged) {
+                Some(entry) if entry.len == len && entry.modified == modified => (entry.oid, None),
+                _ => {
+                    let bytes = fs::read(&path)
+                        .map_err(|error| format!("no se puede leer el adjunto {}: {error}", asset.name))?;
+                    let oid = history::blob_oid(&bytes)?;
+                    (oid, Some(bytes))
+                }
+            };
+            cache_updates.push((staged.to_string(), CachedAsset { len, modified, oid }));
+            prepared.push(history::PreparedCheckpointAsset {
+                name: asset.name.clone(),
+                oid,
+                bytes,
+            });
+        }
         let mut sessions = self
             .sessions
             .lock()
@@ -648,40 +827,28 @@ impl AppState {
         if let Some(error) = &session.history_error {
             return Err(error.clone());
         }
-        let assets_dir = session_assets_dir(&self.root, token)?;
-        let mut assets = Vec::with_capacity(input.assets.len());
-        for asset in &input.assets {
-            validate_plain_name(&asset.name)?;
-            let staged = asset.staged_name.as_deref().unwrap_or(&asset.name);
-            let path = joined_in_dir(&assets_dir, staged)?;
-            let metadata = fs::symlink_metadata(&path)
-                .map_err(|_| format!("no existe el adjunto preparado: {}", asset.name))?;
-            if metadata.file_type().is_symlink() || !metadata.is_file() {
-                return Err(format!("no es un archivo válido: {}", asset.name));
-            }
-            let bytes = fs::read(&path)
-                .map_err(|error| format!("no se puede leer el adjunto {}: {error}", asset.name))?;
-            assets.push(CheckpointAsset {
-                name: asset.name.clone(),
-                bytes,
-            });
-        }
-        let files = CheckpointFiles {
-            markdown: input.markdown,
-            doc_json: input.doc_json,
-            title: input.title,
-            assets,
-        };
         let clock = input.clock_ms.unwrap_or_else(|| (self.clock)());
         let repo = session
             .repo
             .as_mut()
             .ok_or_else(|| "el historial no está disponible".to_string())?;
-        history::checkpoint(repo, &files, &input.message, clock)?;
+        history::checkpoint_prepared(
+            repo,
+            &input.markdown,
+            &input.doc_json,
+            &input.title,
+            &input.message,
+            &prepared,
+            clock,
+        )?;
+        for (staged, entry) in cache_updates {
+            session.asset_cache.insert(staged, entry);
+        }
         Ok(history::status(repo))
     }
 
     pub fn history_jump(&self, token: &str, id: &str) -> Result<JumpedDocument, String> {
+        validate_token(token)?;
         let mut sessions = self
             .sessions
             .lock()
@@ -699,34 +866,36 @@ impl AppState {
         let assets_dir = session_assets_dir(&self.root, token)?;
         let session_dir = session_dir(&self.root, token)?;
         let mut jumped: Option<JumpedDocument> = None;
-        history::jump_with(repo, id, |files| {
-            for asset in &files.assets {
-                validate_plain_name(&asset.name)?;
-            }
-            let total_assets = files.assets.iter().try_fold(0u64, |total, asset| {
-                total
-                    .checked_add(asset.bytes.len() as u64)
-                    .ok_or_else(|| "el checkpoint es demasiado grande".to_string())
-            })?;
-            // Assets are cloned out of the repository by jump, so include their bytes together
-            // with the restored texts in the device-safety memory check.
-            let text_bytes = (files.markdown.len() as u64)
-                .saturating_add(files.doc_json.as_ref().map_or(0, |text| text.len() as u64))
-                .saturating_add(files.meta.len() as u64);
-            self.ensure_memory(text_bytes.saturating_add(total_assets))?;
-            self.ensure_space(&session_dir, total_assets)?;
-            self.ensure_inodes(&session_dir, files.assets.len() as u64 + 2)?;
-            let refs = swap_staged_assets(&session_dir, &assets_dir, &files.assets)?;
-            jumped = Some(JumpedDocument {
-                markdown: files.markdown.clone(),
-                doc_json: files.doc_json.clone(),
-                meta: files.meta.clone(),
-                title: files.title.clone(),
-                source_version: files.source_version,
-                assets: refs,
-            });
-            Ok(())
-        })?;
+        history::jump_with(
+            repo,
+            id,
+            |summary| {
+                for asset in &summary.assets {
+                    validate_archive_asset_name(&asset.name)?;
+                }
+                let total_assets = summary.assets.iter().try_fold(0u64, |total, asset| {
+                    total
+                        .checked_add(asset.size_bytes)
+                        .ok_or_else(|| "el checkpoint es demasiado grande".to_string())
+                })?;
+                self.ensure_memory(summary.text_bytes.saturating_add(total_assets))?;
+                self.ensure_space(&session_dir, total_assets)?;
+                self.ensure_inodes(&session_dir, summary.assets.len() as u64 + 2)?;
+                Ok(())
+            },
+            |files| {
+                let refs = swap_staged_assets(&session_dir, &assets_dir, &files.assets)?;
+                jumped = Some(JumpedDocument {
+                    markdown: files.markdown.clone(),
+                    doc_json: files.doc_json.clone(),
+                    meta: files.meta.clone(),
+                    title: files.title.clone(),
+                    source_version: files.source_version,
+                    assets: refs,
+                });
+                Ok(())
+            },
+        )?;
         jumped.ok_or_else(|| "el checkpoint no está en el historial".to_string())
     }
 
@@ -780,10 +949,8 @@ fn swap_staged_assets(
     let sequence = NEXT_STAGED.fetch_add(1, Ordering::Relaxed);
     let temp_dir = session_dir.join(format!("assets.new.{sequence:08x}"));
     let backup_dir = session_dir.join(format!("assets.old.{sequence:08x}"));
-    fs::create_dir_all(&temp_dir)
-        .map_err(|error| format!("no se pudo crear la carpeta de adjuntos: {error}"))?;
+    ensure_private_dir(&temp_dir)?;
     let result = (|| -> Result<Vec<StagedAssetRef>, String> {
-        let replaced: HashSet<&str> = checkpoint_assets.iter().map(|asset| asset.name.as_str()).collect();
         if assets_dir.exists() {
             for entry in fs::read_dir(assets_dir)
                 .map_err(|error| format!("no se pudo leer la carpeta de adjuntos: {error}"))?
@@ -799,11 +966,8 @@ fn swap_staged_assets(
                 let name = file_name
                     .to_str()
                     .ok_or_else(|| "nombre de adjunto inválido".to_string())?;
-                if replaced.contains(name) {
-                    continue;
-                }
-                // Unsaved staged assets (pasted images) belong to the session: keep them across
-                // the swap with hard links (same filesystem) and fall back to a copy.
+                // Staged files are immutable per source: archive assets keep their `load-*` name
+                // and jumped assets get fresh names, so undo never rebinds bytes to another name.
                 let target = joined_in_dir(&temp_dir, name)?;
                 if fs::hard_link(&path, &target).is_err() {
                     fs::copy(&path, &target)
@@ -813,11 +977,13 @@ fn swap_staged_assets(
         }
         let mut refs = Vec::with_capacity(checkpoint_assets.len());
         for asset in checkpoint_assets {
-            let target = joined_in_dir(&temp_dir, &asset.name)?;
+            let safe = safe_staged_component(&asset.name);
+            let staged = unique_staged_name(&temp_dir, &safe);
+            let target = joined_in_dir(&temp_dir, &staged)?;
             atomic_write_private(&target, &asset.bytes)?;
             refs.push(StagedAssetRef {
                 name: asset.name.clone(),
-                staged_name: asset.name.clone(),
+                staged_name: staged,
                 size_bytes: asset.bytes.len() as u64,
             });
         }
@@ -850,6 +1016,7 @@ fn swap_staged_assets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capynote_history::CheckpointFiles;
     use std::sync::atomic::{AtomicU64, AtomicUsize};
 
     fn fixture(name: &str) -> PathBuf {
@@ -904,12 +1071,12 @@ mod tests {
     fn open_extracts_assets_to_staging() {
         let root = temp_root("open-assets");
         let state = permissive_state(&root);
-        let opened = state
-            .open_document(fixture("v3-images/expected.capynote").to_str().unwrap())
-            .unwrap();
-        let png = state
-            .read_staged_asset(&opened.token, "01-foto.png")
-            .unwrap();
+        let fixture_path = fixture("v3-images/expected.capynote");
+        let fixture_bytes = fs::read(&fixture_path).unwrap();
+        let core_opened = capynote_core::open(&fixture_bytes).unwrap();
+        let staged_name = archive_staged_name(core_opened.assets[0].entry_index, "01-foto.png");
+        let opened = state.open_document(fixture_path.to_str().unwrap()).unwrap();
+        let png = state.read_staged_asset(&opened.token, &staged_name).unwrap();
         assert_eq!(
             png,
             fs::read(fixture("v3-images/files/01-foto.png")).unwrap()
@@ -1042,9 +1209,15 @@ mod tests {
 
         let root = temp_root("checkpoint-descriptor");
         let state = permissive_state(&root);
-        let opened = state
-            .open_document(fixture("v3-images/expected.capynote").to_str().unwrap())
-            .unwrap();
+        let fixture_path = fixture("v3-images/expected.capynote");
+        let fixture_bytes = fs::read(&fixture_path).unwrap();
+        let core_opened = capynote_core::open(&fixture_bytes).unwrap();
+        let mut input = input;
+        input.assets[0].staged_name = Some(archive_staged_name(
+            core_opened.assets[0].entry_index,
+            "01-foto.png",
+        ));
+        let opened = state.open_document(fixture_path.to_str().unwrap()).unwrap();
         let status = state.history_checkpoint(&opened.token, input).unwrap();
         assert_eq!(status.total, 1);
         let first = status.commits[0].id.clone();
@@ -1132,11 +1305,12 @@ mod tests {
         let root = temp_root("save");
         let note = copy_fixture("v3-images/expected.capynote", &root, "nota.capynote");
         let state = permissive_state(&root);
+        let fixture_bytes = fs::read(fixture("v3-images/expected.capynote")).unwrap();
+        let core_opened = capynote_core::open(&fixture_bytes).unwrap();
+        let staged_name = archive_staged_name(core_opened.assets[0].entry_index, "01-foto.png");
         let opened = state.open_document(note.to_str().unwrap()).unwrap();
         assert_eq!(
-            state
-                .read_staged_asset(&opened.token, "01-foto.png")
-                .unwrap(),
+            state.read_staged_asset(&opened.token, &staged_name).unwrap(),
             fs::read(fixture("v3-images/files/01-foto.png")).unwrap()
         );
         let prepared = state
@@ -1574,12 +1748,30 @@ mod tests {
         let asset_path = session_assets_dir(&root, &doc.token).unwrap().join(&staged.staged_name);
         state.draft_save(&doc.token, Some("{}")).unwrap();
         let draft_path = draft_file(&root, &doc.token).unwrap();
+        state
+            .draft_asset_save(&doc.token, "draft-asset.png", b"draft")
+            .unwrap();
+        let draft_asset_path = draft_assets_dir(&root, &doc.token).unwrap().join("draft-asset.png");
+        assert_eq!(state.draft_asset_read(&doc.token, "draft-asset.png").unwrap(), b"draft");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(&asset_path).unwrap().permissions().mode() & 0o777, 0o600);
-            assert_eq!(fs::metadata(&draft_path).unwrap().permissions().mode() & 0o777, 0o600);
+            let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&asset_path), 0o600);
+            assert_eq!(mode(&draft_path), 0o600);
+            assert_eq!(mode(&draft_asset_path), 0o600);
+            for dir in [
+                &root,
+                &root.join("staging"),
+                &root.join("drafts"),
+                &root.join("drafts").join(format!("{}.assets", doc.token)),
+                &session_assets_dir(&root, &doc.token).unwrap(),
+            ] {
+                assert_eq!(mode(dir), 0o700, "{}", dir.display());
+            }
         }
+        state.draft_save(&doc.token, None).unwrap();
+        assert!(!draft_asset_path.exists());
         let outside = root.join("nota.capynote");
         fs::write(&outside, b"ajena").unwrap();
         let error = state.trash_data_file(outside.to_str().unwrap()).unwrap_err();
@@ -1606,5 +1798,269 @@ mod tests {
             assert!(joined_in_dir(&dir, bad).is_err(), "{bad:?}");
         }
         let _ = fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn read_picked_file_checks_media_size_and_memory() {
+        let root = temp_root("picked");
+        let state = permissive_state(&root);
+        let big = root.join("grande.png");
+        {
+            let file = fs::File::create(&big).unwrap();
+            file.set_len(capynote_core::MAX_IMAGE_BYTES + 1).unwrap();
+        }
+        state.register_picked_path(big.clone());
+        let error = state.read_picked_file(big.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("supera"), "{error}");
+        assert!(!state.take_picked_path(&big));
+
+        let small = root.join("chica.png");
+        fs::write(&small, b"png").unwrap();
+        let total = 4 * 1024 * 1024 * 1024u64;
+        let margin = crate::resources::free_memory_margin(total);
+        let memory = move || Ok((total, margin + 2));
+        let space = |_path: &Path| Ok((1024 * 1024 * 1024 * 1024u64, 1024 * 1024 * 1024 * 1024u64));
+        let low = AppState::with_probes(root.clone(), space, memory, || 1);
+        low.register_picked_path(small.clone());
+        let error = low.read_picked_file(small.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("memoria"), "{error}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn save_as_over_an_existing_file_works_after_dialog_confirmation() {
+        let root = temp_root("save-as-existing");
+        let target = copy_fixture("v3-text/expected.capynote", &root, "destino.capynote");
+        let state = permissive_state(&root);
+        let doc = state.new_document().unwrap();
+        let error = state
+            .prepare_save(&doc.token, Some(target.to_str().unwrap()), None)
+            .unwrap_err();
+        assert!(error.starts_with("ya existe"), "{error}");
+
+        state.register_save_pick(target.clone());
+        let prepared = state
+            .prepare_save(&doc.token, Some(target.to_str().unwrap()), None)
+            .unwrap();
+        assert_eq!(prepared.path, target.to_str().unwrap());
+        let replacement = fs::read(fixture("v3-images/expected.capynote")).unwrap();
+        let saved = state.save_bytes(&doc.token, &replacement).unwrap();
+        assert_eq!(saved.path, target.to_str().unwrap());
+        assert_eq!(fs::read(&target).unwrap(), replacement);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn history_checkpoint_reuses_cached_asset_blob_ids_for_unchanged_files() {
+        let root = temp_root("checkpoint-cache");
+        let state = permissive_state(&root);
+        let doc = state.new_document().unwrap();
+        let staged = state.stage_asset(&doc.token, "01-a.png", b"AAAA").unwrap();
+        let first = state
+            .history_checkpoint(
+                &doc.token,
+                CheckpointInput {
+                    message: "Uno".into(),
+                    markdown: "# Uno\n".into(),
+                    doc_json: r#"{"version":3,"title":"Uno","blocks":[]}"#.into(),
+                    title: "Uno".into(),
+                    assets: vec![CheckpointAssetInput {
+                        name: "01-a.png".into(),
+                        staged_name: Some(staged.staged_name.clone()),
+                    }],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(first.total, 1);
+        let path = session_assets_dir(&root, &doc.token).unwrap().join(&staged.staged_name);
+        let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+        fs::write(&path, b"BBBB").unwrap();
+        let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_modified(mtime).unwrap();
+        drop(file);
+        let second = state
+            .history_checkpoint(
+                &doc.token,
+                CheckpointInput {
+                    message: "Dos".into(),
+                    markdown: "# Dos\n".into(),
+                    doc_json: r#"{"version":3,"title":"Dos","blocks":[]}"#.into(),
+                    title: "Dos".into(),
+                    assets: vec![CheckpointAssetInput {
+                        name: "01-a.png".into(),
+                        staged_name: Some(staged.staged_name.clone()),
+                    }],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let second_id = second.commits[0].id.clone();
+        let jumped = state.history_jump(&doc.token, &second_id).unwrap();
+        let photo = jumped.assets.iter().find(|asset| asset.name == "01-a.png").unwrap();
+        assert_eq!(
+            state.read_staged_asset(&doc.token, &photo.staged_name).unwrap(),
+            b"AAAA"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn jump_undo_then_checkpoint_records_the_pre_jump_archive_bytes() {
+        let root = temp_root("jump-undo-checkpoint");
+        let note = copy_fixture("v3-images/expected.capynote", &root, "imagenes.capynote");
+        let fixture_bytes = fs::read(fixture("v3-images/expected.capynote")).unwrap();
+        let core_opened = capynote_core::open(&fixture_bytes).unwrap();
+        let archive_staged = archive_staged_name(core_opened.assets[0].entry_index, "01-foto.png");
+        let archive_bytes = fs::read(fixture("v3-images/files/01-foto.png")).unwrap();
+        let state = permissive_state(&root);
+        let opened = state.open_document(note.to_str().unwrap()).unwrap();
+        let first = state
+            .history_checkpoint(
+                &opened.token,
+                CheckpointInput {
+                    message: "Original".into(),
+                    markdown: "# Original\n".into(),
+                    doc_json: r#"{"version":3,"title":"Original","blocks":[]}"#.into(),
+                    title: "Original".into(),
+                    assets: vec![CheckpointAssetInput {
+                        name: "01-foto.png".into(),
+                        staged_name: Some(archive_staged.clone()),
+                    }],
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .commits[0]
+            .id
+            .clone();
+        let other_bytes = b"other-image-bytes".to_vec();
+        let other = state.stage_asset(&opened.token, "01-foto.png", &other_bytes).unwrap();
+        let second = state
+            .history_checkpoint(
+                &opened.token,
+                CheckpointInput {
+                    message: "Cambio".into(),
+                    markdown: "# Cambio\n".into(),
+                    doc_json: r#"{"version":3,"title":"Cambio","blocks":[]}"#.into(),
+                    title: "Cambio".into(),
+                    assets: vec![CheckpointAssetInput {
+                        name: "01-foto.png".into(),
+                        staged_name: Some(other.staged_name.clone()),
+                    }],
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .commits[0]
+            .id
+            .clone();
+        let _ = first;
+        let jumped_second = state.history_jump(&opened.token, &second).unwrap();
+        let jumped_asset = jumped_second.assets.iter().find(|asset| asset.name == "01-foto.png").unwrap();
+        assert_ne!(jumped_asset.staged_name, "01-foto.png");
+        assert_eq!(state.read_staged_asset(&opened.token, &jumped_asset.staged_name).unwrap(), other_bytes);
+        assert_eq!(state.read_staged_asset(&opened.token, &archive_staged).unwrap(), archive_bytes);
+
+        let third = state
+            .history_checkpoint(
+                &opened.token,
+                CheckpointInput {
+                    message: "Deshacer".into(),
+                    markdown: "# Original\n".into(),
+                    doc_json: r#"{"version":3,"title":"Original","blocks":[]}"#.into(),
+                    title: "Original".into(),
+                    assets: vec![CheckpointAssetInput {
+                        name: "01-foto.png".into(),
+                        staged_name: Some(archive_staged.clone()),
+                    }],
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .commits[0]
+            .id
+            .clone();
+        let jumped_third = state.history_jump(&opened.token, &third).unwrap();
+        let third_asset = jumped_third.assets.iter().find(|asset| asset.name == "01-foto.png").unwrap();
+        assert_eq!(state.read_staged_asset(&opened.token, &third_asset.staged_name).unwrap(), archive_bytes);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn open_maps_capy_asset_names_to_safe_staged_names_and_history() {
+        use std::io::Write as _;
+        let root = temp_root("capy-names");
+        let note = root.join("capy.capynote");
+        let bytes = {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            let options = zip::write::SimpleFileOptions::default();
+            zip.start_file("meta.json", options).unwrap();
+            zip.write_all(br#"{"version":3,"title":"Capy"}"#).unwrap();
+            zip.start_file("doc.json", options).unwrap();
+            zip.write_all(br#"{"version":3,"title":"Capy","blocks":[]}"#).unwrap();
+            zip.start_file("note.md", options).unwrap();
+            zip.write_all(b"Capy\n").unwrap();
+            zip.start_file("assets/aux.png", options).unwrap();
+            zip.write_all(b"aux-bytes").unwrap();
+            zip.start_file("assets/a:b.png", options).unwrap();
+            zip.write_all(b"colon-bytes").unwrap();
+            zip.finish().unwrap().into_inner()
+        };
+        fs::write(&note, &bytes).unwrap();
+        let core_opened = capynote_core::open(&bytes).unwrap();
+        let aux_idx = core_opened.assets.iter().find(|a| a.asset_name == "aux.png").unwrap().entry_index;
+        let colon_idx = core_opened.assets.iter().find(|a| a.asset_name == "a:b.png").unwrap().entry_index;
+        let aux_staged = archive_staged_name(aux_idx, "aux.png");
+        let colon_staged = archive_staged_name(colon_idx, "a:b.png");
+        let state = permissive_state(&root);
+        let opened = state.open_document(note.to_str().unwrap()).unwrap();
+        assert_eq!(state.read_staged_asset(&opened.token, &aux_staged).unwrap(), b"aux-bytes");
+        assert_eq!(state.read_staged_asset(&opened.token, &colon_staged).unwrap(), b"colon-bytes");
+        let status = state
+            .history_checkpoint(
+                &opened.token,
+                CheckpointInput {
+                    message: "Capy".into(),
+                    markdown: "# Capy\n".into(),
+                    doc_json: r#"{"version":3,"title":"Capy","blocks":[]}"#.into(),
+                    title: "Capy".into(),
+                    assets: vec![
+                        CheckpointAssetInput { name: "aux.png".into(), staged_name: Some(aux_staged) },
+                        CheckpointAssetInput { name: "a:b.png".into(), staged_name: Some(colon_staged) },
+                    ],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let jumped = state.history_jump(&opened.token, &status.commits[0].id).unwrap();
+        let aux = jumped.assets.iter().find(|a| a.name == "aux.png").unwrap();
+        assert_eq!(state.read_staged_asset(&opened.token, &aux.staged_name).unwrap(), b"aux-bytes");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn draft_assets_survive_session_close_until_the_draft_is_cleared() {
+        let root = temp_root("draft-assets");
+        let state = permissive_state(&root);
+        let first = state.new_document().unwrap();
+        state.draft_asset_save(&first.token, "staged-1.png", b"pasted").unwrap();
+        state.draft_save(&first.token, Some("{\"version\":2}")).unwrap();
+        state.close_document(&first.token).unwrap();
+        let second = state.new_document().unwrap();
+        assert_eq!(state.draft_asset_read(&first.token, "staged-1.png").unwrap(), b"pasted");
+        assert!(state.draft_read(&first.token).unwrap().is_some());
+        state.draft_save(&first.token, None).unwrap();
+        assert!(state.draft_asset_read(&first.token, "staged-1.png").is_err());
+        assert_eq!(state.draft_read(&first.token).unwrap(), None);
+        let _ = second;
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn close_guard_requires_explicit_allow() {
+        let guard = CloseGuard::new();
+        assert!(!guard.is_allowed());
+        guard.allow();
+        assert!(guard.is_allowed());
     }
 }

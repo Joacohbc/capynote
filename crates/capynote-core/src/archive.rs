@@ -151,6 +151,16 @@ pub fn is_plain_name(name: &str) -> bool {
     !is_windows_reserved_stem(stem)
 }
 
+/// An asset name stored in a note archive or history tree. `is_plain_name` is stricter than
+/// capy and is only enforced when writing files to disk; reading keeps names capy accepts (for
+/// example `aux.png` or names with `:`) and hosts map them to safe staging file names.
+pub fn is_archive_asset_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', '\0'])
+}
+
 pub fn extension(name: &str) -> String {
     name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
 }
@@ -1005,13 +1015,19 @@ fn source_version_from_zip<R: Read + Seek>(mut zip: ZipArchive<R>) -> u64 {
     meta_version.max(doc_version)
 }
 
+/// Source version of an archive read from a seekable reader (for example `std::fs::File`)
+/// without loading the archive body into memory. Unreadable means future.
+pub fn source_version_from_reader<R: Read + Seek>(reader: R) -> u64 {
+    let Ok(zip) = ZipArchive::new(reader) else { return MAX_DOC_VERSION + 1 };
+    source_version_from_zip(zip)
+}
+
 /// Source version of an archive, read without unpacking its assets. Unreadable means future.
 pub fn source_version(bytes: &[u8]) -> u64 {
     if bytes.is_empty() {
         return FORMAT_VERSION;
     }
-    let Ok(zip) = ZipArchive::new(Cursor::new(bytes)) else { return MAX_DOC_VERSION + 1 };
-    source_version_from_zip(zip)
+    source_version_from_reader(Cursor::new(bytes))
 }
 
 fn validate_entry_path(name: &str, enclosed: bool) -> Result<(), String> {
@@ -1056,7 +1072,7 @@ pub fn open(bytes: &[u8]) -> Result<Opened, String> {
         let declared = entry.size();
         if name.starts_with("assets/") {
             let base = name.rsplit('/').next().unwrap_or_default().to_string();
-            if !is_plain_name(&base) || !seen_assets.insert(name.clone()) {
+            if !is_archive_asset_name(&base) || !seen_assets.insert(name.clone()) {
                 continue;
             }
             let size_bytes = count_entry_checked(&mut entry, declared, &name)?;
@@ -1117,7 +1133,7 @@ pub fn asset_bytes(bytes: &[u8], entry_index: usize) -> Result<Vec<u8>, String> 
     let name = entry.name().to_string();
     validate_entry_path(&name, entry.enclosed_name().is_some())?;
     let base = name.rsplit('/').next().unwrap_or_default();
-    if entry.is_dir() || !name.starts_with("assets/") || !is_plain_name(base) {
+    if entry.is_dir() || !name.starts_with("assets/") || !is_archive_asset_name(base) {
         return Err(format!("la entrada {name} no es un adjunto"));
     }
     let declared = entry.size();

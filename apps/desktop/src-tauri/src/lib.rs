@@ -15,10 +15,10 @@ use tauri::{Emitter, Manager};
 
 use commands::{
     app_info, clipboard_write_image, codec_table, discard_staged, document_bytes, document_close,
-    document_new, document_open, document_prepare_save, document_save_bytes, draft_read,
-    draft_save, file_pick_media, file_pick_open, file_pick_save, history_checkpoint,
-    history_export, history_jump, history_status, open_url, read_picked_file, read_staged_asset,
-    set_locale, stage_asset, take_pending_open, trash_file,
+    document_new, document_open, document_prepare_save, document_save_bytes, draft_asset_read,
+    draft_asset_save, draft_read, draft_save, file_pick_media, file_pick_open, file_pick_save,
+    history_checkpoint, history_export, history_jump, history_status, open_url, read_picked_file,
+    read_staged_asset, set_locale, stage_asset, take_pending_open, trash_file, window_close,
 };
 use state::AppState;
 
@@ -88,6 +88,10 @@ fn build_macos_menu<M: tauri::Manager>(app: &M, locale: locale::Locale) -> tauri
     Ok(())
 }
 
+fn is_allowed_navigation_url(url: &tauri::Url) -> bool {
+    url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
+}
+
 pub fn run() {
     let state = match AppState::system() {
         Ok(state) => Arc::new(state),
@@ -100,7 +104,13 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("navigation-guard")
+                .on_navigation(|_webview, url| is_allowed_navigation_url(url))
+                .build(),
+        )
         .manage(state)
+        .manage(state::CloseGuard::new())
         .invoke_handler(tauri::generate_handler![
             app_info,
             codec_table,
@@ -120,6 +130,8 @@ pub fn run() {
             discard_staged,
             draft_save,
             draft_read,
+            draft_asset_save,
+            draft_asset_read,
             history_status,
             history_checkpoint,
             history_jump,
@@ -128,7 +140,16 @@ pub fn run() {
             open_url,
             take_pending_open,
             set_locale,
+            window_close,
         ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if !window.app_handle().state::<crate::state::CloseGuard>().is_allowed() {
+                    api.prevent_close();
+                    let _ = window.emit("close-requested", ());
+                }
+            }
+        })
         .setup(|app| {
             let state = app.state::<Arc<AppState>>();
             for path in commands::initial_open_paths(std::env::args().skip(1)) {
@@ -169,4 +190,26 @@ pub fn run() {
         #[cfg(not(target_os = "macos"))]
         let _ = (app_handle, event);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn navigation_guard_allows_only_the_app_origin() {
+        for allowed in ["tauri://localhost/", "http://tauri.localhost/index.html"] {
+            let url: tauri::Url = allowed.parse().unwrap();
+            assert!(is_allowed_navigation_url(&url), "{allowed}");
+        }
+        for blocked in [
+            "https://example.com/",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "http://127.0.0.1:1420/",
+        ] {
+            let url: tauri::Url = blocked.parse().unwrap();
+            assert!(!is_allowed_navigation_url(&url), "{blocked}");
+        }
+    }
 }

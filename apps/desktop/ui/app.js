@@ -39,6 +39,7 @@ export function createDesktopApp({
   let disposed = false;
   let stopOpen = null;
   let stopMenu = null;
+  let stopClose = null;
   let confirmPromise = null;
   let confirmResolve = null;
   let confirmOverlay = null;
@@ -133,18 +134,22 @@ export function createDesktopApp({
     };
   }
 
-  function unmountEditor() {
-    if (editor) {
-      try { unmount(editor); } catch {}
-      editor = null;
+  async function unmountEditor({ discard = false } = {}) {
+    const current = editor;
+    editor = null;
+    if (current) {
+      if (discard) {
+        try { await current.discard?.(); } catch {}
+      }
+      try { unmount(current); } catch {}
     }
     editorRoot.replaceChildren();
     dirty = false;
   }
 
-  function renderEditor(wrappedHost) {
+  async function renderEditor(wrappedHost) {
     if (disposed) return;
-    if (editor) unmountEditor();
+    if (editor) await unmountEditor({ discard: true });
     editorRoot.replaceChildren();
     dirty = false;
     editor = mount(NoteEditor, {
@@ -158,26 +163,26 @@ export function createDesktopApp({
     });
   }
 
-  function showOpened(opened) {
+  async function showOpened(opened) {
     notify("");
-    renderEditor(hostFor(opened, false));
+    await renderEditor(hostFor(opened, false));
   }
 
-  function startBlank() {
+  async function startBlank() {
     notify("");
-    renderEditor(hostFor(null, true));
+    await renderEditor(hostFor(null, true));
   }
 
   async function openPath(path, { skipConfirm = false } = {}) {
     if (!skipConfirm && !(await confirmDiscard())) return;
     try {
-      unmountEditor();
+      await unmountEditor({ discard: true });
       const opened = await host.openFile(path);
-      if (opened) showOpened(opened);
-      else if (!started) startBlank();
+      if (opened) await showOpened(opened);
+      else if (!started) await startBlank();
     } catch (error) {
       notify(error?.message ?? error);
-      if (!started) startBlank();
+      if (!started) await startBlank();
     }
   }
 
@@ -190,9 +195,9 @@ export function createDesktopApp({
         await openPath(picked.path, { skipConfirm: true });
         return;
       }
-      unmountEditor();
+      await unmountEditor({ discard: true });
       const opened = await host.openFile();
-      if (opened) showOpened(opened);
+      if (opened) await showOpened(opened);
     } catch (error) {
       notify(error?.message ?? error);
     }
@@ -201,10 +206,19 @@ export function createDesktopApp({
   async function newDocument() {
     if (!(await confirmDiscard())) return;
     try {
-      unmountEditor();
+      await unmountEditor({ discard: true });
       await host.closeFile?.();
     } catch {}
-    startBlank();
+    await startBlank();
+  }
+
+  async function handleCloseRequested() {
+    if (!(await confirmDiscard())) return;
+    try {
+      await host.closeWindow?.();
+    } catch (error) {
+      notify(error?.message ?? error);
+    }
   }
 
   async function runMenuAction(action) {
@@ -261,12 +275,13 @@ export function createDesktopApp({
     }
     if (disposed) return;
     if (pending.length) await openPath(pending[0], { skipConfirm: true });
-    else startBlank();
+    else await startBlank();
     if (disposed) return;
     started = true;
     flushSync();
     stopOpen = host.onOpenFile?.((path) => { void openPath(path); }) ?? null;
     stopMenu = host.onMenuAction?.((action) => { void runMenuAction(action); }) ?? null;
+    stopClose = host.onCloseRequested?.(() => { void handleCloseRequested(); }) ?? null;
     windowObject?.addEventListener("keydown", onKeyDown);
     windowObject?.addEventListener("beforeunload", onBeforeUnload);
   }
@@ -276,9 +291,16 @@ export function createDesktopApp({
     closeConfirm(false);
     stopOpen?.();
     stopMenu?.();
+    stopClose?.();
     windowObject?.removeEventListener("keydown", onKeyDown);
     windowObject?.removeEventListener("beforeunload", onBeforeUnload);
-    unmountEditor();
+    const current = editor;
+    editor = null;
+    if (current) {
+      try { unmount(current); } catch {}
+    }
+    editorRoot.replaceChildren();
+    dirty = false;
   }
 
   return {

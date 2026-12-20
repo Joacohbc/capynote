@@ -12,6 +12,7 @@
   import {
     hydrateDocJson,
     isReadOnlyVersion,
+    listImageChips,
     makeBlockId,
     mediaOf,
     parseMarkdownToBlocks,
@@ -26,6 +27,7 @@
   import {
     buildPayload,
     checkpointRequestOf,
+    collectPayloadAssets,
     packInputOf,
   } from "@/payload.js";
   import { inspectRequest, thresholdRequest } from "@/warnings.js";
@@ -74,6 +76,7 @@
   let assetStore = null;
   let meta = {};
   let sourceVersion = 3;
+  let fileVersion = null;
   let savedJson = "";
   let checkpointJson = "";
   let bundle = null;
@@ -81,6 +84,11 @@
   let changeTimer = null;
   let draftTimer = null;
   let draftPending = false;
+  let draftSeq = 0;
+  let draftChain = Promise.resolve();
+  let discarded = false;
+  let inFlightSave = null;
+  let lastHistoryErrorNotice = "";
   let disposed = false;
 
   const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.capynote$/i, ""));
@@ -173,24 +181,65 @@
     return null;
   }
 
-  function draftSnapshot(docOverride = null) {
+  function draftData(docOverride = null) {
     if (!limits) return null;
     const doc = docOverride ?? (editorRef ? currentDoc() : null);
     if (!doc) return null;
-    return JSON.stringify({
-      version: 1,
+    const descriptors = [];
+    const hostAssets = [];
+    for (const asset of collectPayloadAssets(doc)) {
+      const record = assetStore?.recordOf(asset.stagedName);
+      if (!record) continue;
+      if (record.kind === "archive") {
+        descriptors.push({
+          exportName: asset.exportName,
+          kind: "archive",
+          assetName: record.name,
+          archivePath: record.archivePath ?? `assets/${record.name}`,
+          index: record.index,
+          sizeBytes: record.sizeBytes,
+        });
+        continue;
+      }
+      const key = record.kind === "memory"
+        ? (record.hostStagedName ?? record.stagedName)
+        : (record.stagedName ?? asset.stagedName);
+      if (!key) continue;
+      descriptors.push({
+        exportName: asset.exportName,
+        kind: "host",
+        assetName: record.name,
+        key,
+        sizeBytes: record.sizeBytes,
+      });
+      hostAssets.push({
+        key,
+        name: record.name,
+        sizeBytes: record.sizeBytes,
+        ...(record.kind === "memory" && !record.hostStagedName && record.bytes ? { bytes: record.bytes } : {}),
+      });
+    }
+    const snapshot = JSON.stringify({
+      version: 2,
       title: title.trim(),
       docJson: serializeDocJson(doc),
       meta: JSON.stringify(meta ?? {}),
       sourceVersion,
+      fileVersion,
+      assets: descriptors,
     });
+    return { snapshot, hostAssets };
+  }
+
+  function draftSnapshot(docOverride = null) {
+    return draftData(docOverride)?.snapshot ?? null;
   }
 
   function flushDraftOnDestroying(doc) {
-    if (!draftPending) return;
+    if (discarded || !draftPending) return;
     const fallback = fileStem || tr("sin-titulo");
-    const snapshot = draftSnapshot({ ...doc, title: title.trim() || fallback });
-    if (snapshot) void writeDraftNow(snapshot);
+    const data = draftData({ ...doc, title: title.trim() || fallback });
+    if (data) void writeDraftNow(data);
   }
 
   function clearDraftTimer() {
@@ -198,27 +247,75 @@
     draftTimer = null;
   }
 
-  async function writeDraftNow(snapshot = draftSnapshot()) {
+  function enqueueDraftWrite(snapshot, hostAssets = null) {
+    const seq = ++draftSeq;
+    const run = async () => {
+      if (seq !== draftSeq) return;
+      const drafts = draftsHook();
+      if (!drafts?.write || discarded && snapshot !== null) return;
+      try {
+        await drafts.write(snapshot, snapshot === null ? undefined : hostAssets ?? undefined);
+      } catch {}
+    };
+    draftChain = draftChain.then(run, run);
+    return draftChain;
+  }
+
+  async function writeDraftNow(data = null) {
     clearDraftTimer();
     const drafts = draftsHook();
     if (!drafts?.write) return;
     draftPending = false;
-    try {
-      await drafts.write(snapshot);
-    } catch {}
+    const payload = data ?? draftData();
+    if (!payload) return;
+    await enqueueDraftWrite(payload.snapshot, payload.hostAssets);
+  }
+
+  async function clearDraftStorage() {
+    clearDraftTimer();
+    draftPending = false;
+    const drafts = draftsHook();
+    if (!drafts?.write) return;
+    await enqueueDraftWrite(null, null);
   }
 
   function scheduleDraft() {
     const drafts = draftsHook();
-    if (!drafts?.write || readOnly) return;
+    if (!drafts?.write || readOnly || discarded) return;
     draftPending = true;
     clearDraftTimer();
     draftTimer = setTimeout(() => { void writeDraftNow(); }, 700);
   }
 
   function flushPendingDraft() {
-    if (!draftPending) return;
+    if (discarded || !draftPending) return;
     void writeDraftNow();
+  }
+
+  function rawChipRefCounts(docJson) {
+    try {
+      const parsed = JSON.parse(docJson);
+      let chips = 0;
+      let files = 0;
+      const visitNodes = (nodes) => {
+        for (const node of Array.isArray(nodes) ? nodes : []) {
+          if (node?.type === "chip" || node?.type === "image") {
+            chips += 1;
+            if (Array.isArray(node.files)) files += node.files.length;
+          }
+        }
+      };
+      for (const block of Array.isArray(parsed?.blocks) ? parsed.blocks : []) {
+        if (block?.type === "table" && Array.isArray(block.rows)) {
+          for (const row of block.rows) for (const cell of Array.isArray(row) ? row : []) visitNodes(cell);
+        } else {
+          visitNodes(block?.children ?? block?.runs);
+        }
+      }
+      return { chips, files };
+    } catch {
+      return { chips: -1, files: -1 };
+    }
   }
 
   async function restoreDraft() {
@@ -238,10 +335,94 @@
       return false;
     }
     if (!snapshot || typeof snapshot !== "object" || typeof snapshot.docJson !== "string") return false;
+    if (snapshot.fileVersion && fileVersion && JSON.stringify(snapshot.fileVersion) !== JSON.stringify(fileVersion)) {
+      const restore = await askConfirm({
+        kind: "draft",
+        message: tr("La nota cambió en el disco"),
+        detail: tr("El borrador corresponde a otra versión de la nota."),
+        action: tr("Restaurar borrador"),
+        cancel: tr("Descartar borrador"),
+      });
+      if (!restore) {
+        await clearDraftStorage();
+        return false;
+      }
+    }
+    let lookup;
+    if (Array.isArray(snapshot.assets)) {
+      lookup = new Map();
+      for (const descriptor of snapshot.assets) {
+        if (!descriptor || typeof descriptor.exportName !== "string") return false;
+        let stagedName = null;
+        let record = null;
+        if (descriptor.kind === "archive") {
+          const match = assetStore.resolveArchive({
+            index: descriptor.index,
+            assetName: descriptor.assetName,
+            archivePath: descriptor.archivePath,
+          });
+          if (!match) return false;
+          stagedName = match.stagedName;
+          record = match.record;
+        } else if (descriptor.kind === "host") {
+          const key = descriptor.key;
+          if (!key) return false;
+          record = assetStore.recordOf(key);
+          if (record) stagedName = key;
+          if (!stagedName && typeof host?.drafts?.restoreAsset === "function") {
+            let restored = null;
+            try { restored = await host.drafts.restoreAsset({ key, name: descriptor.assetName }); } catch {}
+            const restoredName = typeof restored === "string" ? restored : restored?.stagedName;
+            const sizeBytes = Number(restored?.sizeBytes) || Number(descriptor.sizeBytes) || 0;
+            if (restoredName) {
+              assetStore.addStaged({ stagedName: restoredName, assetName: descriptor.assetName, sizeBytes });
+              stagedName = restoredName;
+              record = assetStore.recordOf(stagedName);
+            }
+          }
+          if (!stagedName && typeof host?.bytes?.readAsset === "function") {
+            try {
+              const bytes = await host.bytes.readAsset(key);
+              if (typeof host.bytes.stageAsset === "function") {
+                const staged = await host.bytes.stageAsset({ name: descriptor.assetName, bytes });
+                const restoredName = typeof staged === "string" ? staged : staged?.stagedName;
+                const sizeBytes = Number(staged?.sizeBytes) || bytes.byteLength;
+                if (restoredName) {
+                  assetStore.addStaged({ stagedName: restoredName, assetName: descriptor.assetName, sizeBytes });
+                  stagedName = restoredName;
+                  record = assetStore.recordOf(stagedName);
+                }
+              } else {
+                stagedName = key;
+                record = assetStore.recordOf(stagedName);
+              }
+            } catch {}
+          }
+        }
+        if (!stagedName) return false;
+        const entry = {
+          assetName: descriptor.assetName || record?.name || "file",
+          stagedName,
+          relPath: stagedName,
+          width: 0,
+          height: 0,
+          sizeBytes: Number(descriptor.sizeBytes) || record?.sizeBytes || 0,
+        };
+        lookup.set(`assets/${descriptor.exportName}`, entry);
+        if (descriptor.assetName && !lookup.has(descriptor.assetName)) lookup.set(descriptor.assetName, entry);
+      }
+    } else {
+      lookup = assetStore.lookup();
+    }
     let doc;
     try {
-      doc = hydrateDocJson(snapshot.docJson, assetStore.lookup());
+      doc = hydrateDocJson(snapshot.docJson, lookup);
     } catch {
+      return false;
+    }
+    const expected = rawChipRefCounts(snapshot.docJson);
+    const hydratedFiles = listImageChips(doc.blocks).reduce((total, chip) => total + (chip.image.files?.length ?? 0), 0);
+    if (expected.chips >= 0 && (listImageChips(doc.blocks).length !== expected.chips || hydratedFiles !== expected.files)) {
       return false;
     }
     if (typeof snapshot.meta === "string") {
@@ -275,6 +456,17 @@
     return { payload, bytes };
   }
 
+  function notifyHistoryError(message) {
+    if (!message || message === lastHistoryErrorNotice) return;
+    lastHistoryErrorNotice = message;
+    notice(tr("historial: {error}", { error: message }));
+  }
+
+  function clearHistoryError() {
+    historyError = "";
+    lastHistoryErrorNotice = "";
+  }
+
   async function flush() {
     clearTimeout(changeTimer);
     if (!editorRef || !assetStore || !limits || readOnly) return;
@@ -297,11 +489,11 @@
         assets,
       });
       checkpointJson = json;
-      historyError = "";
+      clearHistoryError();
       historyStatus = normalizeHistoryStatus(next);
     } catch (err) {
       historyError = String(err);
-      notice(tr("historial: {error}", { error: historyError }));
+      notifyHistoryError(historyError);
     }
   }
 
@@ -309,11 +501,11 @@
     if (!historyAvailable || !host?.history) return;
     try {
       historyStatus = normalizeHistoryStatus(await host.history.status());
-      historyError = "";
+      clearHistoryError();
     } catch (err) {
       historyError = String(err);
       historyStatus = emptyHistoryStatus();
-      notice(tr("historial: {error}", { error: historyError }));
+      notifyHistoryError(historyError);
     }
   }
 
@@ -429,7 +621,7 @@
       if (contents?.assets) {
         for (const asset of contents.assets) {
           const bytes = asset.bytes instanceof Uint8Array ? asset.bytes : new Uint8Array(asset.bytes);
-          assetStore.addMemory(asset.name, bytes);
+          assetStore.addMemory(asset.name, bytes, asset.stagedName ?? null);
         }
         await refreshCodecNotices(contents.assets.map((asset) => asset.name));
       }
@@ -480,7 +672,6 @@
   }
 
   async function performSave({ asNew = false } = {}) {
-    if (saving) throw new Error(tr("ya se está guardando"));
     if (loading) throw new Error(tr("la nota todavía se está cargando"));
     if (error) throw new Error(error);
     if (readOnly) throw new Error(tr("la nota está en solo lectura"));
@@ -497,7 +688,18 @@
           const exported = await host.history.export();
           if (exported) bundleToPack = exported instanceof Uint8Array ? exported : new Uint8Array(exported);
         } catch (err) {
-          throw new Error(tr("historial: {error}", { error: err?.message ?? String(err) }));
+          const message = err?.message ?? String(err);
+          const proceed = await askConfirm({
+            kind: "historyExport",
+            message: tr("No se pudo actualizar el historial"),
+            detail: tr("historial: {error}", { error: message }),
+            action: tr("Guardar sin historial"),
+            cancel: tr("Cancelar"),
+            danger: true,
+          });
+          if (!proceed) throw new Error(tr("historial: {error}", { error: message }));
+          notice(tr("historial: {error}", { error: message }));
+          bundleToPack = bundle ?? undefined;
         }
       }
       const packed = core.pack(input, assetData, bundleToPack);
@@ -508,17 +710,22 @@
         : await host.bytes.saveFile({ path: target, bytes: packed });
       if (saved?.cancelled || saved === null) return { cancelled: true };
       const wasUntitled = !filePath || asNew;
+      // Compute the comparison before the path update so the default untitled title fallback
+      // does not look like an edit performed during the save.
+      const currentJson = serializeDocJson(currentDoc());
+      const stillDirty = currentJson !== payload.docJson;
       if (saved?.path) filePath = saved.path;
       else if (!filePath || asNew) filePath = target;
       if (bundleToPack instanceof Uint8Array) bundle = bundleToPack;
       savedJson = payload.docJson;
       checkpointJson = payload.docJson;
-      setDirty(false);
-      draftPending = false;
-      clearDraftTimer();
-      const drafts = draftsHook();
-      if (drafts?.write) {
-        try { await drafts.write(null); } catch {}
+      setDirty(stillDirty);
+      if (!stillDirty) {
+        await clearDraftStorage();
+      } else if (draftPending) {
+        await writeDraftNow();
+      } else {
+        scheduleDraft();
       }
       const savedHistory = saved?.history ?? saved?.historyStatus;
       if (savedHistory) historyStatus = normalizeHistoryStatus(savedHistory);
@@ -530,13 +737,19 @@
     }
   }
 
-  export async function saveNow(options = {}) {
-    try {
-      return await performSave(options);
-    } catch (err) {
-      notice(tr("No se pudo guardar: {error}", { error: err?.message ?? String(err) }));
-      throw err;
-    }
+  export function saveNow(options = {}) {
+    if (inFlightSave) return inFlightSave;
+    let run;
+    run = performSave(options)
+      .catch((err) => {
+        notice(tr("No se pudo guardar: {error}", { error: err?.message ?? String(err) }));
+        throw err;
+      })
+      .finally(() => {
+        if (inFlightSave === run) inFlightSave = null;
+      });
+    inFlightSave = run;
+    return run;
   }
 
   async function saveNote(options = {}) {
@@ -561,6 +774,14 @@
 
   export function isDirty() {
     return dirty;
+  }
+
+  /** Explicitly discards unsaved changes: suppresses the destroy flush and clears the draft. */
+  export async function discard() {
+    discarded = true;
+    draftPending = false;
+    clearDraftTimer();
+    await clearDraftStorage();
   }
 
   async function runAction(action) {
@@ -599,6 +820,7 @@
       if (!file?.bytes) {
         assetStore = createAssetStore({ core, host });
         meta = {};
+        fileVersion = null;
         sourceVersion = limits.formatVersion;
         title = "";
         readOnly = false;
@@ -615,9 +837,14 @@
       }
       const bytes = file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes);
       filePath = file.path ?? null;
+      fileVersion = file.version ?? null;
       if (typeof core.checkArchiveSize === "function") core.checkArchiveSize(bytes.byteLength, limits);
       const inspection = core.inspect(bytes);
       if (inspection?.warnings?.length && !(await confirmInspect(inspection))) {
+        const cancelled = host?.bytes?.openCancelled ?? host?.system?.openCancelled ?? host?.openCancelled;
+        if (typeof cancelled === "function") {
+          try { await cancelled(); } catch {}
+        }
         error = tr("Se canceló la apertura de la nota.");
         notice(error);
         loading = false;
@@ -671,7 +898,7 @@
     disposed = true;
     document.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("beforeunload", onBeforeUnload);
-    flushPendingDraft();
+    if (!discarded) flushPendingDraft();
     clearTimeout(changeTimer);
     clearDraftTimer();
     if (pendingResolver) {

@@ -65,16 +65,18 @@
 // @property {(stagedName: string, maxBytes?: number) => Promise<Uint8Array>} [bytes.headOf] Reads only the leading bytes of a staged blob (large-image dimensions without copying it).
 // @property {(stagedName: string) => Promise<string>} [bytes.urlFor] Object URL for a staged blob; the editor revokes it on close.
 // @property {(options?: Object) => Promise<PickedFile[]|PickedFile|null>} bytes.pickFile Host file picker for media.
+// @property {() => void|Promise<void>} [bytes.openCancelled] Lets the host discard caches or close a session when the open warnings dialog is cancelled.
 // @property {Object} system
 // @property {{readText?: () => Promise<string>, writeText?: (text: string) => Promise<void>, readImage?: () => Promise<ClipboardImage|null>}} [system.clipboard]
 // @property {(text: string, params?: Object) => string} system.t Translates Spanish source strings (hosts may override).
 // @property {(message: string) => void|Promise<void>} system.notice Shows a short notice.
 // @property {(request: {message: string, detail?: string, action?: string, cancel?: string}) => Promise<boolean>} [system.confirm] Host-native confirmation, used only when features.nativeConfirm is true.
 // @property {(url: string) => void|Promise<void>} [system.openUrl] Opens an already-normalized http(s) or mailto URL (new tab with noopener in web, system browser on desktop/capy).
+// @property {() => void|Promise<void>} [system.openCancelled] Alias for bytes.openCancelled.
 // @property {"es"|"en"} [system.lang] UI language for host-translated views such as the history panel timestamps.
 // @property {(title: string) => string} [system.defaultFilename] Optional host override for the suggested default `.capynote` filename; falls back to `t("sin-titulo.capynote")`.
 // @property {(markdown: string, assets: Array<{stagedName: string, exportName: string}>) => string} [system.exportSelection] Rewrites the markdown copied from a selection (for example capy asset paths).
-// @property {{write: (snapshot: string|null) => void|Promise<void>, read: () => Promise<string|null>}} [drafts] Draft persistence: write(snapshot) on every debounced change and on visibility/unload/destroy, write(null) after save, read() on open.
+// @property {{write: (snapshot: string|null, assets?: Array<{key: string, name: string, sizeBytes?: number, stagedName?: string, bytes?: Uint8Array}>) => void|Promise<void>, read: () => Promise<string|null>, restoreAsset?: (descriptor: {key: string, name?: string}) => Promise<{stagedName: string, sizeBytes?: number}|string|null>}} [drafts] Draft persistence: write(snapshot, assets) persists referenced host assets before the snapshot on every debounced change and visibility/unload/destroy, write(null) clears the draft after a clean save or discard, read() loads on open and restoreAsset() restages a durable draft asset after a restart.
 // @property {{history: boolean, clipboardImage: boolean, nativeConfirm?: boolean}} features Capabilities; history UI renders only when features.history is true.
 // @property {NoteHostHistory} [history] Required only when features.history is true; never touched otherwise.
 // @property {NoteHostAction[]} [actions] Extra toolbar buttons supplied by the host.

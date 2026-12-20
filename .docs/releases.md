@@ -6,12 +6,12 @@
 
 | Archivo | Disparador | Qué hace |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | `push` y `pull_request` | Matriz `ubuntu-latest`, `macos-latest` y `windows-latest`: tests de Rust (`cargo test --workspace --all-features`), clippy con `-D warnings`, chequeo `wasm32` de `capynote-core` y de `capynote-wasm` sin feature de historial, comprobación de que el árbol de `capynote-wasm` para `wasm32` no contiene crates `gix-*`, build y tests del frontend (`pnpm -r build`, `pnpm -r test`, `pnpm lint`), presupuesto de tamaño del WASM y `cargo check -p capynote-desktop`. |
-| `.github/workflows/release.yml` | Tags `v*` | Compila los bundles de escritorio en Linux, Windows y macOS, construye `apps/web` con `capynote.html` y publica todos los artefactos en un GitHub Release. |
+| `.github/workflows/ci.yml` | `push`, `pull_request` y `workflow_call` | Matriz `ubuntu-latest`, `macos-latest` y `windows-latest`: tests de Rust (`cargo test --workspace --all-features`), clippy con `-D warnings`, chequeo `wasm32` de `capynote-core` y de `capynote-wasm` (`cargo check --target wasm32-unknown-unknown`, sin crates de historial), comprobación de que `cargo tree -e normal --target wasm32-unknown-unknown -p capynote-wasm --prefix none` (y el árbol nativo de `capynote-core`) no contiene `gix` ni `gix-*` (`^gix(-[a-z0-9-]+)? v`), build y tests del frontend (`pnpm -r build`, `pnpm -r test`, `pnpm lint`), presupuesto de tamaño del WASM y `cargo check -p capynote-desktop`. |
+| `.github/workflows/release.yml` | Tags `v*` | Corre primero el job `test` reutilizando `ci.yml`; después compila los bundles de escritorio en Linux, Windows y macOS, construye `apps/web` con `capynote.html` y publica todos los artefactos en un GitHub Release. |
 | `.github/workflows/pages.yml` | `push` a `main` y `workflow_dispatch` | Construye `apps/web/dist` y lo despliega en GitHub Pages. |
 | `.github/workflows/bench.yml` | `pull_request`, `push` a `main` y `workflow_dispatch` | Construye el frontend y el WASM en `ubuntu-latest` y corre `pnpm bench` para verificar los presupuestos de rendimiento. |
 
-- Las acciones están fijadas por tag (`actions/checkout@v4`, `actions/setup-node@v4`, `pnpm/action-setup@v4`, `actions/cache@v4`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, `actions/deploy-pages@v4`, `dtolnay/rust-toolchain@stable`).
+- Las acciones están fijadas por SHA de commit con un comentario con su tag (`actions/checkout`, `actions/setup-node`, `pnpm/action-setup`, `actions/cache`, `actions/upload-artifact`, `actions/download-artifact`, `actions/configure-pages`, `actions/upload-pages-artifact`, `actions/deploy-pages` y `dtolnay/rust-toolchain`), de modo que mover un tag no cambia los binarios publicados. La versión de Rust está fijada en `rust-toolchain.toml` (`channel = "1.100.1"`) y los workflows instalan esa misma versión con el toolchain fijado y `targets = ["wasm32-unknown-unknown"]`.
 - Cada job cachea Cargo (`~/.cargo/bin`, registro, git y `target`) con `actions/cache` y el store de pnpm con la caché de `actions/setup-node`.
 - Se instala `wasm-bindgen-cli` `0.2.130` en el contenedor de CI solo si no está en la caché; la versión coincide con `Cargo.lock` y el build de `core-wasm` falla si no coincide.
 - En Linux se instalan las dependencias de Tauri de `.devcontainer-scripts/tauri-deps.sh` antes de compilar el crate de escritorio.
@@ -21,14 +21,14 @@
 
 La matriz de `ci.yml` corre los mismos pasos en Linux, macOS y Windows para validar lo que el devcontainer no puede compilar (macOS y Windows se prueban solo en CI). Además de los tests, el job comprueba:
 
-1. `cargo check -p capynote-core --target wasm32-unknown-unknown` y `cargo check -p capynote-wasm --target wasm32-unknown-unknown --no-default-features`.
-2. Que `cargo tree -p capynote-wasm --target wasm32-unknown-unknown` no incluya ningún crate `gix-*`; si aparece, el job falla.
+1. `cargo check -p capynote-core --target wasm32-unknown-unknown` y `cargo check -p capynote-wasm --target wasm32-unknown-unknown`.
+2. Que `cargo tree -e normal --target wasm32-unknown-unknown -p capynote-wasm --prefix none` y `cargo tree -e normal -p capynote-core --prefix none` no incluyan `gix` ni ningún crate `gix-*` (`grep -Eq '^gix(-[a-z0-9-]+)? v'`); si aparece, el job falla.
 3. Que `packages/core-wasm/pkg/capynote_core_wasm_bg.wasm` no supere 300 KiB gzip con `node bench/wasm-size.mjs`.
 4. Que `cargo check -p capynote-desktop` compile el lado Rust de Tauri contra `tauri.conf.json`.
 
 ## 3. Releases
 
-`release.yml` se dispara con tags `v*` (por ejemplo `v0.1.0`). Un job de matriz por sistema construye el bundle con `pnpm tauri build` y lo sube como artefacto; otro job construye la web; el job de publicación descarga todos los artefactos con `actions/download-artifact` y crea o actualiza el GitHub Release con `gh release create`/`gh release upload` sobre `${{ github.repository }}`.
+`release.yml` se dispara con tags `v*` (por ejemplo `v0.1.0`). El job `test` llama a `ci.yml` (`workflow_call`) y los jobs de build y publicación dependen de él, así que un tag sobre un commit rojo no publica artefactos. Después, un job de matriz por sistema construye el bundle con `pnpm tauri build` y lo sube como artefacto; otro job construye la web; el job de publicación descarga todos los artefactos con `actions/download-artifact` y crea o actualiza el GitHub Release con `gh release create`/`gh release upload` sobre `${{ github.repository }}`.
 
 | Sistema | Comando de empaquetado | Artefactos publicados |
 | --- | --- | --- |

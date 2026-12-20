@@ -143,6 +143,22 @@ export function createClipboardTools({
     setTimeout(() => { if (!pasteSeen) pasteClipboardImage(); }, 150);
   }
 
+  function inertHtmlBlocks(html) {
+    // Untrusted HTML is parsed in an inert document; it is never assigned to a live-document
+    // element, so event handlers and resource loads in pasted or dropped markup cannot run.
+    const view = root.ownerDocument.defaultView ?? globalThis;
+    const Parser = view.DOMParser ?? globalThis.DOMParser;
+    let body;
+    if (typeof Parser === "function") {
+      body = new Parser().parseFromString(html, "text/html").body;
+    } else {
+      const inert = root.ownerDocument.implementation.createHTMLDocument("");
+      inert.body.innerHTML = html;
+      body = inert.body;
+    }
+    return blocksFromDom(body, { token, foreign: true });
+  }
+
   async function onPaste(e) {
     if (isReadOnly()) return;
     pasteSeen = true;
@@ -183,19 +199,7 @@ export function createClipboardTools({
     } else if (inCode()) {
       // plain text goes straight into the current code block
     } else if (html && !html.includes("<pre")) {
-      // Untrusted HTML is parsed in an inert document; it is never assigned to a live-document
-      // element, so event handlers and resource loads in pasted markup cannot run.
-      const view = root.ownerDocument.defaultView ?? globalThis;
-      const Parser = view.DOMParser ?? globalThis.DOMParser;
-      let body;
-      if (typeof Parser === "function") {
-        body = new Parser().parseFromString(html, "text/html").body;
-      } else {
-        const inert = root.ownerDocument.implementation.createHTMLDocument("");
-        inert.body.innerHTML = html;
-        body = inert.body;
-      }
-      pendingBlocks = blocksFromDom(body, { token, foreign: true });
+      pendingBlocks = inertHtmlBlocks(html);
     } else if (plain.includes("\n")) {
       pendingBlocks = parseMarkdownToBlocks(plain, null);
     }
@@ -275,7 +279,32 @@ export function createClipboardTools({
   function onDrop(e) {
     if (isReadOnly()) return;
     const files = [...(e.dataTransfer?.files ?? e.detail?.files ?? e.files ?? [])];
-    if (!files.length) return;
+    if (!files.length) {
+      const transfer = e.dataTransfer ?? e.detail?.dataTransfer ?? null;
+      const html = transfer?.getData?.("text/html") ?? "";
+      const plain = transfer?.getData?.("text/plain") ?? "";
+      if (!html && !plain) return;
+      e.preventDefault();
+      const range = root.ownerDocument.caretRangeFromPoint?.(e.clientX, e.clientY);
+      if (range && root.contains(range.startContainer)) placeCaretRoot(range.startContainer, range.startOffset);
+      void (async () => {
+        const blocks = html ? inertHtmlBlocks(html) : parseMarkdownToBlocks(plain, null);
+        if (!blocks.length) return;
+        const beforeChars = totalTextChars();
+        const warnings = [
+          ...thresholdWarnings({ chars: beforeChars }, { chars: beforeChars + plain.length }),
+          ...(blocks.length > 1
+            ? thresholdWarnings({ blocks: root.children.length }, { blocks: root.children.length + blocks.length })
+            : []),
+        ];
+        if (warnings.length && !(await confirmThresholds(warnings))) return;
+        record("drop");
+        await insertBlocks(blocks, { skipConfirm: true });
+        images.loadImages();
+        changed("Soltar");
+      })();
+      return;
+    }
     e.preventDefault();
     const range = root.ownerDocument.caretRangeFromPoint?.(e.clientX, e.clientY);
     if (range && root.contains(range.startContainer)) placeCaretRoot(range.startContainer, range.startOffset);

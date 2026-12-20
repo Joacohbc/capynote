@@ -6,6 +6,14 @@
 
 use crate::objects::{object_oid, CompressedEntry, ObjectStore, StoredObject};
 use crate::MAX_DELTA_DEPTH;
+
+/// Absolute ceiling for cumulative delta work so a huge host RAM does not allow minutes of
+/// blocked CPU on an untrusted bundle.
+pub(crate) const MAX_DELTA_WORK_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+
+pub(crate) fn delta_work_limit(memory_budget: u64) -> u64 {
+    memory_budget.saturating_mul(4).min(MAX_DELTA_WORK_BYTES)
+}
 use gix_hash::ObjectId;
 use gix_object::Kind as ObjectKind;
 use gix_pack::data::entry::Header;
@@ -158,7 +166,7 @@ pub(crate) fn scan_pack(
     }
     let count = u32::from_be_bytes([pack[8], pack[9], pack[10], pack[11]]) as usize;
     if count > max_objects {
-        return Err("historial inválido: el pack tiene demasiados objetos".to_string());
+        return Err("el historial no entra en la memoria disponible: demasiados objetos".to_string());
     }
     let data_end = pack.len() - HASH_BYTES;
     if count > data_end.saturating_sub(PACK_HEADER_BYTES) {
@@ -356,8 +364,9 @@ pub(crate) fn decode_pack(
     let mut processed = 0usize;
     let mut finished = vec![false; count];
     // Cumulative delta work (bytes produced into working buffers) is bounded by the host
-    // memory budget so a fan-out of delta entries cannot multiply CPU work without limit.
-    let work_limit = memory_budget.saturating_mul(4);
+    // memory budget and an absolute ceiling so a fan-out of delta entries cannot multiply CPU
+    // work without limit.
+    let work_limit = delta_work_limit(memory_budget);
     let mut delta_work = 0u64;
 
     while let Some(index) = ready.pop_front() {

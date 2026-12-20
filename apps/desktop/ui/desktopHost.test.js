@@ -48,6 +48,8 @@ function makeHost(overrides = {}) {
         return new Uint8Array([5, 6]).buffer;
       case "draft_read":
         return "{\"doc\":1}";
+      case "draft_asset_read":
+        return new Uint8Array([7, 8]).buffer;
       case "codec_table":
         return {
           platform: "windows",
@@ -206,6 +208,49 @@ describe("DesktopHost contract", () => {
     const otherToken = draftTokenFor("/notas/otra.capynote");
     expect(otherToken).not.toBe(token);
     expect(other.invoke).toHaveBeenCalledWith("draft_save", { token: otherToken, draft: "y" });
+  });
+
+  it("keys untitled drafts per editor instance and clears the old draft on Save As", async () => {
+    const { host, invoke } = makeHost();
+    await host.drafts.write("{\"untitled\":1}");
+    const firstDraftSave = invoke.mock.calls.find(([cmd]) => cmd === "draft_save");
+    const untitledToken = firstDraftSave[1].token;
+    expect(untitledToken).toMatch(/^draft-u-/);
+
+    await host.saveFile({ path: "/notas/otra.capynote", bytes: new Uint8Array([1]) });
+    expect(invoke).toHaveBeenCalledWith("draft_save", { token: untitledToken, draft: null });
+    await host.drafts.write("{\"guardada\":1}");
+    expect(invoke).toHaveBeenCalledWith("draft_save", {
+      token: draftTokenFor("/notas/otra.capynote"),
+      draft: "{\"guardada\":1}",
+    });
+
+    await host.newFile();
+    await host.drafts.write("{\"nueva\":1}");
+    const draftSaves = invoke.mock.calls.filter(([cmd]) => cmd === "draft_save");
+    const newest = draftSaves.at(-1)[1];
+    expect(newest.token).not.toBe(untitledToken);
+    expect(newest.token).not.toBe(draftTokenFor("/notas/otra.capynote"));
+  });
+
+  it("persists staged draft assets before the snapshot and restores them into a new session", async () => {
+    const { host, invoke } = makeHost();
+    await host.openFile("/notas/una.capynote");
+    await host.drafts.write("{\"snapshot\":1}", [{ key: "staged-1-foto.png", name: "foto.png" }]);
+    const assetSaveIndex = invoke.mock.calls.findIndex(([cmd]) => cmd === "draft_asset_save");
+    const draftSaveIndex = invoke.mock.calls.findIndex(([cmd]) => cmd === "draft_save");
+    expect(assetSaveIndex).toBeGreaterThanOrEqual(0);
+    expect(draftSaveIndex).toBeGreaterThan(assetSaveIndex);
+    const assetCall = invoke.mock.calls[assetSaveIndex];
+    expect(assetCall[1]).toBeInstanceOf(Uint8Array);
+    expect(assetCall[2]).toEqual({ headers: { token: draftTokenFor("/notas/una.capynote"), name: "staged-1-foto.png" } });
+
+    const restored = await host.drafts.restoreAsset({ key: "staged-1-foto.png", name: "foto.png" });
+    expect(restored.stagedName).toBe("00000001-foto.png");
+    expect(invoke).toHaveBeenCalledWith("draft_asset_read", {
+      token: draftTokenFor("/notas/una.capynote"),
+      name: "staged-1-foto.png",
+    });
   });
 
   it("opens URLs through the host open_url command", async () => {

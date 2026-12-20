@@ -68,22 +68,52 @@ export function createMemoryHost(options = {}) {
     opened: [],
     drafts: [],
     draftReads: 0,
+    draftAssets: 0,
+    openCancelled: 0,
   };
   const draftWrites = [];
-  let draftValue = options.draft ?? null;
+  const draftStore = options.draftStore ?? null;
+  let draftValue = draftStore ? draftStore.snapshot : (options.draft ?? null);
+  const draftAssets = draftStore ? draftStore.assets : new Map();
+  const readDraft = () => (draftStore ? draftStore.snapshot : draftValue);
+  const writeDraft = (value) => {
+    if (draftStore) draftStore.snapshot = value;
+    else draftValue = value;
+  };
   const drafts = options.drafts ?? {
     writes: draftWrites,
-    async write(snapshot) {
+    async write(snapshot, assets = []) {
       draftWrites.push(snapshot);
       calls.drafts.push(snapshot);
-      draftValue = snapshot;
+      if (snapshot == null) {
+        writeDraft(null);
+        draftAssets.clear();
+        return;
+      }
+      for (const asset of Array.isArray(assets) ? assets : []) {
+        const key = asset?.key;
+        if (!key) continue;
+        let bytes = asset.bytes instanceof Uint8Array ? asset.bytes : null;
+        if (!bytes && typeof asset.stagedName === "string") bytes = staged.get(asset.stagedName) ?? null;
+        if (!bytes) bytes = staged.get(key) ?? null;
+        if (!bytes) continue;
+        draftAssets.set(key, bytes);
+        calls.draftAssets += 1;
+      }
+      writeDraft(String(snapshot));
     },
     async read() {
       calls.draftReads += 1;
-      return draftValue;
+      return readDraft();
+    },
+    async restoreAsset({ key } = {}) {
+      const bytes = draftAssets.get(key);
+      if (!bytes) return null;
+      const result = await host.bytes.stageAsset({ name: key, bytes });
+      return { stagedName: result.stagedName, sizeBytes: result.sizeBytes ?? bytes.byteLength };
     },
     peek() {
-      return draftValue;
+      return readDraft();
     },
   };
   const features = {
@@ -172,6 +202,9 @@ export function createMemoryHost(options = {}) {
       },
       async openUrl(url) {
         calls.opened.push(url);
+      },
+      async openCancelled() {
+        calls.openCancelled += 1;
       },
     },
     lang: options.lang ?? getLang(),

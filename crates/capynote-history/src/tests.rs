@@ -150,7 +150,10 @@ fn export_and_import_roundtrip_keep_history_and_refs() {
         .values()
         .map(|object| object.data.len() as u64)
         .sum();
-    assert_eq!(needs.bytes, total_bytes);
+    assert_eq!(
+        needs.bytes,
+        total_bytes + imported.object_count() as u64 * OBJECT_OVERHEAD_BYTES
+    );
     assert_eq!(needs.payload_bytes, total_bytes);
 }
 
@@ -361,4 +364,82 @@ fn main_not_equal_to_tip_survives_export_import_and_checkpoint() {
     assert_eq!(state.current.as_deref(), Some(third.as_str()));
     assert_eq!(state.total, 2);
     assert!(state.redo.is_none());
+}
+
+#[test]
+fn delta_work_limit_is_bounded_absolutely() {
+    use crate::pack::{delta_work_limit, MAX_DELTA_WORK_BYTES};
+    assert_eq!(delta_work_limit(1024), 4096);
+    assert_eq!(delta_work_limit(u64::MAX), MAX_DELTA_WORK_BYTES);
+    assert_eq!(delta_work_limit(MAX_DELTA_WORK_BYTES), MAX_DELTA_WORK_BYTES);
+}
+
+#[test]
+fn jump_with_reports_asset_sizes_before_materializing_and_leaves_main_untouched() {
+    let mut repo = Repository::new();
+    let first = checkpoint(&mut repo, &files("uno", &[("01-a.png", b"1234567890")]), "first", 1_000)
+        .unwrap()
+        .unwrap();
+    let second = checkpoint(&mut repo, &files("dos", &[]), "second", 2_000)
+        .unwrap()
+        .unwrap();
+    let result = jump_with(
+        &mut repo,
+        &first,
+        |summary| {
+            assert_eq!(summary.assets.len(), 1);
+            assert_eq!(summary.assets[0].name, "01-a.png");
+            assert_eq!(summary.assets[0].size_bytes, 10);
+            assert!(summary.text_bytes > 0);
+            Err("sin memoria".to_string())
+        },
+        |_| Ok(()),
+    );
+    assert_eq!(result.unwrap_err(), "sin memoria");
+    assert_eq!(status(&repo).current.as_deref(), Some(second.as_str()));
+
+    let jumped = jump_with(
+        &mut repo,
+        &first,
+        |summary| {
+            assert_eq!(summary.assets[0].size_bytes, 10);
+            Ok(())
+        },
+        |files| {
+            assert_eq!(files.assets[0].bytes, b"1234567890");
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(jumped.markdown, "uno\n");
+    assert_eq!(status(&repo).current.as_deref(), Some(first.as_str()));
+}
+
+#[test]
+fn checkpoint_prepared_reuses_existing_blobs_without_new_bytes() {
+    let mut repo = Repository::new();
+    let mut files = files("uno", &[]);
+    files.assets.push(CheckpointAsset { name: "aux.png".into(), bytes: b"aux".to_vec() });
+    files.assets.push(CheckpointAsset { name: "a:b.png".into(), bytes: b"colon".to_vec() });
+    let first = checkpoint(&mut repo, &files, "first", 1_000).unwrap().unwrap();
+    let aux_oid = blob_oid(b"aux").unwrap();
+    let colon_oid = blob_oid(b"colon").unwrap();
+    let prepared = vec![
+        PreparedCheckpointAsset { name: "aux.png".into(), oid: aux_oid, bytes: None },
+        PreparedCheckpointAsset { name: "a:b.png".into(), oid: colon_oid, bytes: None },
+    ];
+    assert!(checkpoint_prepared(
+        &mut repo,
+        "# dos\n",
+        r#"{"version":3,"title":"dos","blocks":[]}"#,
+        "dos",
+        "second",
+        &prepared,
+        2_000,
+    )
+    .unwrap()
+    .is_some());
+    let state = status(&repo);
+    assert_eq!(state.total, 2);
+    let _ = first;
 }

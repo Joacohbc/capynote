@@ -3,14 +3,14 @@
 
 use crate::bundle::{parse_bundle_header, write_bundle};
 use crate::objects::{
-    checkpoint_author_line, encode_commit, encode_tree, insert_object, oid_hex, parse_commit,
-    parse_hex_oid, validate_tree_shape, ObjectStore, ParsedCommit, TreeEntry, ValidationCaches,
-    HASH_KIND,
+    checkpoint_author_line, encode_commit, encode_tree, insert_object, insert_object_with_oid,
+    object_oid, oid_hex, parse_commit, parse_hex_oid, validate_tree_shape, ObjectStore,
+    ParsedCommit, TreeEntry, ValidationCaches, HASH_KIND,
 };
 use crate::pack::{decode_pack, scan_pack, write_pack, ExportStats};
 use crate::trailers::{build_checkpoint_message, parse_trailers, Trailer};
-use crate::{max_objects_for_budget, MAX_COMMITS};
-use capynote_core::{is_plain_name, JsonHeader, FORMAT_VERSION};
+use crate::{max_objects_for_budget, MAX_COMMITS, OBJECT_OVERHEAD_BYTES};
+use capynote_core::{is_archive_asset_name, JsonHeader, FORMAT_VERSION};
 use gix_hash::ObjectId;
 use gix_object::{Kind as ObjectKind, TreeRefIter};
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,29 @@ pub struct JumpedFiles {
     pub title: String,
     pub source_version: u64,
     pub assets: Vec<CheckpointAsset>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JumpedAssetSummary {
+    pub name: String,
+    pub size_bytes: u64,
+}
+
+/// Sizes and names of the files a jump is about to materialize, available before cloning any
+/// asset bytes so the host can check memory/disk/inodes first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JumpedSummary {
+    pub text_bytes: u64,
+    pub assets: Vec<JumpedAssetSummary>,
+}
+
+/// Asset handed to [`checkpoint_prepared`]: `bytes` is `Some` only when the host could not reuse
+/// an existing blob object, so unchanged assets are neither re-read nor re-hashed under a lock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreparedCheckpointAsset {
+    pub name: String,
+    pub oid: ObjectId,
+    pub bytes: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +111,10 @@ impl Repository {
 
     pub fn object_count(&self) -> usize {
         self.objects.len()
+    }
+
+    pub fn has_object(&self, id: &ObjectId) -> bool {
+        self.objects.contains_key(id)
     }
 }
 
@@ -286,15 +313,21 @@ fn prune(repo: &mut Repository) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_asset_list(files: &CheckpointFiles) -> Result<Vec<&CheckpointAsset>, String> {
-    let mut seen: HashMap<&str, &CheckpointAsset> = HashMap::new();
+pub fn blob_oid(data: &[u8]) -> Result<ObjectId, String> {
+    object_oid(ObjectKind::Blob, data)
+}
+
+fn validate_prepared_assets(
+    assets: &[PreparedCheckpointAsset],
+) -> Result<Vec<&PreparedCheckpointAsset>, String> {
+    let mut seen: HashMap<&str, &PreparedCheckpointAsset> = HashMap::new();
     let mut out = Vec::new();
-    for asset in &files.assets {
-        if !is_plain_name(&asset.name) {
+    for asset in assets {
+        if !is_archive_asset_name(&asset.name) {
             return Err(format!("nombre de asset no permitido ({})", asset.name));
         }
         if let Some(previous) = seen.get(asset.name.as_str()) {
-            if previous.bytes == asset.bytes {
+            if previous.oid == asset.oid {
                 continue;
             }
             return Err(format!("nombre de destino repetido: {}", asset.name));
@@ -310,14 +343,20 @@ fn history_meta_json(title: &str) -> Result<String, String> {
     serde_json::to_string_pretty(&meta).map_err(|error| format!("no se pudo serializar el meta del historial: {error}"))
 }
 
-fn build_tree_from_files(objects: &mut ObjectStore, files: &CheckpointFiles) -> Result<ObjectId, String> {
-    let assets = validate_asset_list(files)?;
-    let note_oid = insert_object(objects, ObjectKind::Blob, files.markdown.as_bytes().to_vec(), None)?;
-    let doc_oid = insert_object(objects, ObjectKind::Blob, files.doc_json.as_bytes().to_vec(), None)?;
+fn build_tree_from_prepared(
+    objects: &mut ObjectStore,
+    markdown: &str,
+    doc_json: &str,
+    title: &str,
+    assets: &[PreparedCheckpointAsset],
+) -> Result<ObjectId, String> {
+    let assets = validate_prepared_assets(assets)?;
+    let note_oid = insert_object(objects, ObjectKind::Blob, markdown.as_bytes().to_vec(), None)?;
+    let doc_oid = insert_object(objects, ObjectKind::Blob, doc_json.as_bytes().to_vec(), None)?;
     let meta_oid = insert_object(
         objects,
         ObjectKind::Blob,
-        history_meta_json(&files.title)?.into_bytes(),
+        history_meta_json(title)?.into_bytes(),
         None,
     )?;
     let mut root_entries = vec![
@@ -340,11 +379,19 @@ fn build_tree_from_files(objects: &mut ObjectStore, files: &CheckpointFiles) -> 
     if !assets.is_empty() {
         let mut asset_entries = Vec::with_capacity(assets.len());
         for asset in assets {
-            let oid = insert_object(objects, ObjectKind::Blob, asset.bytes.clone(), None)?;
+            if let Some(bytes) = &asset.bytes {
+                insert_object_with_oid(objects, asset.oid, ObjectKind::Blob, bytes.clone(), None);
+            } else {
+                match objects.get(&asset.oid) {
+                    Some(object) if object.kind == ObjectKind::Blob => {}
+                    Some(_) => return Err(format!("el adjunto {} no es un blob", asset.name)),
+                    None => return Err(format!("falta el objeto del adjunto {}", asset.name)),
+                }
+            }
             asset_entries.push(TreeEntry {
                 mode: "100644",
                 name: asset.name.as_bytes().to_vec(),
-                oid,
+                oid: asset.oid,
             });
         }
         let assets_oid = insert_object(objects, ObjectKind::Tree, encode_tree(&asset_entries), None)?;
@@ -355,6 +402,43 @@ fn build_tree_from_files(objects: &mut ObjectStore, files: &CheckpointFiles) -> 
         });
     }
     insert_object(objects, ObjectKind::Tree, encode_tree(&root_entries), None)
+}
+
+fn build_tree_from_files(objects: &mut ObjectStore, files: &CheckpointFiles) -> Result<ObjectId, String> {
+    let mut prepared = Vec::with_capacity(files.assets.len());
+    for asset in &files.assets {
+        prepared.push(PreparedCheckpointAsset {
+            name: asset.name.clone(),
+            oid: blob_oid(&asset.bytes)?,
+            bytes: Some(asset.bytes.clone()),
+        });
+    }
+    build_tree_from_prepared(objects, &files.markdown, &files.doc_json, &files.title, &prepared)
+}
+
+fn commit_tree_checkpoint(
+    repo: &mut Repository,
+    new_tree: ObjectId,
+    message: &str,
+    trailers: &[Trailer],
+    clock_ms: u64,
+) -> Result<Option<String>, String> {
+    if let Some(main) = repo.main {
+        let head_tree = parse_commit_object(&repo.objects, &main)?.tree;
+        if head_tree == new_tree {
+            return Ok(None);
+        }
+    }
+    let commit_message = build_checkpoint_message(message, trailers);
+    let seconds = clock_ms / 1000;
+    let author_line = checkpoint_author_line(seconds);
+    let parents: Vec<ObjectId> = repo.main.iter().copied().collect();
+    let commit_bytes = encode_commit(&new_tree, &parents, &author_line, &author_line, &commit_message);
+    let commit_oid = insert_object(&mut repo.objects, ObjectKind::Commit, commit_bytes, None)?;
+    repo.main = Some(commit_oid);
+    repo.tip = Some(commit_oid);
+    trim(repo, MAX_COMMITS)?;
+    Ok(Some(oid_hex(&commit_oid)))
 }
 
 fn commit_subject(message: &str) -> String {
@@ -438,22 +522,22 @@ pub fn checkpoint_with_trailers(
     clock_ms: u64,
 ) -> Result<Option<String>, String> {
     let new_tree = build_tree_from_files(&mut repo.objects, files)?;
-    if let Some(main) = repo.main {
-        let head_tree = parse_commit_object(&repo.objects, &main)?.tree;
-        if head_tree == new_tree {
-            return Ok(None);
-        }
-    }
-    let commit_message = build_checkpoint_message(message, trailers);
-    let seconds = clock_ms / 1000;
-    let author_line = checkpoint_author_line(seconds);
-    let parents: Vec<ObjectId> = repo.main.iter().copied().collect();
-    let commit_bytes = encode_commit(&new_tree, &parents, &author_line, &author_line, &commit_message);
-    let commit_oid = insert_object(&mut repo.objects, ObjectKind::Commit, commit_bytes, None)?;
-    repo.main = Some(commit_oid);
-    repo.tip = Some(commit_oid);
-    trim(repo, MAX_COMMITS)?;
-    Ok(Some(oid_hex(&commit_oid)))
+    commit_tree_checkpoint(repo, new_tree, message, trailers, clock_ms)
+}
+
+/// Checkpoint whose assets carry precomputed blob ids; assets with `bytes: None` reuse blob
+/// objects already present in the repository without hashing them again.
+pub fn checkpoint_prepared(
+    repo: &mut Repository,
+    markdown: &str,
+    doc_json: &str,
+    title: &str,
+    message: &str,
+    assets: &[PreparedCheckpointAsset],
+    clock_ms: u64,
+) -> Result<Option<String>, String> {
+    let new_tree = build_tree_from_prepared(&mut repo.objects, markdown, doc_json, title, assets)?;
+    commit_tree_checkpoint(repo, new_tree, message, &[], clock_ms)
 }
 
 pub fn status(repo: &Repository) -> Status {
@@ -509,7 +593,14 @@ fn blob_bytes<'a>(objects: &'a ObjectStore, oid: &ObjectId, path: &str) -> Resul
     }
 }
 
-fn load_files_from_tree(objects: &ObjectStore, tree_oid: &ObjectId) -> Result<JumpedFiles, String> {
+struct TreeParts {
+    note_oid: ObjectId,
+    doc_oid: ObjectId,
+    meta_oid: ObjectId,
+    assets: Vec<(String, ObjectId)>,
+}
+
+fn read_tree_parts(objects: &ObjectStore, tree_oid: &ObjectId) -> Result<TreeParts, String> {
     let Some(root) = objects.get(tree_oid) else {
         return Err("historial inválido: falta el árbol de la nota".to_string());
     };
@@ -534,25 +625,6 @@ fn load_files_from_tree(objects: &ObjectStore, tree_oid: &ObjectId) -> Result<Ju
     let note_oid = note_oid.ok_or_else(|| "historial inválido: falta note.md".to_string())?;
     let doc_oid = doc_oid.ok_or_else(|| "historial inválido: falta doc.json".to_string())?;
     let meta_oid = meta_oid.ok_or_else(|| "historial inválido: falta meta.json".to_string())?;
-
-    let markdown = String::from_utf8(blob_bytes(objects, &note_oid, "note.md")?.to_vec()).unwrap_or_default();
-
-    let doc_header = match String::from_utf8(blob_bytes(objects, &doc_oid, "doc.json")?.to_vec()) {
-        Ok(text) => JsonHeader::parse(&text).map(|header| (text, header)),
-        Err(_) => None,
-    };
-    let doc_version = doc_header.as_ref().map(|(_, header)| header.version).unwrap_or(FORMAT_VERSION);
-    let doc_json = doc_header.map(|(text, _)| text);
-
-    let meta_text = String::from_utf8(blob_bytes(objects, &meta_oid, "meta.json")?.to_vec())
-        .unwrap_or_else(|_| "{}".to_string());
-    let meta_header = JsonHeader::parse(&meta_text);
-    let (meta, title, meta_version) = match meta_header {
-        Some(header) => (meta_text, header.title, header.version),
-        None => ("{}".to_string(), String::new(), FORMAT_VERSION),
-    };
-    let source_version = meta_version.max(doc_version);
-
     let mut assets = Vec::new();
     if let Some(assets_oid) = assets_oid {
         let Some(assets_tree) = objects.get(&assets_oid) else {
@@ -561,20 +633,55 @@ fn load_files_from_tree(objects: &ObjectStore, tree_oid: &ObjectId) -> Result<Ju
         if assets_tree.kind != ObjectKind::Tree {
             return Err("historial inválido: assets no es un árbol válido".to_string());
         }
-        let mut names: Vec<(String, ObjectId)> = Vec::new();
         for item in TreeRefIter::from_bytes(&assets_tree.data, HASH_KIND) {
             let entry = item.map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
             let name = std::str::from_utf8(entry.filename.as_ref())
                 .map_err(|_| "historial inválido: ruta no UTF-8".to_string())?
                 .to_string();
-            names.push((name, entry.oid.to_owned()));
+            assets.push((name, entry.oid.to_owned()));
         }
-        names.sort_by(|left, right| left.0.cmp(&right.0));
-        for (name, oid) in names {
-            let path = format!("assets/{name}");
-            let bytes = blob_bytes(objects, &oid, &path)?.to_vec();
-            assets.push(CheckpointAsset { name, bytes });
-        }
+        assets.sort_by(|left, right| left.0.cmp(&right.0));
+    }
+    Ok(TreeParts { note_oid, doc_oid, meta_oid, assets })
+}
+
+fn summarize_tree_parts(objects: &ObjectStore, parts: &TreeParts) -> Result<JumpedSummary, String> {
+    let text_bytes = blob_bytes(objects, &parts.note_oid, "note.md")?.len() as u64
+        + blob_bytes(objects, &parts.doc_oid, "doc.json")?.len() as u64
+        + blob_bytes(objects, &parts.meta_oid, "meta.json")?.len() as u64;
+    let mut assets = Vec::with_capacity(parts.assets.len());
+    for (name, oid) in &parts.assets {
+        let path = format!("assets/{name}");
+        let bytes = blob_bytes(objects, oid, &path)?;
+        assets.push(JumpedAssetSummary { name: name.clone(), size_bytes: bytes.len() as u64 });
+    }
+    Ok(JumpedSummary { text_bytes, assets })
+}
+
+fn load_files_from_parts(objects: &ObjectStore, parts: &TreeParts) -> Result<JumpedFiles, String> {
+    let markdown = String::from_utf8(blob_bytes(objects, &parts.note_oid, "note.md")?.to_vec()).unwrap_or_default();
+
+    let doc_header = match String::from_utf8(blob_bytes(objects, &parts.doc_oid, "doc.json")?.to_vec()) {
+        Ok(text) => JsonHeader::parse(&text).map(|header| (text, header)),
+        Err(_) => None,
+    };
+    let doc_version = doc_header.as_ref().map(|(_, header)| header.version).unwrap_or(FORMAT_VERSION);
+    let doc_json = doc_header.map(|(text, _)| text);
+
+    let meta_text = String::from_utf8(blob_bytes(objects, &parts.meta_oid, "meta.json")?.to_vec())
+        .unwrap_or_else(|_| "{}".to_string());
+    let meta_header = JsonHeader::parse(&meta_text);
+    let (meta, title, meta_version) = match meta_header {
+        Some(header) => (meta_text, header.title, header.version),
+        None => ("{}".to_string(), String::new(), FORMAT_VERSION),
+    };
+    let source_version = meta_version.max(doc_version);
+
+    let mut assets = Vec::with_capacity(parts.assets.len());
+    for (name, oid) in &parts.assets {
+        let path = format!("assets/{name}");
+        let bytes = blob_bytes(objects, oid, &path)?.to_vec();
+        assets.push(CheckpointAsset { name: name.clone(), bytes });
     }
     Ok(JumpedFiles {
         markdown,
@@ -609,15 +716,21 @@ fn resolve_commit_id(repo: &Repository, id: &str) -> Result<ObjectId, String> {
 }
 
 pub fn jump(repo: &mut Repository, id: &str) -> Result<JumpedFiles, String> {
-    jump_with(repo, id, |_| Ok(()))
+    jump_with(repo, id, |_| Ok(()), |_| Ok(()))
 }
 
-/// Resolves and validates the target checkpoint, runs `prepare` (resource checks and asset
-/// staging) while `main` is still untouched, and only moves `main` after `prepare` succeeds. Any
-/// error leaves the previous `main` intact.
-pub fn jump_with<F>(repo: &mut Repository, id: &str, prepare: F) -> Result<JumpedFiles, String>
+/// Resolves and validates the target checkpoint, runs `prepare` with only sizes and names (no
+/// asset bytes are cloned yet), materializes the files, runs `commit` (for example the host's
+/// staging swap) and only then moves `main`. Any error leaves the previous `main` intact.
+pub fn jump_with<P, C>(
+    repo: &mut Repository,
+    id: &str,
+    prepare: P,
+    commit: C,
+) -> Result<JumpedFiles, String>
 where
-    F: FnOnce(&JumpedFiles) -> Result<(), String>,
+    P: FnOnce(&JumpedSummary) -> Result<(), String>,
+    C: FnOnce(&JumpedFiles) -> Result<(), String>,
 {
     let target = resolve_commit_id(repo, id)?;
     let tip = repo
@@ -627,10 +740,13 @@ where
     if !is_ancestor(&repo.objects, &target, &tip) {
         return Err("el checkpoint no está en el historial".to_string());
     }
-    let commit = parse_commit_object(&repo.objects, &target)?;
-    validate_tree_shape(&repo.objects, &commit.tree, &mut repo.caches)?;
-    let files = load_files_from_tree(&repo.objects, &commit.tree)?;
-    prepare(&files)?;
+    let commit_object = parse_commit_object(&repo.objects, &target)?;
+    validate_tree_shape(&repo.objects, &commit_object.tree, &mut repo.caches)?;
+    let parts = read_tree_parts(&repo.objects, &commit_object.tree)?;
+    let summary = summarize_tree_parts(&repo.objects, &parts)?;
+    prepare(&summary)?;
+    let files = load_files_from_parts(&repo.objects, &parts)?;
+    commit(&files)?;
     repo.main = Some(target);
     Ok(files)
 }
@@ -668,10 +784,12 @@ pub fn import_bundle(bundle: &[u8], memory_budget: u64) -> Result<Repository, St
         memory_budget,
         max_objects_for_budget(memory_budget),
     )?;
+    let object_overhead = (scan.objects as u64).saturating_mul(OBJECT_OVERHEAD_BYTES);
     let total = scan
         .payload_bytes
         .checked_add(scan.bytes)
         .and_then(|total| total.checked_add(scan.compressed_bytes))
+        .and_then(|total| total.checked_add(object_overhead))
         .ok_or_else(|| "historial inválido: tamaño descomprimido inválido".to_string())?;
     if total > memory_budget {
         return Err("el historial no entra en la memoria disponible".to_string());

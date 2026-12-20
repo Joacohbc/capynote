@@ -23,9 +23,10 @@ pub use gix_hash::ObjectId;
 pub use gix_object::Kind as ObjectKind;
 pub use pack::ExportStats;
 pub use repo::{
-    checkpoint, checkpoint_with_trailers, export_bundle, export_bundle_with_stats, format_commit_message,
-    import_bundle, jump, jump_with, status, trim, CheckpointAsset, CheckpointFiles, Commit, JumpedFiles,
-    Repository, Status,
+    blob_oid, checkpoint, checkpoint_prepared, checkpoint_with_trailers, export_bundle,
+    export_bundle_with_stats, format_commit_message, import_bundle, jump, jump_with, status, trim,
+    CheckpointAsset, CheckpointFiles, Commit, JumpedAssetSummary, JumpedFiles, JumpedSummary,
+    PreparedCheckpointAsset, Repository, Status,
 };
 pub use trailers::{format_trailers, format_message, parse_trailers, Trailer};
 
@@ -38,8 +39,12 @@ pub const MAX_HISTORY_OBJECTS: usize = 20_000;
 pub const MAX_HISTORY_UNCOMPRESSED_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_DELTA_DEPTH: usize = 50;
 
-/// Object metadata scales with the number of entries; derive a generous safety bound from the
-/// host memory budget instead of rejecting legitimate notes with a fixed object count.
+/// Fixed memory cost accounted per decoded object (HashMap entry, two heap allocations, scan and
+/// decode metadata). Used both for `HistoryNeeds.bytes` and to bound the object count by budget.
+pub const OBJECT_OVERHEAD_BYTES: u64 = 384;
+
+/// Derives the object-count ceiling from the host memory budget using the fixed per-object cost
+/// instead of rejecting legitimate notes with a fixed object count.
 pub(crate) fn max_objects_for_budget(budget: u64) -> usize {
-    usize::try_from(budget / 16).unwrap_or(usize::MAX).max(1024)
+    usize::try_from(budget / OBJECT_OVERHEAD_BYTES).unwrap_or(usize::MAX)
 }

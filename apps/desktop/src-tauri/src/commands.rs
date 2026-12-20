@@ -5,17 +5,15 @@
 use crate::atomic::FileVersion;
 use crate::codecs::{self, CodecTable};
 use crate::locale::{self, Locale};
-use crate::resources::validate_absolute_path;
 use crate::state::{
-    AppState, CheckpointAssetInput, CheckpointInput, JumpedDocument, NewDocument, OpenedDocument,
-    PreparedSave, SavedDocument, StagedAsset,
+    AppState, CheckpointAssetInput, CheckpointInput, CloseGuard, JumpedDocument, NewDocument,
+    OpenedDocument, PreparedSave, SavedDocument, StagedAsset,
 };
 use capynote_history::Status;
 use serde::Serialize;
-use std::fs;
 use std::sync::Arc;
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::State;
+use tauri::{Manager, State};
 
 type SharedState<'a> = State<'a, Arc<AppState>>;
 
@@ -132,6 +130,7 @@ pub async fn file_pick_open(
 #[tauri::command]
 pub async fn file_pick_save(
     app: tauri::AppHandle,
+    state: SharedState<'_>,
     suggested_name: Option<String>,
     locale: Option<String>,
 ) -> Result<Option<String>, String> {
@@ -154,7 +153,10 @@ pub async fn file_pick_save(
     match picked {
         Some(file) => file
             .into_path()
-            .map(|path| Some(path.to_string_lossy().into_owned()))
+            .map(|path| {
+                state.register_save_pick(path.clone());
+                Some(path.to_string_lossy().into_owned())
+            })
             .map_err(|error| error.to_string()),
         None => Ok(None),
     }
@@ -209,21 +211,7 @@ pub async fn read_picked_file(
     path: String,
 ) -> Result<Response, String> {
     let state = state.inner().clone();
-    blocking(move || {
-        let target = validate_absolute_path(&path)?;
-        if !state.take_picked_path(&target) {
-            return Err("el archivo no fue elegido en un diálogo de esta sesión".into());
-        }
-        let metadata = fs::symlink_metadata(&target)
-            .map_err(|error| format!("no se puede leer {}: {error}", target.display()))?;
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
-            return Err(format!("no es un archivo válido: {}", target.display()));
-        }
-        fs::read(&target)
-            .map(Response::new)
-            .map_err(|error| format!("no se puede leer {}: {error}", target.display()))
-    })
-    .await
+    blocking(move || state.read_picked_file(&path).map(Response::new)).await
 }
 
 #[tauri::command]
@@ -384,6 +372,28 @@ pub async fn draft_read(state: SharedState<'_>, token: String) -> Result<Option<
 }
 
 #[tauri::command]
+pub async fn draft_asset_save(
+    request: Request<'_>,
+    state: SharedState<'_>,
+) -> Result<(), String> {
+    let token = header(&request, "token")?;
+    let name = percent_decode(&header(&request, "name")?)?;
+    let bytes = raw_body(&request)?;
+    let state = state.inner().clone();
+    blocking(move || state.draft_asset_save(&token, &name, &bytes)).await
+}
+
+#[tauri::command]
+pub async fn draft_asset_read(
+    state: SharedState<'_>,
+    token: String,
+    name: String,
+) -> Result<Response, String> {
+    let state = state.inner().clone();
+    blocking(move || state.draft_asset_read(&token, &name).map(Response::new)).await
+}
+
+#[tauri::command]
 pub async fn history_status(state: SharedState<'_>, token: String) -> Result<Status, String> {
     let state = state.inner().clone();
     blocking(move || state.history_status(&token)).await
@@ -455,6 +465,18 @@ pub async fn clipboard_write_image(
 #[tauri::command]
 pub fn take_pending_open(state: SharedState<'_>) -> Vec<String> {
     state.take_pending_open()
+}
+
+/// Closes the main window after the UI confirmed a clean note or the discard confirmation.
+#[tauri::command]
+pub fn window_close(app: tauri::AppHandle, guard: State<'_, CloseGuard>) -> Result<(), String> {
+    guard.allow();
+    if let Some(window) = app.get_webview_window("main") {
+        window.close().map_err(|error| error.to_string())
+    } else {
+        app.exit(0);
+        Ok(())
+    }
 }
 
 /// Resolves the path of a `.capynote` file passed on the command line (file association).

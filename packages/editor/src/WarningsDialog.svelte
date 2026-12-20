@@ -12,7 +12,7 @@
       {/if}
       <div class="buttons">
         <button class="cancel" onclick={onCancel}>{request.cancel ?? t("Cancelar")}</button>
-        <button class="action" onclick={onConfirm}>{request.action ?? t("Continuar")}</button>
+        <button class="action" class:danger={request.danger} onclick={onConfirm}>{request.action ?? t("Continuar")}</button>
       </div>
     </div>
   </div>
@@ -70,4 +70,6 @@
     font-weight: 600;
   }
   button.action:hover { background: color-mix(in srgb, var(--cn-accent) 85%, var(--cn-fg)); color: var(--cn-accent-fg); }
+  button.action.danger { background: var(--cn-danger); border-color: var(--cn-danger); color: var(--cn-bg-card); }
+  button.action.danger:hover { background: color-mix(in srgb, var(--cn-danger) 85%, var(--cn-fg)); color: var(--cn-bg-card); }
 </style>

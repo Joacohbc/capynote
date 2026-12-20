@@ -554,3 +554,29 @@ fn four_hundred_commits_sharing_a_100k_assets_tree_finish_quickly() {
         "import of 400 commits sharing a 100k-entry assets tree took {elapsed:?}"
     );
 }
+
+#[test]
+fn many_tiny_objects_with_a_small_budget_fail_with_a_spanish_memory_error() {
+    use capynote_history::OBJECT_OVERHEAD_BYTES;
+    let (mut entries, commit_oid) = valid_history_entries();
+    for index in 0..5_000u32 {
+        let blob = vec![(index % 251) as u8, (index / 251) as u8];
+        entries.push((Header::Blob, blob.len() as u64, blob));
+    }
+    let pack = raw_pack(&entries);
+    let bundle = bundle_with_pack(commit_oid, commit_oid, &pack);
+    let needs = history_needs(&bundle).unwrap();
+    assert!(needs.objects >= 5_000);
+    let overhead = needs.objects as u64 * OBJECT_OVERHEAD_BYTES;
+    assert!(needs.bytes > overhead);
+    let content_budget = needs
+        .bytes
+        .saturating_sub(overhead)
+        .saturating_add(needs.payload_bytes)
+        .saturating_add(needs.compressed_bytes);
+    let started = Instant::now();
+    let error = import_bundle(&bundle, content_budget).unwrap_err();
+    assert!(error.contains("historial"), "{error}");
+    assert!(error.contains("memoria") || error.contains("demasiados objetos"), "{error}");
+    assert!(started.elapsed().as_secs() < 5);
+}

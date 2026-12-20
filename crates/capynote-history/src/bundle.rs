@@ -2,7 +2,10 @@
 
 use crate::objects::{oid_hex, parse_hex_oid};
 use crate::pack::scan_pack;
-use crate::{max_objects_for_budget, MAX_HISTORY_OBJECTS, MAX_HISTORY_UNCOMPRESSED_BYTES};
+use crate::{
+    max_objects_for_budget, MAX_HISTORY_OBJECTS, MAX_HISTORY_UNCOMPRESSED_BYTES,
+    OBJECT_OVERHEAD_BYTES,
+};
 use gix_hash::ObjectId;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -14,7 +17,7 @@ const MAX_BUNDLE_HEADER_BYTES: usize = 64 * 1024;
 #[serde(rename_all = "camelCase")]
 pub struct HistoryNeeds {
     pub objects: usize,
-    /// Total decompressed size of the resulting objects (base objects and delta results).
+    /// Total decompressed size of the resulting objects plus a fixed per-object memory cost.
     pub bytes: u64,
     /// Total decompressed size of the pack entry payloads (base data and delta instructions).
     pub payload_bytes: u64,
@@ -132,9 +135,10 @@ pub fn history_needs_with_budget(bundle: &[u8], memory_budget: u64) -> Result<Hi
             MAX_HISTORY_UNCOMPRESSED_BYTES / (1024 * 1024)
         ));
     }
+    let object_overhead = (scan.objects as u64).saturating_mul(OBJECT_OVERHEAD_BYTES);
     Ok(HistoryNeeds {
         objects: scan.objects,
-        bytes: scan.bytes,
+        bytes: scan.bytes.saturating_add(object_overhead),
         payload_bytes: scan.payload_bytes,
         compressed_bytes: scan.compressed_bytes,
         warnings,

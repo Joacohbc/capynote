@@ -413,12 +413,26 @@ fn open_rejects_unsafe_paths_lying_headers_and_handles_zero_bytes() {
         assert!(archive::needed_bytes_to_open(&bytes).is_err(), "{name}");
     }
 
-    let hidden_only = stored_zip(&[
-        ("meta.json", br#"{"version":3,"title":"Hidden"}"#),
+    // Names capy accepts are kept untouched when reading; hosts map them to safe staged names.
+    let unusual = stored_zip(&[
+        ("meta.json", br#"{"version":3,"title":"Unusual"}"#),
         ("assets/.DS_Store", b"junk"),
+        ("assets/aux.png", b"aux"),
+        ("assets/a:b.png", b"colon"),
     ]);
-    let opened = archive::open(&hidden_only).unwrap();
-    assert!(opened.assets.is_empty());
+    let opened = archive::open(&unusual).unwrap();
+    assert_eq!(opened.assets.len(), 3);
+    assert_eq!(opened.assets[0].archive_path, "assets/.DS_Store");
+    assert_eq!(opened.assets[1].asset_name, "aux.png");
+    assert_eq!(opened.assets[2].archive_path, "assets/a:b.png");
+    for asset in &opened.assets {
+        let expected = match asset.asset_name.as_str() {
+            ".DS_Store" => b"junk".as_slice(),
+            "aux.png" => b"aux".as_slice(),
+            _ => b"colon".as_slice(),
+        };
+        assert_eq!(archive::asset_bytes(&unusual, asset.entry_index).unwrap(), expected);
+    }
 
     let nested = stored_zip(&[
         ("meta.json", br#"{"version":3,"title":"Nested"}"#),
@@ -426,10 +440,10 @@ fn open_rejects_unsafe_paths_lying_headers_and_handles_zero_bytes() {
         ("assets/sub/x.png", b"img"),
     ]);
     let opened = archive::open(&nested).unwrap();
-    assert_eq!(opened.assets.len(), 1);
-    assert_eq!(opened.assets[0].archive_path, "assets/sub/x.png");
-    assert_eq!(opened.assets[0].asset_name, "x.png");
-    assert_eq!(archive::asset_bytes(&nested, opened.assets[0].entry_index).unwrap(), b"img");
+    assert_eq!(opened.assets.len(), 2);
+    assert_eq!(opened.assets[1].archive_path, "assets/sub/x.png");
+    assert_eq!(opened.assets[1].asset_name, "x.png");
+    assert_eq!(archive::asset_bytes(&nested, opened.assets[1].entry_index).unwrap(), b"img");
 
     let empty = archive::open(b"").unwrap();
     assert_eq!(empty, archive::Opened::default());
@@ -826,6 +840,10 @@ fn history_shape_rule_accepts_only_regular_blobs_and_flat_assets() {
     assert_eq!(validate_history_entry("assets", "040000", "tree", None).unwrap(), HistoryEntry::AssetsTree);
     assert_eq!(validate_history_entry("assets/01-a.png", "100644", "blob", Some(3)).unwrap(), HistoryEntry::Asset);
     assert_eq!(validate_history_entry("assets/01-a.png", "100755", "blob", Some(3)).unwrap(), HistoryEntry::Asset);
+    // Names capy accepts stay valid in history trees; staging maps them to safe disk names.
+    assert_eq!(validate_history_entry("assets/aux.png", "100644", "blob", Some(3)).unwrap(), HistoryEntry::Asset);
+    assert_eq!(validate_history_entry("assets/a:b.png", "100644", "blob", Some(3)).unwrap(), HistoryEntry::Asset);
+    assert_eq!(validate_history_entry("assets/.hidden.png", "100644", "blob", Some(1)).unwrap(), HistoryEntry::Asset);
 
     for (path, mode, kind, size) in [
         ("assets", "100644", "blob", Some(1)),
@@ -833,7 +851,6 @@ fn history_shape_rule_accepts_only_regular_blobs_and_flat_assets() {
         ("assets/01-a.png", "120000", "blob", Some(1)),
         ("assets/01-a.png", "100644", "blob", None),
         ("assets/01-a.png", "100644", "tree", None),
-        ("assets/.hidden.png", "100644", "blob", Some(1)),
         ("assets/sub/a.png", "100644", "blob", Some(1)),
         ("assets/", "100644", "blob", Some(1)),
         (".gitattributes", "100644", "blob", Some(1)),
@@ -1070,4 +1087,104 @@ fn threshold_file_helper_is_serializable_in_js_shape() {
     let file = ThresholdFile { key: None, name: Some("a.png".into()), bytes: 3 };
     let value = serde_json::to_value(file).unwrap();
     assert_eq!(value, json!({ "key": null, "name": "a.png", "bytes": 3 }));
+}
+
+#[test]
+fn source_version_from_reader_matches_bytes_and_reads_bounded() {
+    use std::io::{Cursor, Read, Seek, SeekFrom};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Counting<R> {
+        inner: R,
+        bytes: AtomicUsize,
+    }
+    impl<R: Read> Read for Counting<R> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let count = self.inner.read(buf)?;
+            self.bytes.fetch_add(count, Ordering::Relaxed);
+            Ok(count)
+        }
+    }
+    impl<R: Seek> Seek for Counting<R> {
+        fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(pos)
+        }
+    }
+
+    let mut input = PackInput::from_json_fixture_placeholder();
+    input.assets = vec![PackAsset {
+        export_name: "01-big.png".into(),
+        bytes: vec![b'x'; 512 * 1024],
+    }];
+    let bytes = archive::pack(input, 1_700_000_000_000).unwrap();
+    let mut reader = Counting { inner: Cursor::new(bytes.as_slice()), bytes: AtomicUsize::new(0) };
+    let version = archive::source_version_from_reader(&mut reader);
+    assert_eq!(version, 3);
+    assert_eq!(archive::source_version(&bytes), 3);
+    // ZipArchive seeks to the central directory instead of loading the 512 KiB body.
+    assert!(
+        reader.bytes.load(Ordering::Relaxed) < 64 * 1024,
+        "read {} of {} bytes",
+        reader.bytes.load(Ordering::Relaxed),
+        bytes.len()
+    );
+}
+
+impl PackInput {
+    fn from_json_fixture_placeholder() -> Self {
+        PackInput {
+            markdown: "# Lector\n".into(),
+            doc_json: r#"{"version":3,"title":"Lector","blocks":[]}"#.into(),
+            meta: "{}".into(),
+            title: "Lector".into(),
+            assets: vec![],
+            bundle: None,
+            source_version: 3,
+        }
+    }
+}
+
+#[test]
+fn old_reader_ignores_unknown_entries_and_pack_drops_unreferenced_assets() {
+    use std::io::Write as _;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    zip.start_file("meta.json", options).unwrap();
+    zip.write_all(br#"{"version":3,"title":"Vieja"}"#).unwrap();
+    zip.start_file("doc.json", options).unwrap();
+    zip.write_all(br#"{"version":3,"title":"Vieja","blocks":[]}"#).unwrap();
+    zip.start_file("note.md", options).unwrap();
+    zip.write_all(b"Vieja\n").unwrap();
+    zip.start_file("assets/01-usada.png", options).unwrap();
+    zip.write_all(b"usada").unwrap();
+    zip.start_file("assets/02-suelta.png", options).unwrap();
+    zip.write_all(b"suelta").unwrap();
+    zip.start_file("unknown/entry.bin", options).unwrap();
+    zip.write_all(b"desconocida").unwrap();
+    let bytes = zip.finish().unwrap().into_inner();
+
+    let opened = archive::open(&bytes).unwrap();
+    assert_eq!(opened.assets.len(), 2);
+    assert_eq!(opened.assets[0].archive_path, "assets/01-usada.png");
+
+    let repacked = archive::pack(
+        PackInput {
+            markdown: "# Vieja\n".into(),
+            doc_json: r#"{"version":3,"title":"Vieja","blocks":[]}"#.into(),
+            meta: "{}".into(),
+            title: "Vieja".into(),
+            assets: vec![PackAsset { export_name: "01-usada.png".into(), bytes: b"usada".to_vec() }],
+            bundle: None,
+            source_version: 3,
+        },
+        1_700_000_000_000,
+    )
+    .unwrap();
+    let mut repacked_zip = zip::ZipArchive::new(std::io::Cursor::new(repacked)).unwrap();
+    let names: Vec<String> = (0..repacked_zip.len())
+        .map(|index| repacked_zip.by_index(index).unwrap().name().to_string())
+        .collect();
+    assert!(!names.iter().any(|name| name.contains("suelta")), "{names:?}");
+    assert!(!names.iter().any(|name| name.starts_with("unknown/")), "{names:?}");
+    assert!(names.iter().any(|name| name == "assets/01-usada.png"), "{names:?}");
 }

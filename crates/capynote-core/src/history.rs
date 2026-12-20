@@ -3,7 +3,7 @@
 //! The bundle is untrusted, so before any checkout the tree shape is fixed: only `note.md`,
 //! `doc.json` and `meta.json` at the root and flat regular blobs under `assets/`.
 
-use crate::archive::is_plain_name;
+use crate::archive::is_archive_asset_name;
 
 /// What a valid history tree entry represents, so callers can track required files and duplicates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +51,7 @@ pub fn validate_history_entry(
                 return Err(format!("historial inválido: {path} no es un archivo regular"));
             }
             let name = path.strip_prefix("assets/").unwrap_or("");
-            if !is_plain_name(name) {
+            if !is_archive_asset_name(name) {
                 return Err(format!("historial inválido: nombre de asset no permitido ({path})"));
             }
             Ok(HistoryEntry::Asset)
