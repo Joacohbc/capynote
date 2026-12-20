@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado:** diseño acordado, sin código todavía. Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
+> **Estado:** diseño acordado y workspace armado (S0), todavía sin código de funciones. Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
 
 ## 1. Vista general
 

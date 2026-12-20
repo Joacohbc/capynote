@@ -1,0 +1,10 @@
+{
+  "name": "capynote",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "test": "pnpm -r --if-present test",
+    "lint": "pnpm -r --if-present lint",
+    "build": "pnpm -r --if-present build"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "capynote-editor",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "test": "vitest run",
+    "lint": "vitest run src/imports.test.js"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "happy-dom": "15.11.7",
+    "svelte": "5.59.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

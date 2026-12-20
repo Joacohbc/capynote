@@ -23,7 +23,7 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: C1 (y C2 en paralelo) → S0 → S1 → (S2 ∥ S3 ∥ S4) → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de S2 y N2; N4 y N5 después de v1.
+Orden de dependencias: C1 (y C2 en paralelo) → S1 → (S2 ∥ S3 ∥ S4) → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de S2 y N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy
 
@@ -37,8 +37,7 @@ Orden de dependencias: C1 (y C2 en paralelo) → S0 → S1 → (S2 ∥ S3 ∥ S4
 
 ### Migración
 
-- **S0 — Armar el repo.** Workspace Cargo + pnpm, devcontainer que monte la carpeta padre de los worktrees, `.docs/dev-environment.md`, comandos reales en `AGENTS.md` y skill `cn-run-local`, `.docs/third-party.md` con el código traído de capy.
-- **S1 — `capynote-core`.** Zip, límites y reglas de compatibilidad, con golden tests a reloj fijo sobre los fixtures de capy, que deben salir byte-idénticos. (S0, C1)
+- **S1 — `capynote-core`.** Zip, umbrales de aviso y reglas de compatibilidad, con golden tests a reloj fijo sobre los fixtures de capy, que deben salir byte-idénticos. (C1)
 - **S2 — Historial.** Spike y después el git mínimo: blob/tree/commit (SHA-1 + zlib con `miniz_oxide`), `main` y `refs/capy/tip`, trailers, recorte a 80 commits y tope de tamaño de `history.bundle` (aplasta primero las versiones intermedias de cada adjunto). Tests: un bundle propio pasa `git bundle verify` y `git clone`; un bundle de capy se importa. (S1)
 - **S3 — `capynote-wasm`.** `wasm-bindgen`, objetivo < 300 KB gzip, tests en vitest con un `.capynote` de ejemplo; el historial se suma cuando S2 esté listo. (S1)
 - **S4 — `packages/editor`.** Mover `doc/dom/editing.js` y partir `NotePanel.svelte` (1758 líneas) en editor, barra, historial y chips; `NoteHost` con `actions`; variables `--cn-*`; i18n `es`/`en`. Desde aquí se congela `app/src/notes` en capy salvo bugs, que se arreglan en los dos lados hasta S8. (S1, en paralelo a S3)

@@ -20,10 +20,9 @@ Opus never implements the point itself: it prepares, launches, audits, corrects 
    - "do not commit"; what to report (files changed, test output, open questions).
 
 ## 2. Launch (= `/cn-task approve`)
-- Only after the user approves the SPEC. `--auto` lets DeepSeek edit and run commands unattended, so state the target branch/worktree when asking.
-- capynote: `opencode run -m opencode-go/deepseek-v4.1-flash --auto --worktree <point> --title <point> "$(cat <prompt>)"` (the devcontainer mounts the worktrees' parent folder).
-- capy (C1, S8): create a branch in the main checkout first, then run without `--worktree` (capy's devcontainer mounts only that checkout).
-- Independent points (S3 ∥ S4, S5 ∥ S6) may run in parallel, each in its own worktree. Run in the background and wait for the completion notification; never poll.
+- Only after the user approves the SPEC. `--auto` lets DeepSeek edit and run commands unattended, so state the target branch when asking.
+- Create a branch for the point in the main checkout first, then run without `--worktree`: `opencode run -m opencode-go/deepseek-v4.1-flash --auto --title <point> "$(cat <prompt>)"` (the devcontainer mounts only the main checkout; this applies to capynote and capy).
+- Points run on branches of the main checkout. Parallel points are allowed only when they touch disjoint files, otherwise run them sequentially; run in the background and wait for the completion notification, never poll.
 
 ## 3. Audit (= `/cn-task review`)
 1. Read the **full diff**, not DeepSeek's summary.

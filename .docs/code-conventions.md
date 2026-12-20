@@ -16,7 +16,7 @@ Se aplican los principios de `hbc-code-design`: código autoexplicativo, nombres
 
 - Errores hacia la UI: `Result<T, String>` con el mensaje en español (la UI lo muestra tal cual).
 - Nada de `unwrap()` sobre entrada externa (un zip es siempre entrada externa).
-- Topes como `const` con nombre cerca de su uso y expuestos en `limits()`.
+- Umbrales como `const` con nombre cerca de su uso y expuestos en `limits()`; solo bloquean las comprobaciones de seguridad.
 - El core no depende de nada que no compile a `wasm32-unknown-unknown`; CI lo comprueba.
 - Comentarios `//!` y `///` solo para el *por qué* o un contrato no obvio.
 

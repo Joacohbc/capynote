@@ -1,6 +1,6 @@
 # Producto
 
-> **Estado:** el repositorio todavía no tiene código. Este documento describe el producto acordado; lo que falta construir está en [roadmap.md](roadmap.md).
+> **Estado:** el workspace está armado (S0), todavía sin código de funciones. Este documento describe el producto acordado; lo que falta construir está en [roadmap.md](roadmap.md).
 
 ## 1. Propósito
 

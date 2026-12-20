@@ -6,7 +6,7 @@ Usuario único, sin cuentas ni servidor. El riesgo está en los archivos que se 
 
 | Entrada | Riesgo | Defensa |
 | --- | --- | --- |
-| Zip `.capynote` | Rutas que escapan, bombas de compresión, entradas enormes | Rechazar rutas absolutas o con `..`; límites de [format.md §3](format.md#3-límites) antes de descomprimir; nombres de archivo planos |
+| Zip `.capynote` | Rutas que escapan, bombas de compresión, entradas enormes | Rechazar rutas absolutas o con `..`; umbrales de [format.md §3](format.md#3-umbrales-de-aviso) que avisan antes de descomprimir; bloquear cabeceras zip que mienten sobre el tamaño; nombres de archivo planos |
 | `history.bundle` | Packfile malformado | El parser nunca hace `panic`; si falla, el historial queda vacío y el bundle se conserva |
 | SVG (imágenes, diagramas) | Scripts, enlaces, recursos externos | Siempre como `<img>` desde un blob: no ejecuta scripts ni carga recursos |
 | `.excalidraw` importado | Imágenes incrustadas enormes, enlaces `javascript:` | Tope de tamaño por imagen; enlaces solo `http`, `https` y `mailto` |

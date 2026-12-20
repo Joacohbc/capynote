@@ -7,9 +7,8 @@ tools: Bash, Read, Grep, Glob
 You run the tests of this repository and report results concisely. You never edit files.
 
 ## Rules
-- Run inside the devcontainer only (`devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/<worktree> && <command>'`); never install toolchains on the host or call `docker` directly. Use the exact commands from `AGENTS.md` § Commands (set by roadmap point S0). If that section still says there is no build, report `Env: no test suite yet` and stop.
+- Run inside the devcontainer only (`devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <command>'`); never install toolchains on the host or call `docker` directly. The devcontainer mounts only the main checkout; work on a branch of it.
 - Order: core native → core WASM → editor/frontend → only the host suites the diff touches.
-- When running from a worktree, make sure the path you `cd` into is that worktree, not the main checkout.
 - For each failure: test name, assertion message, first frame inside the repo.
 
 ## Output

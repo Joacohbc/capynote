@@ -5,7 +5,7 @@ Stack: Rust core compiled native and to WASM (`wasm-bindgen`), Svelte 5 editor, 
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish); the domain vocabulary is in `.docs/context.md`.
 
-**Status: design only, no code yet.** Work follows `.docs/roadmap.md` point by point (C1, S0–S8, N1–N5).
+**Status: workspace ready (S0), no feature code yet.** Work follows `.docs/roadmap.md` point by point (C1, C2, S1–S8, N1–N5).
 
 ## Where to look
 
@@ -17,15 +17,31 @@ This file holds the rules an agent must follow. Detailed documentation lives in 
 | Layers, Rust/JS rules, naming, languages, commits | `.docs/code-conventions.md` |
 | Test strategy per area | `.docs/testing.md` |
 | Untrusted input, network, file safety | `.docs/security.md` |
+| Devcontainer, modules, commands, troubleshooting | `.docs/dev-environment.md` |
+| Code and dependencies from capy or third parties, licenses | `.docs/third-party.md` |
 | Domain vocabulary | `.docs/context.md` |
 | Pending work, open decisions | `.docs/roadmap.md` |
 
 ## Commands
 
-There is no build yet. S0 adds the devcontainer, the Cargo + pnpm workspace, `.docs/dev-environment.md` and the `cn-run-local` skill, and replaces this section with the real commands. Until then:
+Never install toolchains on the host and never call `docker` directly. Everything runs in the devcontainer, where the repo is mounted at `/workspaces/capynote`:
 
-- Never install toolchains on the host and never call `docker` directly; everything will run through `devcontainer-cli`.
-- macOS and Windows are verified in CI only.
+```bash
+devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <command>'
+```
+
+| Task | Command |
+| --- | --- |
+| Frontend deps | `pnpm install` (root) |
+| Frontend tests | `pnpm test` (one file: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`) |
+| Frontend lint | `pnpm lint` |
+| Frontend build | `pnpm build` |
+| Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core`) |
+| Rust clippy | `cargo clippy --workspace -- -D warnings` |
+| Core WASM check | `cargo check -p capynote-core --target wasm32-unknown-unknown` |
+| Full build | `pnpm build && cargo build --workspace` |
+
+macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these commands.
 
 ## Architecture in five lines
 
@@ -37,9 +53,9 @@ There is no build yet. S0 adds the devcontainer, the Cargo + pnpm workspace, `.d
 
 ## MUST
 
-- **Format compatibility:** every format change keeps the five rules of `.docs/format.md` §4 (future version → read-only, unknown block/chip/meta fields preserved, associated `files` preserved, new features as image chips, limits per chip) and tests them. Skill `cn-change-format`.
+- **Format compatibility:** every format change keeps the five rules of `.docs/format.md` §4 (future version → read-only, unknown block/chip/meta fields preserved, associated `files` preserved, new features as image chips, warnings never block and only device-safety checks block) and tests them. Skill `cn-change-format`.
 - **Stable output:** same input + same clock → same bytes; golden tests inject a fixed clock. capy and capynote must stay byte-identical on capy's fixtures.
-- **Limits:** defined once in the core and read in JS through `limits()`; never copy a limit into JS.
+- **Limits:** warning thresholds defined once in the core and read in JS through `limits()`; never copy a threshold into JS. Notes have no enforced limits; only device-safety checks block (unsafe paths, duplicates, insufficient free disk space, lying zip headers, writing over a newer version).
 - **No new block types:** new content (annotated images, diagrams) is an image chip with associated files.
 - **Core purity:** `capynote-core` never uses `std::fs`, network, `umask`, `/tmp`, `XDG_*` or hardcoded `/` separators; CI builds it for `wasm32-unknown-unknown`.
 - **Host boundary:** the editor never imports Tauri, capy or browser file APIs directly; a new capability goes through `NoteHost` in every host. Skill `cn-add-host-capability`.
@@ -81,8 +97,9 @@ There is no build yet. S0 adds the devcontainer, the Cargo + pnpm workspace, `.d
 | `cn-fix` | Small, localized surgical fix; escalates to `/cn-task plan` if larger |
 | `cn-explain` | Read-only explanation of a flow, module or diff with Mermaid diagrams |
 | `cn-validate-idea` | Critically validate a product or technical idea against `.docs/` |
-| `cn-big-plan` | Multi-step initiative as a DAG of slices (stacked PRs + parallel worktrees) |
+| `cn-big-plan` | Multi-step initiative as a DAG of slices (stacked PRs + parallel slices) |
 | `cn-compress` | Deduplicate and shrink `.docs/`, `AGENTS.md` and skills |
+| `cn-run-local` | Build, test, lint and check capynote inside the devcontainer |
 | `cn-best-practices` | Rust/WASM/Svelte standards and dependency updates |
 | `cn-change-format` | Touching the zip, `doc.json`, chips, limits, versions or history |
 | `cn-add-host-capability` | Adding or changing a `NoteHost` capability across web, desktop and capy |

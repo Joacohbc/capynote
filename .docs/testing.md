@@ -1,6 +1,6 @@
 # Testing
 
-> **Estado:** todavía no hay suites. Esta es la estrategia que cada punto del [roadmap](roadmap.md) tiene que cumplir; los comandos reales llegan con S0.
+> **Estado:** S0 deja el workspace y las primeras suites mínimas (un smoke test del core y el control de imports del editor). Esta es la estrategia que cada punto del [roadmap](roadmap.md) tiene que cumplir; los comandos están en [dev-environment.md](dev-environment.md).
 
 Todo se compila y prueba dentro del devcontainer; nada se instala en el host. macOS y Windows se prueban en CI.
 
@@ -9,7 +9,7 @@ Todo se compila y prueba dentro del devcontainer; nada se instala en el host. ma
 | Área | Tipo | Qué cubre |
 | --- | --- | --- |
 | Core: zip | Unit (`cargo test`) | Ida y vuelta, rutas que escapan, límites, archivos `stored`/deflate |
-| Core: compatibilidad | Unit | Las 5 reglas de [format.md §4](format.md#4-reglas-de-compatibilidad): versión futura en solo lectura, campos desconocidos de bloques y chips, archivos asociados conservados, límites por chip |
+| Core: compatibilidad | Unit | Las 5 reglas de [format.md §4](format.md#4-reglas-de-compatibilidad): versión futura en solo lectura, campos desconocidos de bloques y chips, archivos asociados conservados, avisos que no bloquean y bloqueos de seguridad |
 | Core: salida estable | Golden, reloj fijo | Los fixtures de capy salen byte-idénticos |
 | Core: historial | Unit + `git` real en el devcontainer | Checkpoint, ir y rehacer, recorte a 80, tope de tamaño, trailers; el bundle pasa `git bundle verify` y `git clone`; un bundle de capy se importa |
 | Core en WASM | `wasm-pack test --headless` | Las mismas funciones compiladas a WASM |

@@ -1,0 +1,13 @@
+[package]
+name = "capynote-wasm"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+capynote-core.workspace = true

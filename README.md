@@ -6,7 +6,7 @@ Editor de notas `.capynote`: texto con formato, tablas, imágenes, video, audio 
 - **Web sin servidor:** sitio estático o un único `capynote.html` que se abre con doble clic.
 - **capy:** el mismo editor como panel de notas.
 
-> **Estado:** en diseño, todavía sin código. El plan está en [`.docs/roadmap.md`](.docs/roadmap.md).
+> **Estado:** workspace armado (S0), todavía sin código de funciones. El plan está en [`.docs/roadmap.md`](.docs/roadmap.md) y el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md).
 
 ## Documentación
 
@@ -16,6 +16,8 @@ Editor de notas `.capynote`: texto con formato, tablas, imágenes, video, audio 
 | Formato del archivo y compatibilidad | [`.docs/format.md`](.docs/format.md) |
 | Módulos, hosts y decisiones | [`.docs/architecture.md`](.docs/architecture.md) |
 | Glosario | [`.docs/context.md`](.docs/context.md) |
+| Entorno de desarrollo | [`.docs/dev-environment.md`](.docs/dev-environment.md) |
+| Terceros y licencias | [`.docs/third-party.md`](.docs/third-party.md) |
 | Pendientes | [`.docs/roadmap.md`](.docs/roadmap.md) |
 
 ## Licencia

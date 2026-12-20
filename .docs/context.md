@@ -10,7 +10,7 @@ Vocabulario propio de capynote. Cada término tiene un único significado y el c
 | Chip | `{ type: "chip" }` | Referencia a un adjunto dentro del texto: imagen, video, audio y, más adelante, imagen anotada o diagrama. |
 | Archivo asociado | `chip.files` | Archivo que depende de un chip sin ser su imagen visible (original de una anotación, `.excalidraw`, `.md` de Mermaid). Se conserva aunque el chip no se entienda. |
 | Versión | `version` en `doc.json` y `meta.json` | v3 (texto e imágenes), v4 (video o audio), v5 (reservada). Una versión mayor que la soportada abre en solo lectura. |
-| Límites | `limits()` | Topes de bloques, caracteres, adjuntos, tablas y tamaño. Su único dueño es el core. |
+| Límites | `limits()` | Umbrales de aviso de bloques, caracteres, adjuntos, tablas y tamaño; no bloquean. Solo bloquean las comprobaciones de seguridad del dispositivo. Su único dueño es el core. |
 | Salida estable | golden tests | Misma entrada y mismo reloj → mismos bytes. |
 | Staging | — | Carpeta (escritorio, capy) u OPFS (web) donde vive una nota abierta: adjuntos, borrador e historial. |
 | Checkpoint | commit en el historial | Versión guardada tras 700 ms sin escribir o una acción estructural. Máximo 80. |
