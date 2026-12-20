@@ -8,3 +8,8 @@ license.workspace = true
 [lib]
 name = "capynote_core"
 path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true

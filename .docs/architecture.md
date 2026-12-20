@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado:** diseño acordado y workspace armado (S0), todavía sin código de funciones. Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
+> **Estado:** diseño acordado, workspace armado (S0) y núcleo del formato en memoria (S1). El historial (S2), las bindings WASM (S3) y el editor (S4) todavía no existen. Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
 
 ## 1. Vista general
 
@@ -17,7 +17,7 @@ flowchart LR
 
 | Módulo | Responsabilidad | No hace |
 | --- | --- | --- |
-| `crates/capynote-core` | Zip en memoria, límites, validación, reglas de compatibilidad ([format.md §4](format.md#4-reglas-de-compatibilidad)) e historial git en Rust puro | Acceso a disco, red o APIs del SO; compila nativo y a `wasm32-unknown-unknown` |
+| `crates/capynote-core` | Zip en memoria (`open`, `inspect`, `pack`, `source_version`), umbrales en `limits()`, avisos al editar (`threshold_warnings`), estimación de memoria, `history.bundle` a demanda (`bundle_bytes`) y validación de la forma del árbol del historial (`TreeShape`); en S2 suma el historial git en Rust puro | Acceso a disco, red, reloj o APIs del SO; compila nativo y a `wasm32-unknown-unknown` |
 | `crates/capynote-wasm` | Expone el core al navegador con `wasm-bindgen`: `open`, `pack`, `validate`, `limits`, `history.*` | Lógica propia |
 | `packages/editor` | Editor Svelte 5: modelo del documento, `doc.json ↔ note.md`, DOM, edición, deshacer | Llamar a Tauri, al disco o a la red; solo habla con `NoteHost` |
 | `apps/web` | WebHost + build estático, PWA y `capynote.html` | — |
@@ -40,7 +40,7 @@ flowchart LR
 ## 4. Reglas transversales
 
 - **Lo que corre en cada tecla queda en JS.** WASM solo para abrir, guardar, empaquetar, validar e historial.
-- **Binarios sin copia ni base64:** `Uint8Array` entre JS y WASM; en web los adjuntos se cortan del `File` con `Blob.slice` y se muestran con `URL.createObjectURL`. WASM solo lee el índice del zip y `doc.json`.
+- **Binarios sin copia ni base64:** `Uint8Array` entre JS y WASM; en web los adjuntos se cortan del `File` con `Blob.slice` y se muestran con `URL.createObjectURL`. WASM solo lee el índice del zip y `doc.json`; al abrir tampoco materializa `history.bundle`, que se lee a demanda con `bundle_bytes` por su índice y tamaño declarados.
 - **Carga diferida:** el WASM se carga al abrir la primera nota; Excalidraw y Mermaid, al usarlos.
 - **Offline:** ninguna petición de red después de cargar; CSP sin orígenes externos.
 - **Multiplataforma:** el core no usa `umask`, `/tmp`, `XDG_*`, permisos Unix ni separadores `/` fijos.

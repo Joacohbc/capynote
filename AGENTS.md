@@ -5,7 +5,7 @@ Stack: Rust core compiled native and to WASM (`wasm-bindgen`), Svelte 5 editor, 
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish); the domain vocabulary is in `.docs/context.md`.
 
-**Status: workspace ready (S0), no feature code yet.** Work follows `.docs/roadmap.md` point by point (C1, C2, S1–S8, N1–N5).
+**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1).** Work follows `.docs/roadmap.md` point by point (C2, S2–S8, N1–N5).
 
 ## Where to look
 

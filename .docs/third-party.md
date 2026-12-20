@@ -27,3 +27,44 @@ Versiones fijadas en `packages/editor/package.json` y `pnpm-lock.yaml`. Rust no 
 | `vite` | 8.4.0 | MIT | Build y servidor de desarrollo del frontend |
 | `vitest` | 5.1.2 | MIT | Tests del frontend |
 | `happy-dom` | 15.11.7 | MIT | Entorno DOM para los tests del editor |
+
+## 3. Dependencias agregadas en S1
+
+Versiones resueltas en `Cargo.lock`. `capynote-core` solo usa `zip` con la función `deflate` (`default-features = false`) y `serde_json` con `raw_value`; todas compilan para `wasm32-unknown-unknown`.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `serde` | 1.0.230 | MIT OR Apache-2.0 | Derivar `Serialize`/`Deserialize` de las estructuras del core |
+| `serde_json` | 1.0.157 | MIT OR Apache-2.0 | Leer y escribir `doc.json`, `meta.json` y los umbrales; `RawValue` conserva `meta.json` |
+| `zip` | 2.6.1 (rango 2.4, solo `deflate`) | MIT | Leer y escribir el zip `.capynote` en memoria |
+
+### Transitivas del core
+
+Inventario obtenido con `cargo tree -p capynote-core -e normal` (nativo y `wasm32-unknown-unknown`) y licencias de `cargo metadata --format-version 1 --locked`. Las versiones son las de `Cargo.lock`. `arbitrary`, `derive_arbitrary` y `crossbeam-utils` quedan en el lock como dependencias opcionales de `zip` que no se activan con `deflate`.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `serde_core` | 1.0.230 | MIT OR Apache-2.0 | Núcleo de `serde` |
+| `serde_derive` | 1.0.230 | MIT OR Apache-2.0 | Proc-macro de `serde` |
+| `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 | Proc-macro de `serde_derive` |
+| `quote` | 1.0.47 | MIT OR Apache-2.0 | Proc-macro de `serde_derive` |
+| `syn` | 3.0.10 | MIT OR Apache-2.0 | Proc-macro de `serde_derive` |
+| `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | Proc-macro de `serde_derive` |
+| `itoa` | 1.0.19 | MIT OR Apache-2.0 | Números de `serde_json` |
+| `memchr` | 2.8.4 | Unlicense OR MIT | Búsqueda en `serde_json` y `zip` |
+| `zmij` | 1.0.23 | MIT | Números de `serde_json` |
+| `flate2` | 1.1.11 | MIT OR Apache-2.0 | Deflate de `zip` |
+| `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | Backend de deflate de `flate2` |
+| `adler2` | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | Checksum de `miniz_oxide` |
+| `simd-adler32` | 0.3.10 | MIT | Checksum de `miniz_oxide` y `zopfli` |
+| `zopfli` | 0.8.4 | Apache-2.0 | Compresor de `zip` |
+| `bumpalo` | 3.20.4 | MIT OR Apache-2.0 | Arena de `zopfli` |
+| `log` | 0.4.35 | MIT OR Apache-2.0 | Registro de `zopfli` |
+| `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | CRC de `zip`, `flate2` y `zopfli` |
+| `cfg-if` | 1.0.5 | MIT OR Apache-2.0 | Plataforma de `crc32fast` |
+| `indexmap` | 2.15.0 | Apache-2.0 OR MIT | Índice de `zip` |
+| `equivalent` | 1.0.3 | Apache-2.0 OR MIT | Claves de `indexmap` |
+| `hashbrown` | 0.17.2 | MIT OR Apache-2.0 | Tabla de `indexmap` |
+| `arbitrary` | 1.5.0 | MIT OR Apache-2.0 | Opcional de `zip` en el lock, no activa |
+| `derive_arbitrary` | 1.5.0 | MIT OR Apache-2.0 | Opcional transitiva de `arbitrary`, no activa |
+| `crossbeam-utils` | 0.8.23 | MIT OR Apache-2.0 | Opcional de `zip` en el lock, no activa |

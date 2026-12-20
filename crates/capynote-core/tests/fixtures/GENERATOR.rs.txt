@@ -1,0 +1,333 @@
+//! Temporary generator for capynote golden fixtures. Not committed to capy.
+//!
+//! Copy this file to `crates/capy-note/examples/capynote_fixtures.rs` in a capy checkout, run
+//! `cargo run -p capy-note --example capynote_fixtures` from the capy devcontainer, copy
+//! `target/capynote-fixtures/` to `crates/capynote-core/tests/fixtures/`, and delete the example.
+//!
+//! Runs capy's own `archive::pack` and checks that a fixed-clock replica using capy's
+//! `merged_meta` and the same zip options produces byte-identical output. Writes the fixed-clock
+//! bytes plus the inputs to `target/capynote-fixtures/<case>/`.
+
+use capy_note::archive::{self, Payload, PayloadAsset};
+use serde_json::{json, Value};
+use std::fs;
+use std::io::{Cursor, Read, Write};
+use std::path::{Path, PathBuf};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+const CLOCK_MS: u64 = 1_700_000_000_000;
+const ALREADY_COMPRESSED: [&str; 18] = [
+    "png", "jpg", "jpeg", "webp", "gif", "avif", "mp4", "webm", "mov", "m4v", "ogv", "ogg", "oga", "opus", "mp3", "m4a", "aac", "flac",
+];
+
+struct Case {
+    name: &'static str,
+    title: &'static str,
+    markdown: &'static str,
+    doc_json: String,
+    meta: String,
+    source_version: u64,
+    assets: Vec<(String, Vec<u8>)>,
+    bundle: Option<Vec<u8>>,
+}
+
+fn pattern(seed: u8, len: usize) -> Vec<u8> {
+    (0..len).map(|i| seed.wrapping_add((i % 251) as u8).wrapping_mul(7).wrapping_add(i as u8)).collect()
+}
+
+fn fake_png(seed: u8) -> Vec<u8> {
+    let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    bytes.extend(pattern(seed, 96));
+    bytes
+}
+
+fn fake_jpg(seed: u8) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0x00];
+    bytes.extend(pattern(seed, 80));
+    bytes.extend([0xFF, 0xD9]);
+    bytes
+}
+
+fn fake_mp4(seed: u8) -> Vec<u8> {
+    let mut bytes = vec![0x00, 0x00, 0x00, 0x18, b'f', b't', b'y', b'p', b'm', b'p', b'4', b'2', 0x00, 0x00, 0x00, 0x00];
+    bytes.extend(pattern(seed, 200));
+    bytes
+}
+
+fn fake_opus(seed: u8) -> Vec<u8> {
+    let mut bytes = b"OggS\x00\x02".to_vec();
+    bytes.extend(pattern(seed, 150));
+    bytes
+}
+
+fn pretty(value: Value) -> String {
+    serde_json::to_string_pretty(&value).expect("serialize doc")
+}
+
+fn cases() -> Vec<Case> {
+    let mut fixtures = Vec::new();
+
+    let text_doc = pretty(json!({
+        "version": 3,
+        "title": "Notas de prueba",
+        "blocks": [
+            { "id": "b1", "type": "heading", "level": 1, "children": [{ "type": "text", "text": "Notas de prueba" }] },
+            { "id": "b2", "type": "paragraph", "children": [{ "type": "text", "text": "Hola desde capynote." }] }
+        ]
+    }));
+    fixtures.push(Case {
+        name: "v3-text",
+        title: "Notas de prueba",
+        markdown: "# Notas de prueba\n\nHola desde capynote.\n",
+        doc_json: text_doc,
+        meta: r#"{"version":3,"title":"Notas de prueba"}"#.into(),
+        source_version: 3,
+        assets: Vec::new(),
+        bundle: None,
+    });
+
+    let png = fake_png(11);
+    let jpg = fake_jpg(29);
+    let images_doc = pretty(json!({
+        "version": 3,
+        "title": "Con dos imágenes",
+        "blocks": [{
+            "id": "b1",
+            "type": "paragraph",
+            "children": [
+                { "type": "text", "text": "Dos imágenes: " },
+                { "type": "chip", "id": "c1", "archivePath": "assets/01-foto.png", "assetName": "foto.png",
+                  "caption": "Foto", "width": 640, "height": 400, "sizeBytes": png.len() },
+                { "type": "chip", "id": "c2", "archivePath": "assets/02-diagrama.jpg", "assetName": "diagrama.jpg",
+                  "caption": "Diagrama", "width": 800, "height": 600, "sizeBytes": jpg.len() }
+            ]
+        }]
+    }));
+    fixtures.push(Case {
+        name: "v3-images",
+        title: "Con dos imágenes",
+        markdown: "Dos imágenes:\n\n![Foto](assets/01-foto.png)\n\n![Diagrama](assets/02-diagrama.jpg)\n",
+        doc_json: images_doc,
+        meta: r#"{"version":3,"title":"Con dos imágenes"}"#.into(),
+        source_version: 3,
+        assets: vec![("01-foto.png".into(), png.clone()), ("02-diagrama.jpg".into(), jpg.clone())],
+        bundle: None,
+    });
+
+    let mp4 = fake_mp4(3);
+    let opus = fake_opus(47);
+    let media_doc = pretty(json!({
+        "version": 4,
+        "title": "Video y audio",
+        "blocks": [{
+            "id": "b1",
+            "type": "paragraph",
+            "children": [
+                { "type": "text", "text": "Multimedia: " },
+                { "type": "chip", "id": "c1", "archivePath": "assets/01-clip.mp4", "assetName": "clip.mp4",
+                  "caption": "Demo", "width": 1280, "height": 720, "sizeBytes": mp4.len(), "media": "video" },
+                { "type": "chip", "id": "c2", "archivePath": "assets/02-voz.opus", "assetName": "voz.opus",
+                  "caption": "Nota de voz", "width": 0, "height": 0, "sizeBytes": opus.len(), "media": "audio" }
+            ]
+        }]
+    }));
+    fixtures.push(Case {
+        name: "v4-media",
+        title: "Video y audio",
+        markdown: "Multimedia: [Video: Demo](assets/01-clip.mp4) [Audio: Nota de voz](assets/02-voz.opus)\n",
+        doc_json: media_doc,
+        meta: r#"{"version":4,"title":"Video y audio"}"#.into(),
+        source_version: 4,
+        assets: vec![("01-clip.mp4".into(), mp4.clone()), ("02-voz.opus".into(), opus.clone())],
+        bundle: None,
+    });
+
+    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"80\"><rect width=\"120\" height=\"80\" fill=\"#ffeeaa\"/></svg>".to_vec();
+    let scene = br#"{"type":"excalidraw","version":2,"elements":[],"appState":{}}"#.to_vec();
+    let original = fake_png(71);
+    let associated_doc = pretty(json!({
+        "version": 4,
+        "title": "Chip con archivos asociados",
+        "futureTopLevel": { "keep": [true, null, "x"] },
+        "blocks": [{
+            "id": "b1",
+            "type": "paragraph",
+            "futureBlockField": { "keep": true },
+            "children": [
+                { "type": "text", "text": "Diagrama: " },
+                {
+                    "type": "chip",
+                    "id": "c1",
+                    "archivePath": "assets/01-diagrama.svg",
+                    "assetName": "diagrama.svg",
+                    "caption": "Diagrama",
+                    "width": 120,
+                    "height": 80,
+                    "sizeBytes": svg.len(),
+                    "files": [
+                        { "archivePath": "assets/01-diagrama.excalidraw", "assetName": "diagrama.excalidraw" },
+                        { "archivePath": "assets/01-original.png", "assetName": "original.png" }
+                    ],
+                    "annotation": { "version": 1, "layers": ["base"] }
+                }
+            ]
+        }]
+    }));
+    fixtures.push(Case {
+        name: "v4-associated",
+        title: "Chip con archivos asociados",
+        markdown: "Diagrama: ![Diagrama](assets/01-diagrama.svg)\n",
+        doc_json: associated_doc,
+        meta: r#"{"version":4,"title":"Chip con archivos asociados","future":{"nested":[1,2]},"custom":"x"}"#.into(),
+        source_version: 4,
+        assets: vec![
+            ("01-diagrama.svg".into(), svg.clone()),
+            ("01-diagrama.excalidraw".into(), scene.clone()),
+            ("01-original.png".into(), original.clone()),
+        ],
+        bundle: None,
+    });
+
+    let history_doc = pretty(json!({
+        "version": 3,
+        "title": "Con historial",
+        "blocks": [{ "id": "b1", "type": "paragraph", "children": [{ "type": "text", "text": "Con historial." }] }]
+    }));
+    let mut bundle = b"# v2 git bundle\n0000000000000000000000000000000000000000 refs/heads/main\n\nPACK\x00\x00\x00\x02\x00\x00\x00\x01".to_vec();
+    bundle.extend((0u8..=63).map(|i| i.wrapping_mul(5)));
+    fixtures.push(Case {
+        name: "v3-history",
+        title: "Con historial",
+        markdown: "# Con historial\n\nCon historial.\n",
+        doc_json: history_doc,
+        meta: r#"{"version":3,"title":"Con historial"}"#.into(),
+        source_version: 3,
+        assets: Vec::new(),
+        bundle: Some(bundle),
+    });
+
+    fixtures
+}
+
+fn read_updated_at(bytes: &[u8]) -> u64 {
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).expect("open packed zip");
+    let mut meta = String::new();
+    zip.by_name("meta.json").expect("meta.json").read_to_string(&mut meta).expect("read meta");
+    let value: Value = serde_json::from_str(&meta).expect("parse meta");
+    value["updatedAt"].as_u64().expect("updatedAt")
+}
+
+fn write_zip_like_capy(
+    payload: &Payload,
+    assets: &[(String, Vec<u8>)],
+    bundle: Option<&[u8]>,
+    now_ms: u64,
+) -> Result<Vec<u8>, String> {
+    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let err = |e: zip::result::ZipError| e.to_string();
+    let io = |e: std::io::Error| e.to_string();
+
+    zip.start_file("note.md", deflated).map_err(err)?;
+    zip.write_all(payload.markdown.as_bytes()).map_err(io)?;
+    zip.start_file("doc.json", deflated).map_err(err)?;
+    zip.write_all(payload.doc_json.as_bytes()).map_err(io)?;
+    let meta = archive::merged_meta(&payload.meta, &payload.title, now_ms)?;
+    zip.start_file("meta.json", deflated).map_err(err)?;
+    zip.write_all(meta.as_bytes()).map_err(io)?;
+    if let Some(bundle) = bundle {
+        zip.start_file("history.bundle", stored).map_err(err)?;
+        zip.write_all(bundle).map_err(io)?;
+    }
+    for (export_name, bytes) in assets {
+        let options = if ALREADY_COMPRESSED.contains(&archive::extension(export_name).as_str()) { stored } else { deflated };
+        zip.start_file(format!("assets/{export_name}"), options).map_err(err)?;
+        zip.write_all(bytes).map_err(io)?;
+    }
+    Ok(zip.finish().map_err(err)?.into_inner())
+}
+
+fn write_case(base: &Path, case: &Case) -> Result<(), String> {
+    let case_dir = base.join(case.name);
+    let files_dir = case_dir.join("files");
+    fs::create_dir_all(&files_dir).map_err(|e| e.to_string())?;
+
+    let mut asset_inputs = Vec::new();
+    let mut staged_assets = Vec::new();
+    let stage_root = base.join(".stage").join(case.name);
+    let stage_assets = stage_root.join("assets");
+    fs::create_dir_all(&stage_assets).map_err(|e| e.to_string())?;
+    for (index, (export_name, bytes)) in case.assets.iter().enumerate() {
+        fs::write(files_dir.join(export_name), bytes).map_err(|e| e.to_string())?;
+        let staged_name = format!("s{index}-{export_name}");
+        fs::write(stage_assets.join(&staged_name), bytes).map_err(|e| e.to_string())?;
+        staged_assets.push(PayloadAsset { staged_name, export_name: export_name.clone() });
+        asset_inputs.push(json!({ "exportName": export_name, "file": format!("files/{export_name}") }));
+    }
+
+    let bundle_path = if let Some(bundle) = &case.bundle {
+        fs::write(files_dir.join("history.bundle"), bundle).map_err(|e| e.to_string())?;
+        let path = stage_root.join("history.bundle");
+        fs::write(&path, bundle).map_err(|e| e.to_string())?;
+        Some(path)
+    } else {
+        None
+    };
+
+    let mut input = json!({
+        "markdown": case.markdown,
+        "docJson": case.doc_json,
+        "meta": case.meta,
+        "title": case.title,
+        "sourceVersion": case.source_version,
+        "clockMs": CLOCK_MS,
+        "assets": asset_inputs,
+    });
+    if case.bundle.is_some() {
+        input["bundleFile"] = json!("files/history.bundle");
+    }
+    let input_text = format!("{}\n", serde_json::to_string_pretty(&input).map_err(|e| e.to_string())?);
+    fs::write(case_dir.join("input.json"), input_text).map_err(|e| e.to_string())?;
+
+    let payload = Payload {
+        markdown: case.markdown.to_string(),
+        doc_json: case.doc_json.clone(),
+        meta: case.meta.clone(),
+        title: case.title.to_string(),
+        assets: staged_assets,
+    };
+    let target = stage_root.join("packed.capynote");
+    let _ = fs::remove_file(&target);
+    archive::pack(&target, &stage_root, &payload, bundle_path.as_deref())?;
+    let capy_bytes = fs::read(&target).map_err(|e| e.to_string())?;
+
+    let actual_now = read_updated_at(&capy_bytes);
+    let replica = write_zip_like_capy(&payload, &case.assets, case.bundle.as_deref(), actual_now)?;
+    if replica != capy_bytes {
+        return Err(format!("replica differs from capy pack for {}", case.name));
+    }
+    let fixed = write_zip_like_capy(&payload, &case.assets, case.bundle.as_deref(), CLOCK_MS)?;
+    fs::write(case_dir.join("expected.capynote"), fixed).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn main() {
+    archive::set_test_free_space_override(Some((u64::MAX / 2, u64::MAX / 2)));
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let base = manifest_dir.join("../../target/capynote-fixtures");
+    if base.exists() {
+        fs::remove_dir_all(&base).expect("remove old fixtures");
+    }
+    fs::create_dir_all(&base).expect("create fixtures dir");
+    for case in cases() {
+        write_case(&base, &case).unwrap_or_else(|error| panic!("{}: {error}", case.name));
+        println!("generated {}", case.name);
+    }
+    let stage = base.join(".stage");
+    if stage.exists() {
+        fs::remove_dir_all(&stage).expect("remove stage");
+    }
+    println!("fixtures: {}", base.display());
+}

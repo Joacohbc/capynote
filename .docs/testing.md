@@ -1,6 +1,6 @@
 # Testing
 
-> **Estado:** S0 deja el workspace y las primeras suites mínimas (un smoke test del core y el control de imports del editor). Esta es la estrategia que cada punto del [roadmap](roadmap.md) tiene que cumplir; los comandos están en [dev-environment.md](dev-environment.md).
+> **Estado:** S0 deja el workspace y las suites mínimas; S1 suma las pruebas unitarias y golden de `capynote-core` y sus fixtures de capy. Esta es la estrategia que cada punto del [roadmap](roadmap.md) tiene que cumplir; los comandos están en [dev-environment.md](dev-environment.md).
 
 Todo se compila y prueba dentro del devcontainer; nada se instala en el host. macOS y Windows se prueban en CI.
 
@@ -24,3 +24,23 @@ Todo se compila y prueba dentro del devcontainer; nada se instala en el host. ma
 - La lógica nueva va donde se puede testear sin UI (módulo `.js` puro o el core).
 - Los tests golden usan reloj fijo: nunca comparan contra `Date.now()`.
 - Los fixtures de compatibilidad incluyen una nota con campos y archivos que el código actual no conoce.
+
+## 3. Fixtures golden de capy
+
+Los fixtures viven en `crates/capynote-core/tests/fixtures/<caso>/` y los generó capy en su commit `74fc330` (rama `fix/notes-forward-compat`):
+
+- `input.json` guarda las entradas exactas de `pack`: `markdown`, `docJson`, `meta`, `title`, `sourceVersion`, `clockMs` (`1700000000000`) y la lista de adjuntos con su `exportName` y archivo lateral; `bundleFile` es opcional.
+- `files/` tiene los bytes laterales de los adjuntos y del bundle.
+- `expected.capynote` es el zip que produce capy con ese reloj fijo.
+- Casos: `v3-text`, `v3-images` (dos imágenes), `v4-media` (video y audio), `v4-associated` (chip con archivos asociados, campos desconocidos en bloque, chip, doc y `meta.json`) y `v3-history` (con `history.bundle` opaco).
+
+`crates/capynote-core/tests/golden.rs` empaqueta las mismas entradas con `pack(input, clockMs)`, compara los bytes contra `expected.capynote` y abre cada fixture para comprobar que devuelve `markdown`, `doc_json`, `meta` fusionado, adjuntos y la entrada de `history.bundle`; el bundle se lee a demanda con `bundle_bytes` y tiene que coincidir byte a byte.
+
+El generador se guarda como texto no compilado en `crates/capynote-core/tests/fixtures/GENERATOR.rs.txt`, sin rutas de la máquina, para poder repetir la generación.
+
+Para regenerarlos (sin modificar archivos versionados de capy):
+
+1. Copiar `crates/capynote-core/tests/fixtures/GENERATOR.rs.txt` a `crates/capy-note/examples/capynote_fixtures.rs` en el checkout de capy. Por cada caso llama a `archive::pack` de capy (con el override de espacio libre de debug), lee el `updatedAt` real del zip, verifica que una réplica con `archive::merged_meta` de capy y las mismas opciones de `zip` a ese reloj sale byte a byte igual que `pack`, y solo entonces escribe la réplica con reloj fijo `1700000000000` en `target/capynote-fixtures/<caso>/`, junto con `input.json` y `files/`.
+2. Correrlo dentro del devcontainer de capy: `devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capy && cargo run -p capy-note --example capynote_fixtures'` desde el checkout de capy.
+3. Copiar `target/capynote-fixtures/` a `crates/capynote-core/tests/fixtures/` y borrar el ejemplo temporal. `git -C <checkout de capy> status` tiene que quedar limpio.
+4. Correr `cargo test -p capynote-core` dentro del devcontainer de capynote.

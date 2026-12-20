@@ -1,6 +1,6 @@
 # Formato `.capynote`
 
-El formato es un contrato entre capy y capynote: los dos leen y escriben exactamente lo mismo. La implementación de referencia, hasta que exista `capynote-core`, es la de capy (`crates/capy-note/src/archive.rs` y `app/src/notes/doc.js`).
+El formato es un contrato entre capy y capynote: los dos leen y escriben exactamente lo mismo. `crates/capynote-core` implementa el núcleo en memoria; capy (`crates/capy-note/src/archive.rs` y `app/src/notes/doc.js`) es la referencia de paridad de los golden tests.
 
 ## 1. Contenido del zip
 
@@ -55,7 +55,7 @@ Solo bloquea lo que pone en riesgo el dispositivo o la integridad de los datos:
 
 Son la condición para agregar funciones sin perder datos. Todo cambio del formato las respeta y las prueba ([skill `cn-change-format`](../.agents/skills/cn-change-format/SKILL.md)).
 
-1. **Versión futura → solo lectura.** Una nota con una versión mayor que la soportada se abre en solo lectura y con aviso; nunca se reescribe.
+1. **Solo lectura → no se reescribe.** Una nota con una versión mayor que la soportada se abre en solo lectura y con aviso; nunca se reescribe. También queda en solo lectura, con el motivo explícito y conservando su versión declarada, si `doc.json` o `meta.json` superan la profundidad máxima de JSON (128 niveles): el motivo es «doc.json demasiado anidado» o «meta.json demasiado anidado». En ambos casos nunca se reescribe y `pack` se niega a guardarla.
 2. **Los campos desconocidos de bloques, chips y `meta.json` se conservan** al guardar.
 3. **Archivos asociados.** Un chip declara los archivos que dependen de él (`files: [...]`). El empaquetado los conserva aunque no entienda el chip.
 4. **Las funciones nuevas viajan como chips de imagen.** `archivePath` apunta a la imagen final (SVG o PNG) y un campo propio guarda el origen. Una versión que no lo entiende muestra la imagen y conserva el resto. No se crean tipos de bloque nuevos: una versión vieja descarta los bloques que no conoce.
@@ -72,3 +72,4 @@ Son la condición para agregar funciones sin perder datos. Todo cambio del forma
 - Repo git con `main` (posición actual) y `refs/capy/tip` (punta, para rehacer). Máximo 80 commits; los más viejos se aplastan.
 - Checkpoint tras 700 ms sin escribir y en cada acción estructural.
 - Al guardar se escribe `history.bundle`; al abrir se restaura. Si el bundle no se puede leer, se conserva intacto y el historial queda vacío.
+- En el núcleo el bundle se expone como entrada opaca por índice y tamaño, no se copia al abrir y se lee a demanda cuando el host lo restaura.
