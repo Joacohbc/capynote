@@ -7,6 +7,7 @@
     url = "",
     readOnly = false,
     t,
+    notice = "",
     onClose = () => {},
     onRemove = null,
   } = $props();
@@ -34,6 +35,9 @@
         <audio src={url} controls autoplay></audio>
       {:else}
         <img class="full" src={url} alt="" />
+      {/if}
+      {#if notice}
+        <p class="codec-notice">{notice}</p>
       {/if}
       <div class="info">
         <span>{formatBytes(item.size)}</span>
@@ -108,6 +112,7 @@
   .player video { display: block; max-width: 100%; max-height: 70vh; border-radius: var(--cn-radius-ctl); background: var(--cn-media-bg); }
   .player audio { display: block; width: min(480px, 80vw); }
   .full { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: var(--cn-radius-ctl); }
+  .codec-notice { margin: 6px 2px 0; padding: 6px 8px; border: 1px solid var(--cn-line); border-radius: var(--cn-radius-ctl); color: var(--cn-fg-muted); font-size: 12px; }
   .info { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; font-size: 11px; color: var(--cn-fg-muted); }
   .info .remove { margin-left: auto; background: none; border: 1px solid var(--cn-line); color: var(--cn-fg-muted); border-radius: var(--cn-radius-ctl); padding: 2px 8px; cursor: pointer; }
   .files { padding: 6px 2px 0; font-size: 11px; color: var(--cn-fg-muted); }

@@ -11,6 +11,7 @@ use crate::state::{
 };
 use capynote_history::Status;
 use serde::Serialize;
+use std::fs;
 use std::sync::Arc;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
@@ -146,6 +147,59 @@ pub async fn file_pick_save(
             .map_err(|error| error.to_string()),
         None => Ok(None),
     }
+}
+
+#[tauri::command]
+pub async fn file_pick_media(
+    app: tauri::AppHandle,
+    multiple: Option<bool>,
+) -> Result<Vec<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut media = Vec::new();
+    media.extend(capynote_core::IMAGE_EXTS);
+    media.extend(capynote_core::VIDEO_EXTS);
+    media.extend(capynote_core::AUDIO_EXTS);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    if multiple.unwrap_or(true) {
+        app.dialog()
+            .file()
+            .add_filter("Imágenes, video y audio", &media)
+            .pick_files(move |files| {
+                let _ = sender.send(files.unwrap_or_default());
+            });
+    } else {
+        app.dialog()
+            .file()
+            .add_filter("Imágenes, video y audio", &media)
+            .pick_file(move |file| {
+                let _ = sender.send(file.into_iter().collect());
+            });
+    }
+    let picked = tauri::async_runtime::spawn_blocking(move || receiver.recv().unwrap_or_default())
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut paths = Vec::with_capacity(picked.len());
+    for file in picked {
+        let path = file.into_path().map_err(|error| error.to_string())?;
+        paths.push(path.to_string_lossy().into_owned());
+    }
+    Ok(paths)
+}
+
+#[tauri::command]
+pub async fn read_picked_file(path: String) -> Result<Response, String> {
+    blocking(move || {
+        let target = validate_absolute_path(&path)?;
+        let metadata = fs::symlink_metadata(&target)
+            .map_err(|error| format!("no se puede leer {}: {error}", target.display()))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err(format!("no es un archivo válido: {}", target.display()));
+        }
+        fs::read(&target)
+            .map(Response::new)
+            .map_err(|error| format!("no se puede leer {}: {error}", target.display()))
+    })
+    .await
 }
 
 #[tauri::command]

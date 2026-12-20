@@ -2,6 +2,9 @@
 // It is invoke-based and only moves bytes between the editor and the Rust backend; the format
 // still runs in WASM inside the webview and native history runs in capynote-history behind the
 // history_* commands. Binary payloads cross as Uint8Array/ArrayBuffer, never base64 or JSON.
+//
+// The host exposes the editor's nested NoteHost contract (`bytes`, `system`, `history`,
+// `features`) and keeps the flat helpers used by the desktop glue and its tests.
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
@@ -50,6 +53,10 @@ function toBody(value) {
 
 function baseName(path) {
   return String(path ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+}
+
+function isAbsolutePath(path) {
+  return typeof path === "string" && (/^([A-Za-z]:[\\/]|[\\/])/.test(path));
 }
 
 function extensionOf(name) {
@@ -129,9 +136,13 @@ export function createDesktopHost({
       if (!picked) return null;
       target = picked.path;
     }
+    const previousToken = session.token;
     const opened = await invoke("document_open", { path: target });
     session = { token: opened.token, path: opened.path, version: opened.version };
     const bytes = toBytes(await invoke("document_bytes", { token: opened.token }));
+    if (previousToken && previousToken !== opened.token) {
+      invoke("document_close", { token: previousToken }).catch(() => {});
+    }
     return {
       path: opened.path,
       name: opened.name,
@@ -143,8 +154,12 @@ export function createDesktopHost({
   }
 
   async function newFile() {
+    const previousToken = session.token;
     const created = await invoke("document_new");
     session = { token: created.token, path: null, version: null };
+    if (previousToken && previousToken !== created.token) {
+      invoke("document_close", { token: previousToken }).catch(() => {});
+    }
   }
 
   async function closeFile() {
@@ -157,8 +172,9 @@ export function createDesktopHost({
   async function saveFile(options = {}) {
     const { path, bytes, expectedVersion, suggestedName } = options;
     let target = path;
-    if (!target) {
-      const picked = await pickFile({ mode: "save", suggestedName });
+    if (!target || !isAbsolutePath(target)) {
+      const suggestion = suggestedName ?? (typeof target === "string" ? target : null);
+      const picked = await pickFile({ mode: "save", suggestedName: suggestion });
       if (!picked) return null;
       target = picked.path;
     }
@@ -195,6 +211,17 @@ export function createDesktopHost({
     await invoke("trash_file", { path });
   }
 
+  async function pickMedia(options = {}) {
+    const multiple = options.multiple !== false;
+    const paths = await invoke("file_pick_media", { multiple });
+    const files = [];
+    for (const path of paths ?? []) {
+      const bytes = toBytes(await invoke("read_picked_file", { path }));
+      files.push({ name: baseName(path), bytes });
+    }
+    return multiple ? files : (files[0] ?? null);
+  }
+
   async function codecTable() {
     if (!cachedCodecs) cachedCodecs = await invoke("codec_table");
     return cachedCodecs;
@@ -202,6 +229,11 @@ export function createDesktopHost({
 
   async function codecNotice(name) {
     return mediaNotice(name, await codecTable(), translate);
+  }
+
+  async function takePendingOpen() {
+    const paths = await invoke("take_pending_open");
+    return paths ?? [];
   }
 
   function onOpenFile(handler) {
@@ -213,9 +245,9 @@ export function createDesktopHost({
         else unlisten = stop;
       })
       .catch(() => {});
-    const pending = Promise.resolve(invoke("take_pending_open"))
+    const pending = takePendingOpen()
       .then((paths) => {
-        for (const path of paths ?? []) if (!disposed) handler(path);
+        for (const path of paths) if (!disposed) handler(path);
       })
       .catch(() => {});
     return () => {
@@ -258,24 +290,46 @@ export function createDesktopHost({
       return invoke("history_status", { token });
     },
     async checkpoint(files, message, clockMs = Date.now()) {
+      const request = message === undefined && files && typeof files === "object" && "markdown" in files
+        ? files
+        : {
+          markdown: files?.markdown ?? "",
+          docJson: files?.docJson ?? "",
+          title: files?.title ?? "",
+          message: message ?? "Editar",
+          clockMs,
+          assets: files?.assets ?? [],
+        };
       const token = await ensureToken();
-      const assets = (files?.assets ?? []).map((asset) => ({
-        name: asset.name,
-        stagedName: asset.stagedName ?? asset.name,
-      }));
+      const assets = [];
+      for (const asset of request.assets ?? []) {
+        let stagedName = asset.stagedName;
+        if (!stagedName && asset.bytes) {
+          const staged = await stageAsset(asset.name, asset.bytes);
+          stagedName = staged?.stagedName ?? staged;
+        }
+        assets.push({ name: asset.name, stagedName: stagedName ?? asset.name });
+      }
       return invoke("history_checkpoint", {
         token,
-        message,
-        clockMs,
-        markdown: files?.markdown ?? "",
-        docJson: files?.docJson ?? "",
-        title: files?.title ?? "",
+        message: request.message ?? "Editar",
+        clockMs: request.clockMs ?? Date.now(),
+        markdown: request.markdown ?? "",
+        docJson: request.docJson ?? "",
+        title: request.title ?? "",
         assets,
       });
     },
     async jump(id) {
       const token = await ensureToken();
-      return invoke("history_jump", { token, id });
+      const jumped = await invoke("history_jump", { token, id });
+      const assets = [];
+      for (const asset of jumped?.assets ?? []) {
+        const name = asset.stagedName ?? asset.name;
+        const bytes = toBytes(await invoke("read_staged_asset", { token, name }));
+        assets.push({ ...asset, bytes });
+      }
+      return { ...jumped, assets };
     },
     async export() {
       const token = await ensureToken();
@@ -290,6 +344,26 @@ export function createDesktopHost({
     },
   };
 
+  const bytes = {
+    openFile: () => openFile(),
+    saveFile: (options) => saveFile(options),
+    stageAsset: ({ name, bytes: data }) => stageAsset(name, data),
+    readAsset: (stagedName) => readAsset(stagedName),
+    discardAssets: (names) => discardAssets(names),
+    pickFile: (options) => pickMedia(options),
+  };
+
+  const system = {
+    clipboard: {
+      writeImage: (imageBytes) => clipboard.writeImage(imageBytes),
+    },
+    t: translate,
+    notice: () => {},
+    async confirm() {
+      return true;
+    },
+  };
+
   const host = {
     name: "desktop",
     platform,
@@ -298,10 +372,12 @@ export function createDesktopHost({
     supports: { history: true, clipboardImage: true, pickFile: true },
     actions: [],
     t: translate,
+    notice: () => {},
     appInfo() {
       return invoke("app_info");
     },
     pickFile,
+    pickMedia,
     openFile,
     newFile,
     closeFile,
@@ -310,9 +386,12 @@ export function createDesktopHost({
     readAsset,
     discardAssets,
     trashFile,
+    takePendingOpen,
     draft,
     history,
     clipboard,
+    bytes,
+    system,
     codecTable,
     codecNotice,
     onOpenFile,

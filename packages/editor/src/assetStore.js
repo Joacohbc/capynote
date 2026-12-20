@@ -101,6 +101,14 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return pending;
   }
 
+  // Maps an editor staged name to the plain file name the host keeps in its staging folder:
+  // host-staged assets keep their opaque stagedName, archive/jumped assets use their plain name.
+  function stagedNameFor(stagedName) {
+    const record = records.get(stagedName);
+    if (!record) return stagedName;
+    return record.kind === "host" ? stagedName : record.name;
+  }
+
   function dispose() {
     for (const pending of urls.values()) {
       pending.then((url) => URL.revokeObjectURL(url)).catch(() => {});
@@ -116,6 +124,7 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     addMemory,
     bytesOf,
     headOf,
+    stagedNameFor,
     urlFor,
     dispose,
     recordOf: (stagedName) => records.get(stagedName) ?? null,

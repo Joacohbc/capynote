@@ -65,6 +65,7 @@
   let player = $state(null);
   let attachmentItems = $state([]);
   let attachmentUrls = $state({});
+  let codecNotices = $state({});
   let bigImages = $state(false);
 
   let editorRef = $state(null);
@@ -82,10 +83,33 @@
   const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.capynote$/i, ""));
   const historyAvailable = $derived(host?.features?.history === true && Boolean(host?.history) && !readOnly);
   const hostActions = $derived(Array.isArray(host?.actions) ? host.actions : []);
+  const codecNoticeList = $derived([...new Set(Object.values(codecNotices).filter(Boolean))]);
+  const playerNotice = $derived(player?.name && codecNotices[player.name] ? tr(codecNotices[player.name]) : "");
 
   function notice(message) {
     const notify = host?.notice ?? host?.system?.notice;
     Promise.resolve(notify?.(message)).catch(() => {});
+  }
+
+  async function refreshCodecNotices(names = []) {
+    if (typeof host?.codecNotice !== "function") return;
+    const unique = [...new Set((names ?? []).filter(Boolean))];
+    const entries = {};
+    for (const name of unique) {
+      try {
+        const message = await host.codecNotice(name);
+        if (message) entries[name] = message;
+      } catch {}
+    }
+    codecNotices = entries;
+  }
+
+  async function noticeForMedia(name) {
+    if (!name || typeof host?.codecNotice !== "function" || codecNotices[name]) return;
+    try {
+      const message = await host.codecNotice(name);
+      if (message) codecNotices = { ...codecNotices, [name]: message };
+    } catch {}
   }
 
   function askConfirm(request) {
@@ -151,7 +175,13 @@
     checkpointJson = json;
     const request = checkpointRequestOf(doc, { meta, sourceVersion, limits, message: lastAction, clockMs: clock() });
     const assets = [];
-    for (const asset of request.assets) assets.push({ name: asset.exportName, bytes: await assetStore.bytesOf(asset.stagedName) });
+    for (const asset of request.assets) {
+      assets.push({
+        name: asset.exportName,
+        stagedName: assetStore.stagedNameFor(asset.stagedName),
+        bytes: await assetStore.bytesOf(asset.stagedName),
+      });
+    }
     try {
       const next = await host.history.checkpoint({
         markdown: request.markdown,
@@ -217,6 +247,7 @@
     const fallbackSize = Number(declaredSize) || bytes?.byteLength || (isBlobLike(blob) ? blob.size : 0);
     const sizeBytes = Number(typeof staged === "object" ? staged?.sizeBytes : undefined) || fallbackSize;
     assetStore.addStaged({ stagedName, assetName: name, sizeBytes });
+    await noticeForMedia(name);
     const dims = mediaOf(name) === "image"
       ? readImageDimensionsFromBytes(await headBytesOf({ bytes, blob, headBytes }), extensionOf(name))
       : { width: 0, height: 0 };
@@ -266,6 +297,7 @@
     attachmentItems = editorRef?.listAttachments() ?? [];
     for (const item of attachmentItems) {
       if (item.paste) continue;
+      void noticeForMedia(item.name);
       assetStore.urlFor(item.staged)
         .then((url) => { attachmentUrls = { ...attachmentUrls, [item.staged]: url }; })
         .catch(() => {});
@@ -293,6 +325,7 @@
           const bytes = asset.bytes instanceof Uint8Array ? asset.bytes : new Uint8Array(asset.bytes);
           assetStore.addMemory(asset.name, bytes);
         }
+        await refreshCodecNotices(contents.assets.map((asset) => asset.name));
       }
       const lookup = assetStore.lookup();
       const doc = contents?.docJson
@@ -311,7 +344,7 @@
     }
   }
 
-  async function save() {
+  async function saveNote({ asNew = false } = {}) {
     if (saving || loading || error || readOnly || !editorRef || !limits) return;
     saving = true;
     try {
@@ -319,12 +352,23 @@
       const doc = currentDoc();
       const { payload, bytes: assetData } = await payloadFor(doc);
       const input = packInputOf(payload, clock());
-      const packed = core.pack(input, assetData, bundle ?? undefined);
-      const target = filePath ?? `${slugifyTitle(doc.title)}.capynote`;
-      const saved = await host.bytes.saveFile({ path: target, bytes: packed });
-      const wasUntitled = !filePath;
+      let bundleToPack = bundle ?? undefined;
+      if (historyAvailable && typeof host?.history?.export === "function") {
+        try {
+          const exported = await host.history.export();
+          if (exported) bundleToPack = exported instanceof Uint8Array ? exported : new Uint8Array(exported);
+        } catch {}
+      }
+      const packed = core.pack(input, assetData, bundleToPack);
+      const slug = `${slugifyTitle(doc.title)}.capynote`;
+      const target = asNew ? slug : (filePath ?? slug);
+      const saved = asNew
+        ? await host.bytes.saveFile({ bytes: packed, suggestedName: slug })
+        : await host.bytes.saveFile({ path: target, bytes: packed });
+      const wasUntitled = !filePath || asNew;
       if (saved?.path) filePath = saved.path;
-      else if (wasUntitled) filePath = target;
+      else if (!filePath || asNew) filePath = target;
+      if (bundleToPack instanceof Uint8Array) bundle = bundleToPack;
       savedJson = payload.docJson;
       checkpointJson = payload.docJson;
       setDirty(false);
@@ -334,6 +378,14 @@
     } finally {
       saving = false;
     }
+  }
+
+  export function save() {
+    return saveNote();
+  }
+
+  export function saveAs() {
+    return saveNote({ asNew: true });
   }
 
   async function runAction(action) {
@@ -376,6 +428,7 @@
         title = "";
         readOnly = false;
         bundle = null;
+        codecNotices = {};
         documentDoc = { title: "", blocks: [{ id: makeBlockId(), type: "paragraph", children: [] }] };
         loading = false;
         await tick();
@@ -409,6 +462,7 @@
       title = opened.title || (doc.title !== "Untitled Note" ? doc.title : "") || fileStem;
       documentDoc = { title: doc.title, blocks: doc.blocks };
       loading = false;
+      await refreshCodecNotices((opened.assets ?? []).map((asset) => asset.name));
       await tick();
       savedJson = serializeDocJson(currentDoc());
       checkpointJson = savedJson;
@@ -456,7 +510,7 @@
     {#each hostActions as action (action.id)}
       <button onclick={() => runAction(action)} title={action.title ?? actionLabel(action)}>{actionLabel(action)}</button>
     {/each}
-    <button onclick={save} disabled={saving || loading || readOnly || Boolean(error)} title={tr("Guardar (Ctrl+S)")}><Icon name="save" size={13} /><span class="lbl">{saving ? tr("guardando…") : tr("Guardar")}</span></button>
+    <button onclick={() => saveNote()} disabled={saving || loading || readOnly || Boolean(error)} title={tr("Guardar (Ctrl+S)")}><Icon name="save" size={13} /><span class="lbl">{saving ? tr("guardando…") : tr("Guardar")}</span></button>
   </div>
 
   <Toolbar
@@ -528,7 +582,7 @@
               <span class="thumb">{item.media === "video" ? "▶" : "▧"}</span>
             {/if}
             <span class="num">#{item.n}</span>
-            <span class="msg">{item.caption || item.name}</span>
+            <span class="msg">{item.caption || item.name}{#if codecNotices[item.name]}<small class="codec">{tr(codecNotices[item.name])}</small>{/if}</span>
             <span class="when">{formatBytes(item.size)}</span>
           </button>
         {/if}
@@ -544,6 +598,9 @@
   {#if readOnly}
     <p class="notice">{tr("Esta nota se guardó con una versión más nueva; se abre en solo lectura.")}</p>
   {/if}
+  {#each codecNoticeList as codecNotice (codecNotice)}
+    <p class="notice codec-notice">{tr(codecNotice)}</p>
+  {/each}
 
   {#if documentDoc}
     <Editor
@@ -565,7 +622,7 @@
       onStateChange={(state) => { editorState = state; }}
       {onChipActivate}
       onPreview={(next) => { preview = next; }}
-      onSave={save}
+      onSave={() => saveNote()}
       {bigImages}
     />
   {:else if loading}
@@ -573,7 +630,7 @@
   {/if}
 
   {#if player}
-    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} onClose={closePlayer} />
+    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} notice={playerNotice} onClose={closePlayer} />
   {/if}
   {#if preview}
     <ChipView mode="preview" item={preview} url={preview.url} t={tr} />
@@ -675,7 +732,8 @@
   }
   .popover button:hover { background: var(--cn-bg-hover); color: var(--cn-fg); }
   .popover .when { color: var(--cn-fg-faint); font-variant-numeric: tabular-nums; }
-  .popover .msg { flex: 1; color: var(--cn-fg); overflow: hidden; text-overflow: ellipsis; }
+  .popover .msg { flex: 1; color: var(--cn-fg); overflow: hidden; text-overflow: ellipsis; display: flex; flex-direction: column; }
+  .popover .msg .codec { color: var(--cn-fg-faint); font-size: 11px; white-space: normal; }
   .popover .empty { margin: 8px; color: var(--cn-fg-muted); font-size: 12px; }
   .popover .thumb {
     width: 44px;

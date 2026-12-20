@@ -36,6 +36,22 @@ La app web es solo vista y edición: no tiene historial git y conserva `history.
 | Terceros y licencias | [`.docs/third-party.md`](.docs/third-party.md) |
 | Pendientes | [`.docs/roadmap.md`](.docs/roadmap.md) |
 
+## Uso de escritorio
+
+El editor de escritorio monta `packages/editor` en una app Tauri v2 con `DesktopHost` (historial nativo, escritura atómica, diálogos nativos, asociación `.capynote` y menú de macOS). Desde el devcontainer:
+
+```bash
+# Compilar el WASM y levantar la app en desarrollo (Vite en 127.0.0.1:1420)
+pnpm --filter capynote-core-wasm build
+cd apps/desktop && pnpm tauri dev
+
+# Empaquetar Linux
+cd apps/desktop && pnpm tauri build --bundles appimage
+# El paquete queda en target/release/bundle/appimage/capynote_0.1.0_amd64.AppImage
+```
+
+Abrir una nota desde la línea de comandos o por asociación (`capynote nota.capynote`), con `Cmd+N`/`Cmd+O`/`Cmd+S`/`Cmd+Shift+S` en macOS y `Ctrl` en Linux/Windows (`Nueva nota`, `Abrir…`, `Guardar`, `Guardar como…` también están en el menú nativo de macOS). La interfaz avisa cuando un adjunto de video o audio puede no reproducirse según el webview de la plataforma. La CSP permite `'wasm-unsafe-eval'` para cargar el formato desde WASM sin orígenes externos.
+
 ## Licencia
 
 MIT. Ver [`LICENSE`](LICENSE).

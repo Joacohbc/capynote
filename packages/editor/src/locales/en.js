@@ -129,4 +129,10 @@ export default {
   "Ajustar texto": "Wrap text",
   "Las celdas se cortan en una línea; clic para ajustar el texto": "Cells are truncated to one line; click to wrap the text",
   "Las celdas se ajustan en varias líneas; clic para cortar en una línea": "Cells wrap over several lines; click to truncate to one line",
+  "Este video no se puede reproducir en {webview}.": "This video cannot be played in {webview}.",
+  "Este audio no se puede reproducir en {webview}.": "This audio cannot be played in {webview}.",
+  "Este video puede fallar en {webview} porque faltan códecs en el sistema.":
+    "This video may fail in {webview} because system codecs are missing.",
+  "Este audio puede fallar en {webview} porque faltan códecs en el sistema.":
+    "This audio may fail in {webview} because system codecs are missing.",
 };

@@ -15,8 +15,9 @@ use tauri::{Emitter, Manager};
 use commands::{
     app_info, clipboard_write_image, codec_table, discard_staged, document_bytes, document_close,
     document_new, document_open, document_prepare_save, document_save_bytes, draft_read,
-    draft_save, file_pick_open, file_pick_save, history_checkpoint, history_export, history_jump,
-    history_status, read_staged_asset, stage_asset, take_pending_open, trash_file,
+    draft_save, file_pick_media, file_pick_open, file_pick_save, history_checkpoint,
+    history_export, history_jump, history_status, read_picked_file, read_staged_asset, stage_asset,
+    take_pending_open, trash_file,
 };
 use state::AppState;
 
@@ -103,6 +104,8 @@ pub fn run() {
             codec_table,
             file_pick_open,
             file_pick_save,
+            file_pick_media,
+            read_picked_file,
             trash_file,
             document_new,
             document_open,

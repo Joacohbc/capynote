@@ -1,0 +1,35 @@
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  background: var(--cn-bg);
+  color: var(--cn-fg);
+}
+
+.desktop-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.app-notice {
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--cn-line);
+  background: var(--cn-bg-raised);
+  color: var(--cn-fg-muted);
+  font: var(--cn-font-size-ui) var(--cn-font-ui);
+}
+
+.app-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.app-editor > .note-editor {
+  height: 100%;
+}

@@ -1,9 +1,11 @@
 # Escritorio
 
-DesktopHost Tauri v2 para Linux, macOS y Windows (backend de S6).
+App de escritorio Tauri v2 para Linux, macOS y Windows con el editor de `packages/editor` montado en la webview.
 
-- `ui/desktopHost.js`: implementación de `NoteHost` basada en `invoke` con `features.history = true` y avisos de códecs; `ui/index.html` es el marcador hasta que la parte B monte el editor.
-- `src-tauri/`: crate Tauri con apertura/guardado atómicos y verificación de versión `(mtime, hash)`, staging y borradores en `dirs::data_dir()/capynote`, papelera del SO, comprobaciones de disco y memoria con las estimaciones del core, comandos `history_status`/`history_checkpoint`/`history_jump`/`history_export` sobre `capynote-history`, diálogos, portapapeles de imagen, menú nativo de macOS, asociación `.capynote` y tabla de códecs por webview.
+- `ui/app.js`: glue de la UI: monta `NoteEditor` con `DesktopHost`, abre por argv (`take_pending_open`), evento `open-file` de macOS, diálogo o menú nativo, crea notas nuevas, guarda y guarda como, usa `modKey` (`Cmd` en macOS, `Ctrl` en el resto) y muestra avisos.
+- `ui/desktopHost.js`: implementación de `NoteHost` basada en `invoke` con `features.history = true`, contrato anidado `bytes`/`system`/`history`, helpers planos y avisos de códecs; delega en los comandos Rust.
+- `ui/main.js`, `ui/index.html`, `ui/style.css`, `vite.config.js`: entrada y build Vite; `dist/` es el `frontendDist` de Tauri.
+- `src-tauri/`: crate Tauri con apertura/guardado atómicos y verificación de versión `(mtime, hash)`, staging y borradores en `dirs::data_dir()/capynote`, papelera del SO, comprobaciones de disco y memoria con las estimaciones del core, comandos `history_status`/`history_checkpoint`/`history_jump`/`history_export` sobre `capynote-history`, diálogos de notas y medios, portapapeles de imagen, menú nativo de macOS, asociación `.capynote`, CSP con `'wasm-unsafe-eval'` y tabla de códecs por webview.
 
 Comandos (dentro del devcontainer, desde la raíz):
 
@@ -11,6 +13,7 @@ Comandos (dentro del devcontainer, desde la raíz):
 cargo check -p capynote-desktop
 cargo test -p capynote-desktop
 pnpm --filter capynote-desktop test
+pnpm --filter capynote-core-wasm build && cd apps/desktop && pnpm tauri dev
 cd apps/desktop && pnpm tauri build --bundles appimage
 ```
 

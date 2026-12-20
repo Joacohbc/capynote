@@ -1,0 +1,242 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { flushSync, tick } from "svelte";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { initCore, setLang, t as editorT } from "capynote-editor";
+import { createDesktopApp } from "./app.js";
+import { createDesktopHost } from "./desktopHost.js";
+
+const rootDir = join(import.meta.dirname, "../../..");
+const fixturesDir = join(rootDir, "crates/capynote-core/tests/fixtures");
+const wasmBytes = readFileSync(join(rootDir, "packages/core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+const sourceVersion = { mtimeMs: 10, hash: "a".repeat(40) };
+
+const opened = [];
+
+beforeAll(async () => {
+  await initCore(wasmBytes);
+  URL.createObjectURL = vi.fn(() => "blob:test");
+  URL.revokeObjectURL = vi.fn();
+});
+
+afterEach(() => {
+  while (opened.length) {
+    const app = opened.pop();
+    try { app.dispose(); } catch {}
+  }
+  document.body.replaceChildren();
+});
+
+function fixtureBytes(name) {
+  const bytes = new Uint8Array(readFileSync(join(fixturesDir, name, "expected.capynote")));
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+async function settle(ms = 20) {
+  await tick();
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  await tick();
+}
+
+async function waitFor(predicate, message = "condition") {
+  for (let i = 0; i < 120; i += 1) {
+    flushSync();
+    const value = predicate();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`timed out waiting for ${message}`);
+}
+
+function makeDesktop({ fixture = "v3-text", pending = [], platform = "linux", codecTable = null, historyStatus = null } = {}) {
+  const state = {
+    pending: [...pending],
+    openedPath: null,
+    prepared: null,
+    saved: null,
+    savedBody: null,
+    codecTable: codecTable ?? {
+      platform: "linux",
+      webview: "WebKitGTK",
+      modKey: "Control",
+      video: { mp4: "partial", webm: "partial", mov: "partial", m4v: "partial", ogv: "partial" },
+      audio: { mp3: "partial", ogg: "partial", oga: "partial", opus: "partial", wav: "supported", m4a: "partial", flac: "partial", aac: "partial" },
+    },
+    historyStatus: historyStatus ?? {
+      current: "h1",
+      undo: null,
+      redo: null,
+      total: 1,
+      commits: [{ id: "h1", message: "Primera versión", time: 1700000000000, trailers: [] }],
+    },
+    handlers: new Map(),
+    calls: [],
+  };
+  const bytes = fixtureBytes(fixture);
+  const invoke = vi.fn(async (cmd, args, options) => {
+    state.calls.push({ cmd, args, options });
+    switch (cmd) {
+      case "take_pending_open": {
+        const paths = [...state.pending];
+        state.pending.length = 0;
+        return paths;
+      }
+      case "document_open": {
+        state.openedPath = args.path;
+        return {
+          token: "tok-open",
+          path: args.path,
+          name: args.path.split(/[\\/]/).pop(),
+          sizeBytes: bytes.byteLength,
+          version: sourceVersion,
+          historyError: null,
+        };
+      }
+      case "document_bytes":
+        return bytes.slice(0);
+      case "document_close":
+        return undefined;
+      case "document_new":
+        return { token: "tok-new" };
+      case "file_pick_open":
+        return "/notas/elegida.capynote";
+      case "file_pick_save":
+        return "/notas/guardada.capynote";
+      case "file_pick_media":
+        return [];
+      case "history_status":
+        return state.historyStatus;
+      case "history_checkpoint":
+        return state.historyStatus;
+      case "history_jump":
+        return { markdown: "# Uno\n", docJson: "{}", meta: "{}", title: "Uno", sourceVersion: 3, assets: [] };
+      case "history_export":
+        return new Uint8Array(0).buffer;
+      case "codec_table":
+        return state.codecTable;
+      case "document_prepare_save":
+        state.prepared = { ...args };
+        return { path: args.path };
+      case "document_save_bytes":
+        state.savedBody = args;
+        state.savedOptions = options;
+        state.saved = { path: state.prepared.path, version: { mtimeMs: 11, hash: "b".repeat(40) } };
+        return state.saved;
+      default:
+        return undefined;
+    }
+  });
+  const listen = vi.fn(async (event, handler) => {
+    state.handlers.set(event, handler);
+    return () => state.handlers.delete(event);
+  });
+  const host = createDesktopHost({ invoke, listen, platform, translate: editorT });
+  return { host, invoke, listen, state };
+}
+
+function mountApp(host, props = {}) {
+  const target = document.createElement("div");
+  document.body.appendChild(target);
+  const app = createDesktopApp({ host, target, clock: () => 1700000000000, ...props });
+  opened.push(app);
+  void app.start();
+  return { target, app };
+}
+
+describe("desktop UI", () => {
+  beforeAll(() => setLang("es"));
+
+  it("opens a note passed on argv through the pending-open command", async () => {
+    const { host, invoke, state } = makeDesktop({
+      pending: ["/notas/argv.capynote"],
+    });
+    const { target } = mountApp(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await waitFor(() => doc.querySelector("p"), "note paragraph");
+    expect(state.openedPath).toBe("/notas/argv.capynote");
+    expect(invoke).toHaveBeenCalledWith("document_open", { path: "/notas/argv.capynote" });
+    expect(target.querySelector("input.title").value).toBe("Notas de prueba");
+    expect(invoke.mock.calls.some(([cmd]) => cmd === "file_pick_open")).toBe(false);
+  });
+
+  it("saves the editor document with the expected file version", async () => {
+    const { host, invoke, state } = makeDesktop({
+      pending: ["/notas/argv.capynote"],
+    });
+    const { target } = mountApp(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await waitFor(() => doc.querySelector("p"), "note paragraph");
+    const saveButton = target.querySelector('button[title="Guardar (Ctrl+S)"]');
+    await waitFor(() => saveButton && !saveButton.disabled, "enabled save button");
+    saveButton.click();
+    await waitFor(() => state.saved, "save command");
+    expect(invoke).toHaveBeenCalledWith("document_prepare_save", {
+      token: "tok-open",
+      path: "/notas/argv.capynote",
+      expectedVersion: sourceVersion,
+    });
+    expect(state.savedBody).toBeInstanceOf(Uint8Array);
+    expect(state.savedBody.byteLength).toBeGreaterThan(0);
+    expect(state.savedOptions).toEqual({ headers: { token: "tok-open" } });
+  });
+
+  it("shows the history panel when DesktopHost features.history is true", async () => {
+    const { host, invoke } = makeDesktop({ fixture: "v3-history", pending: ["/notas/historial.capynote"] });
+    const { target } = mountApp(host);
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    const historyButton = await waitFor(
+      () => target.querySelector('button[title="Checkpoints guardados en la nota"]'),
+      "history button",
+    );
+    expect(invoke).toHaveBeenCalledWith("history_status", { token: "tok-open" });
+    historyButton.click();
+    const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
+    expect(panel.textContent).toContain("Primera versión");
+    expect(panel.textContent).toContain("actual");
+  });
+
+  it("renders the per-platform codec notice through the editor translator", async () => {
+    const { host } = makeDesktop({
+      fixture: "v4-media",
+      pending: ["/notas/multimedia.capynote"],
+      codecTable: {
+        platform: "linux",
+        webview: "WebKitGTK",
+        modKey: "Control",
+        video: { mp4: "unsupported", webm: "supported", mov: "supported", m4v: "supported", ogv: "unsupported" },
+        audio: { opus: "unsupported", mp3: "supported", ogg: "supported", oga: "supported", wav: "supported", m4a: "supported", flac: "supported", aac: "supported" },
+      },
+    });
+    const { target } = mountApp(host);
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    const notice = await waitFor(() => target.querySelector(".codec-notice"), "codec notice");
+    expect(notice.textContent).toContain("Este video no se puede reproducir en WebKitGTK.");
+    expect(target.textContent).toContain("Este audio no se puede reproducir en WebKitGTK.");
+  });
+
+  it("uses Ctrl on Linux for new/open shortcuts and ignores the other modifier", async () => {
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target } = mountApp(host);
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", metaKey: true, bubbles: true }));
+    await settle();
+    expect(target.querySelector("input.title").value).toBe("Notas de prueba");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", ctrlKey: true, bubbles: true }));
+    await waitFor(() => target.querySelector(".doc"), "blank editor");
+    await waitFor(() => target.querySelector("input.title")?.value === "", "blank title");
+    expect(invoke).toHaveBeenCalledWith("document_close", { token: "tok-open" });
+  });
+
+  it("uses Meta on macOS for menu actions and shortcuts", async () => {
+    const { host, state } = makeDesktop({ platform: "macos", pending: ["/notas/argv.capynote"] });
+    const { target } = mountApp(host);
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await waitFor(() => state.handlers.has("menu-action"), "menu listener");
+    state.handlers.get("menu-action")({ payload: "new" });
+    await waitFor(() => target.querySelector("input.title")?.value === "", "new note from menu");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true }));
+    await waitFor(() => state.openedPath !== "/notas/argv.capynote", "open dialog");
+    expect(state.openedPath).toBe("/notas/elegida.capynote");
+  });
+});
