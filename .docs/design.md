@@ -1,0 +1,35 @@
+# Diseño
+
+> **Estado:** S4 fija los tokens y las reglas de estilo del editor reutilizable. Los valores por defecto viven en [`packages/editor/src/theme.css`](../packages/editor/src/theme.css) y los hosts pueden sobrescribirlos.
+
+## 1. Tokens `--cn-*`
+
+Los componentes Svelte y el CSS del editor usan solo variables `--cn-*` con valor por defecto en `theme.css`; ningún componente escribe colores literales. Un host puede declarar cualquier token en `:root` o en el contenedor del editor para heredar el tema de la aplicación (por ejemplo, el tema oscuro/claro de capy o el tema del sistema en escritorio).
+
+| Grupo | Tokens | Para qué |
+| --- | --- | --- |
+| Tipografía | `--cn-font-ui`, `--cn-font-mono`, `--cn-font-editor`, `--cn-font-size-ui` | Interfaz, código, editor y tamaño base |
+| Superficies | `--cn-bg-app`, `--cn-bg`, `--cn-bg-card`, `--cn-bg-raised`, `--cn-bg-hover`, `--cn-bg-selected` | Fondo, tarjetas, barras elevadas y estados de interacción |
+| Líneas | `--cn-line`, `--cn-line-focus`, `--cn-border` | Separadores, focos y bordes |
+| Texto | `--cn-fg`, `--cn-fg-muted`, `--cn-fg-faint` | Texto principal, secundario y tenue |
+| Acento y estado | `--cn-accent`, `--cn-accent-fg`, `--cn-danger`, `--cn-warning`, `--cn-success` | Enlaces, chips, selección, errores y avisos |
+| Media | `--cn-media-bg` | Fondo de video y audio |
+| Forma | `--cn-radius-card`, `--cn-radius-ctl`, `--cn-radius-chip`, `--cn-gap`, `--cn-row-h` | Radios, espaciado y altura de fila |
+| Movimiento | `--cn-ease` | Transiciones; vale `0s linear` con `prefers-reduced-motion` |
+| Sombra | `--cn-shadow-pop` | Popovers, diálogos y reproducción |
+| Zoom | `--cn-note-zoom` | Zoom del documento dentro del host |
+
+`theme.css` define además variantes claras con `:root[data-cn-light="1"]` y `.cn-light`; son solo valores por defecto, no un sistema de temas obligatorio.
+
+## 2. Componentes y estados
+
+- El editor vive en `NoteEditor.svelte` (carga, guardado, historial, diálogos y barra de acciones), `Editor.svelte` (contenteditable), `Toolbar.svelte`, `Subbar.svelte`, `ChipView.svelte`, `HistoryPanel.svelte` y `WarningsDialog.svelte`.
+- Los chips muestran su etiqueta traducida (`attr(data-kind)`) y el contador `#N`; los textos pegados plegados usan `attr(data-paste-label)` y `attr(data-lines-label)`, nunca `content` con texto fijo.
+- Las tablas usan `table-resized`, `cells-wrap` y `cells-truncate` con `colgroup`; los anchos ajustados solo viven en la vista hasta que el usuario redimensiona.
+- **Solo lectura:** el botón de guardar y las acciones de edición quedan deshabilitadas; el documento tiene `contenteditable="false"`; `ChipView` oculta las acciones de edición y muestra «Solo lectura». El botón «Ver imágenes» sigue disponible porque solo cambia la presentación.
+- **Avisos:** `WarningsDialog` es un diálogo modal con detalle y dos acciones (cancelar/continuar o abrir igual). No tiene casilla ni opción para silenciar avisos; cada cruce de umbral o aviso de apertura se confirma de nuevo.
+- **Accesibilidad:** los botones llevan `title` o `aria-label` traducidos, las tablas exponen el separador de columna con `role="separator"` y los diálogos usan `role="alertdialog"` y `aria-modal="true"`.
+
+## 3. Verificación
+
+`packages/editor/src/design.test.js` comprueba que no hay colores literales (hex o `rgb[a]`) fuera de `theme.css` y que el paquete no importa Tauri, capy, `node:fs` ni APIs de red.

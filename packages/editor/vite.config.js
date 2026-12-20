@@ -10,6 +10,7 @@ export default defineConfig({
     alias: {
       "@/": fromRoot("./src/"),
     },
+    conditions: ["browser"],
   },
   build: {
     target: "es2022",
@@ -17,6 +18,9 @@ export default defineConfig({
       entry: fromRoot("./src/index.js"),
       formats: ["es"],
       fileName: "capynote-editor",
+    },
+    rollupOptions: {
+      external: ["capynote-core-wasm"],
     },
     outDir: "dist",
     emptyOutDir: true,

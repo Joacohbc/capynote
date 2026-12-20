@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado:** diseño acordado, workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2) y bindings WASM (S3). El editor (S4) todavía no existe. Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
+> **Estado:** diseño acordado, workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3) y editor reutilizable en `packages/editor` (S4). Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
 
 ## 1. Vista general
 
@@ -23,23 +23,32 @@ flowchart LR
 | `crates/capynote-history` | Historial git nativo en memoria sobre `gix-object`, `gix-pack`, `gix-hash` y `gix-zlib`: `import_bundle`, `history_needs`, `status`, `checkpoint`, `jump`, `trim`, `export_bundle` con reutilización de bytes comprimidos, bundle v2 con `HEAD`/`main`/`refs/capy/tip`, lector no confiable con presupuesto de memoria, forma del árbol memorizada y trailers | Acceso a disco, red, proceso, reloj o APIs del SO; compila solo en hosts nativos (no `wasm32`) |
 | `crates/capynote-wasm` | Expone el core a JS con `wasm-bindgen` (objetivo `web`, módulo ES): `open`, `assetBytes`, `bundleBytes`, `inspect`, `sourceVersion`, `limits`, `thresholdWarnings`, `pack`; el historial viaja como bundle opaco por índice y no se agregan funciones de historial | Lógica propia del formato; la validación de entrada y el armado de respuestas viven en `src/glue.rs` |
 | `packages/core-wasm` | Módulo ES que envuelve el WASM generado en `pkg/` (ignorado por git) y expone la API pública al editor; `scripts/build.mjs` compila el crate, corre `wasm-bindgen --target web` y `wasm-opt -Oz` si hay binaryen compatible | Lógica del formato; binarios por JSON, base64 o arreglos de números |
-| `packages/editor` | Editor Svelte 5: modelo del documento, `doc.json ↔ note.md`, DOM, edición, deshacer | Llamar a Tauri, al disco o a la red; solo habla con `NoteHost` |
+| `packages/editor` | Editor Svelte 5 reutilizable: `doc.js`/`dom.js`/`editing.js` con el modelo `doc.json ↔ note.md` y DOM; `tableWidths.js`/`tableDom.js`; componentes `NoteEditor`, `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel`, `WarningsDialog`; lógica de edición en módulos `.js` (`editor/controller.js`, `editor/blocks.js`, `editor/clipboard.js`, `editor/tables.js`, `editor/images.js`, `editor/selection.js`, `editor/undo.js`); `core.js` envuelve `packages/core-wasm`; `i18n.js`/`locales/en.js`; `theme.css`; `host.js` documenta `NoteHost` y `testing/memoryHost.js` es el host en memoria de los tests | Llamar a Tauri, al disco, a la red o a APIs de archivo del navegador; el formato se lo pide a `packages/core-wasm` y el entorno a `NoteHost`; solo el host mueve bytes |
 | `apps/web` | WebHost + build estático, PWA y `capynote.html` | — |
 | `apps/desktop` | DesktopHost Tauri v2 | Lógica del formato |
 
 ## 3. NoteHost
 
-Única frontera entre el editor y el entorno. Cada host es delgado y solo mueve bytes.
+Única frontera entre el editor y el entorno. Cada host es delgado y solo mueve bytes. El contrato completo con tipos JSDoc vive en [`packages/editor/src/host.js`](../packages/editor/src/host.js); esta sección es la referencia acordada.
 
-- **Bytes:** `openFile`, `saveFile`, `stageAsset`, `readAsset`, `pickFile`.
-- **Sistema:** `clipboard`, `t`.
-- **`actions`:** botones extra que el host agrega a la barra (capy agrega «Exportar prompt» y «Pegar en la terminal de un agente»).
+- **Bytes:**
+  - `openFile(): Promise<{ path, bytes: Uint8Array } | null>`: abre la nota que se va a editar o devuelve `null` para una nota nueva sin guardar.
+  - `saveFile({ path, bytes: Uint8Array }): Promise<{ path? } | void>`: escribe el zip ya empaquetado; el host decide disco/subida y escritura atómica.
+  - `stageAsset({ name, bytes: Uint8Array }): Promise<{ stagedName, sizeBytes? }>`: guarda un binario elegido, pegado o soltado y devuelve el nombre opaco de staging.
+  - `readAsset(stagedName): Promise<Uint8Array>`: lee un binario previamente stageado. Los adjuntos que ya venían en la nota se leen con `core.assetBytes`.
+  - `pickFile(options?): Promise<Array<{ name, bytes: Uint8Array }>>`: selector del host para imágenes, video o audio; devuelve bytes, nunca rutas ni base64.
+- **Sistema:** `clipboard` (`readText?`, `writeText?`, `readImage?` → `{ bytes, type?, name? } | null`), `t(texto, params?)` (override opcional de i18n), `notice(texto)` y `confirm(request)` (confirmación nativa opcional; el editor usa su `WarningsDialog` por defecto y solo llama a `confirm` si `features.nativeConfirm` es `true`).
+- **`features`:** `{ history: boolean, clipboardImage: boolean, ... }`. El historial solo se muestra, consulta y actualiza si `features.history` es `true`; `clipboardImage` habilita el pegado de imágenes desde el portapapeles del host; `nativeConfirm` habilita `system.confirm`. Un host que no soporta una capacidad la expone en `false` y el editor oculta o deshabilita la UI correspondiente.
+- **`history` (opcional):** `{ status(), checkpoint(request), jump(id) }`. Se lee únicamente cuando `features.history` es `true`. `status()` devuelve `{ commits: [{ id, message, time, trailers }], current, undo, redo, total }`; `checkpoint` recibe `{ markdown, docJson, title, message, clockMs, assets: [{ name, bytes }] }` y devuelve el estado; `jump` devuelve `{ markdown, docJson, meta, title, sourceVersion, assets: [{ name, bytes }] }`. En web no existe este objeto: `history.bundle` viaja como bytes opacos y se conserva byte a byte al guardar.
+- **`actions`:** botones extra que el host agrega a la barra (`{ id, label, title?, run(context)?, onClick(context)? }`); `context` aporta `host`, `getDoc`, `getMarkdown`, `save` y `notice`. Capy agrega ahí «Exportar prompt» y «Pegar en la terminal de un agente».
+- **Avisos:** abrir una nota con avisos de `core.inspect` y cruzar un umbral al editar se confirman siempre en `WarningsDialog`; el diálogo no tiene opción de silenciar y el editor jamás la agrega.
 
 | Host | Archivos | Staging y borradores |
 | --- | --- | --- |
 | WebHost | File System Access en Chrome y Edge; `<input type=file>` + descarga en Firefox y Safari | OPFS / IndexedDB |
 | DesktopHost | Lectura y escritura atómica, diálogos nativos, asociación de `.capynote` | `dirs` (AppData, Application Support, XDG) |
 | CapyHost | `invoke` de capy (también en `capy-web`) | El staging de capy |
+| Test host | `packages/editor/src/testing/memoryHost.js`, en memoria | Map en memoria, con historial falso opcional |
 
 ## 4. Reglas transversales
 
@@ -83,3 +92,4 @@ flowchart LR
 | D11 | Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([skill `cn-orchestrate`](../.agents/skills/cn-orchestrate/SKILL.md)) | Implementación barata y revisión fuerte: Opus prepara, audita y corrige; DeepSeek escribe. |
 | D12 | Builds de macOS y Windows sin firmar en v1 | Firmar cuesta una cuenta de Apple y un certificado; se documenta cómo abrirlos. |
 | D13 | `wasm-bindgen` con objetivo `web` (módulo ES) generado en `packages/core-wasm/pkg/` y envuelto por `packages/core-wasm/index.js`; el archivo cruza como `Uint8Array` una vez por llamada | El paquete se importa directo en navegador, WebView de escritorio y Vitest en Node sin framework extra; mantiene el binario fuera de JSON y acota las copias a una por llamada |
+| D14 | La UI de historial depende de `NoteHost.features.history`; el host web lo declara en `false` y nunca recibe ni llama al objeto `history`; los hosts nativos lo declaran en `true` y aportan `status`, `checkpoint` y `jump` | Un solo editor sirve en web (sin git, `history.bundle` opaco byte a byte) y en hosts nativos sin ramas por plataforma ni botones de historial que fallen; `HistoryPanel` solo se monta cuando el host lo soporta |

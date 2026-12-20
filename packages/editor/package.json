@@ -8,6 +8,9 @@
     "test": "vitest run",
     "lint": "vitest run src/imports.test.js"
   },
+  "dependencies": {
+    "capynote-core-wasm": "workspace:*"
+  },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.2",
     "happy-dom": "15.11.7",

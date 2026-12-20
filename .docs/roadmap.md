@@ -22,21 +22,20 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: C2 (en paralelo) → S4 → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: C2 (en paralelo) → (S5 ∥ S6) → S7 → S8. N1 ya no depende de S4 (puede ir en paralelo si no choca archivos); N2 después de C1 y S4; N3 después de N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy
 
 - **C0 — PR pendiente.** Commit `74581ca` en capy (compatibilidad con un formato externo eliminada, golden test completo de `note.md`). Falta abrir el PR.
 - **C2 — Tablas redimensionables.** En paralelo a C1.
   - Visor de Markdown de capy: arrastrar el borde de un encabezado cambia el ancho de la columna (`table-layout: fixed` + `<colgroup>`, cálculo de anchos en un módulo puro con tests); doble clic vuelve a automático; también en la tabla expandida. Botón «Ajustar texto / Cortar» (cortar = una línea con «…» y el texto completo al pasar el mouse). Setting `markdown.tableCells` (`"wrap"` \| `"truncate"`) para el modo por defecto; anchos en el estado del panel, nunca en el `.md`.
-  - Notas: el bloque `table` guarda `colWidths` y `cellWrap` como campos propios (regla 2, sigue v3); `note.md` no cambia; deshacer los incluye. Llega a capynote con S4.
+  - Notas: el bloque `table` guarda `colWidths` y `cellWrap` como campos propios (regla 2, sigue v3); `note.md` no cambia; deshacer los incluye. Ya está en `packages/editor` desde S4; falta el PR en capy.
   - Pasar por `t()` los botones de tabla de `NotePanel.svelte` («+ columna», «− columna»), hoy fijos.
 
 ### Migración
 
-- **S4 — `packages/editor`.** Mover `doc/dom/editing.js` y partir `NotePanel.svelte` (1758 líneas) en editor, barra, historial y chips; `NoteHost` con `actions`; variables `--cn-*`; i18n `es`/`en`. Desde aquí se congela `app/src/notes` en capy salvo bugs, que se arreglan en los dos lados hasta S8.
-- **S5 — WebHost.** File System Access / `<input type=file>`, OPFS, PWA, Pages y `capynote.html` con CSP por hashes, `'wasm-unsafe-eval'` y `worker-src blob:`. Sin historial: no hay checkpoints ni UI de historial; `history.bundle` se conserva byte a byte como bytes opacos. (S4)
-- **S6 — DesktopHost Tauri.** Escritura atómica, diálogos, asociación de `.capynote` (con capy instalado, capynote es la app por defecto en Linux), `Cmd`/`Ctrl` y menú nativo de macOS, tabla de códecs por plataforma con aviso en la interfaz. Host nativo del historial con `capynote-history`: checkpoints, salto, rehacer y exportación del bundle con presupuesto de memoria. (S4, en paralelo a S5)
+- **S5 — WebHost.** File System Access / `<input type=file>`, OPFS, PWA, Pages y `capynote.html` con CSP por hashes, `'wasm-unsafe-eval'` y `worker-src blob:`. Sin historial: no hay checkpoints ni UI de historial; `history.bundle` se conserva byte a byte como bytes opacos.
+- **S6 — DesktopHost Tauri.** Escritura atómica, diálogos, asociación de `.capynote` (con capy instalado, capynote es la app por defecto en Linux), `Cmd`/`Ctrl` y menú nativo de macOS, tabla de códecs por plataforma con aviso en la interfaz. Host nativo del historial con `capynote-history`: checkpoints, salto, rehacer y exportación del bundle con presupuesto de memoria. En paralelo a S5.
 - **S7 — CI y releases.** Matriz `ubuntu`/`macos`/`windows`: tests del core, del historial nativo y de las bindings WASM, comprobar que el árbol de `capynote-wasm` para wasm32 no incluye `gix-*`, `wasm-pack test --headless`, build Tauri, `.exe`, `.AppImage`, `.app` en `.dmg`/`.zip` (universal), deploy a Pages. Bench: latencia de tecla, abrir y guardar 20 adjuntos / 250 MB, tiempo hasta poder escribir en `capynote.html`. (S5 + S6)
 - **S8 — capy consume capynote.** Core y editor por tag, historial nativo del core (`capynote-history`), borrar duplicados (incluida la regla de límites en dos lugares), `CapyHost` fino, actualizar los docs de capy con una decisión nueva (incluido el historial solo en hosts nativos y el aviso de 50 MB). (S7)
 
@@ -64,4 +63,4 @@ Orden de dependencias: C2 (en paralelo) → S4 → (S5 ∥ S6) → S7 → S8. N1
 
 ## Deuda técnica
 
-- Hasta S8 el editor existe dos veces (capy y `packages/editor`): cada bug se arregla en los dos lados.
+- Desde S4 `app/src/notes` en capy queda congelado salvo correcciones de bugs: hasta S8 el editor existe dos veces (capy y `packages/editor`) y cada bug se arregla en los dos lados.

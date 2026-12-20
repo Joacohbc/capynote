@@ -1,0 +1,86 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createAssetStore } from "@/assetStore.js";
+import { initCore, limits } from "@/core.js";
+import { makeImageChip } from "@/doc.js";
+import { buildPayload, checkpointRequestOf, collectPayloadAssets, packInputOf } from "@/payload.js";
+
+const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+beforeAll(async () => { await initCore(wasmBytes); });
+
+const text = (value) => ({ type: "text", text: value, bold: false, italic: false, underline: false, strike: false, code: false, link: null });
+
+describe("payload", () => {
+  it("keeps v3 meta untouched and bumps meta version only for media chips", () => {
+    const image = makeImageChip({ assetName: "a.png", stagedName: "s1", width: 10, height: 10, sizeBytes: 1 });
+    const doc = { title: "Nota", blocks: [{ id: "b1", type: "paragraph", children: [text("hola"), image] }] };
+    const v3 = buildPayload(doc, { meta: { version: 3, custom: 1 }, sourceVersion: 3, limits: limits() });
+    expect(JSON.parse(v3.meta)).toEqual({ version: 3, custom: 1 });
+    expect(v3.markdown).toBe("hola![a.png](assets/01-a.png)\n");
+    expect(v3.sourceVersion).toBe(3);
+
+    const video = makeImageChip({ assetName: "clip.mp4", stagedName: "s2", media: "video", sizeBytes: 2 });
+    const mediaDoc = { title: "Nota", blocks: [{ id: "b1", type: "paragraph", children: [video] }] };
+    const v4 = buildPayload(mediaDoc, { meta: { version: 3 }, sourceVersion: 3, limits: limits() });
+    expect(JSON.parse(v4.meta).version).toBe(4);
+    expect(v4.markdown).toBe("[Video: clip.mp4](assets/01-clip.mp4)\n");
+  });
+
+  it("deduplicates staged and export assets across chips and their files", () => {
+    const a = makeImageChip({
+      assetName: "a.png",
+      stagedName: "same",
+      sizeBytes: 1,
+      files: [{ assetName: "data.json", archivePath: "assets/data.json", stagedName: "side", sizeBytes: 2 }],
+    });
+    const b = makeImageChip({ assetName: "b.png", stagedName: "same", sizeBytes: 1 });
+    const doc = { title: "Dup", blocks: [{ id: "b1", type: "paragraph", children: [a, b] }] };
+    const assets = collectPayloadAssets(doc);
+    expect(assets).toEqual([
+      { stagedName: "same", exportName: "01-a.png" },
+      { stagedName: "side", exportName: "01-data.json" },
+    ]);
+    const input = packInputOf({ ...buildPayload(doc, { meta: { version: 3 }, sourceVersion: 3, limits: limits() }) }, 1700000000000);
+    expect(input.assets).toEqual([{ exportName: "01-a.png" }, { exportName: "01-data.json" }]);
+    expect(input.sourceVersion).toBe(3);
+    expect(input.clockMs).toBe(1700000000000);
+  });
+
+  it("builds checkpoint requests with asset names and message", () => {
+    const chip = makeImageChip({ assetName: "a.png", stagedName: "s1", sizeBytes: 1 });
+    const doc = { title: "Nota", blocks: [{ id: "b1", type: "paragraph", children: [chip] }] };
+    const request = checkpointRequestOf(doc, { meta: { version: 3 }, sourceVersion: 3, limits: limits(), message: "Editar" });
+    expect(request.message).toBe("Editar");
+    expect(request.assets).toEqual([{ stagedName: "s1", exportName: "01-a.png" }]);
+  });
+
+  it("resolves archive, host and memory assets through the asset store", async () => {
+    const archive = new Uint8Array([1, 2, 3]);
+    const staged = new Uint8Array([4, 5]);
+    const core = {
+      assetBytes: (_bytes, index) => new Uint8Array([index]),
+    };
+    const host = {
+      bytes: {
+        readAsset: async (name) => (name === "staged-1" ? staged : new Uint8Array()),
+      },
+    };
+    const store = createAssetStore({
+      core,
+      host,
+      sourceBytes: archive,
+      openedAssets: [{ index: 7, path: "assets/01-foto.png", name: "01-foto.png", sizeBytes: 3 }],
+    });
+    const lookup = store.lookup();
+    const loaded = lookup.get("assets/01-foto.png");
+    expect(loaded.stagedName).toBe("load-7-01-foto.png");
+    expect(await store.bytesOf(loaded.stagedName)).toEqual(new Uint8Array([7]));
+    store.addStaged({ stagedName: "staged-1", assetName: "nuevo.png", sizeBytes: 2 });
+    expect(await store.bytesOf("staged-1")).toBe(staged);
+    const memoryName = store.addMemory("viejo.png", new Uint8Array([9]));
+    expect(store.lookup().get("assets/viejo.png").stagedName).toBe(memoryName);
+    expect(await store.bytesOf(memoryName)).toEqual(new Uint8Array([9]));
+    store.dispose();
+  });
+});

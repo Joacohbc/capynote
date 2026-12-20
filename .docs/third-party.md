@@ -4,17 +4,27 @@ Inventario de código, dependencias y recursos que vienen de otros proyectos: de
 
 ## 1. Código que viene de capy
 
-capy es el proyecto del mismo autor y la implementación de referencia del formato y del editor. capy no tiene archivo `LICENSE`; el mismo autor relicencia en capynote el código que se trae de ahí bajo MIT, la licencia de este repo (`LICENSE`).
+capy es el proyecto del mismo autor y la implementación de referencia del formato y del editor. capy no tiene archivo `LICENSE`; el mismo autor relicencia en capynote el código que se trae de ahí bajo MIT, la licencia de este repo (`LICENSE`). Todo lo copiado de capy es compatible con MIT (MIT-compatible) por esa relicencia y se registra aquí en el mismo cambio.
 
 | Origen en capy | Destino en capynote | Cuándo | Licencia |
 | --- | --- | --- | --- |
 | `crates/capy-note` (`archive.rs`, `history.rs`, `lib.rs`) | `crates/capynote-core` (archivo y límites) y `crates/capynote-history` (semántica del historial, commit, meta y trailers) | S1 y S2 | MIT (relicenciado por el mismo autor) |
-| `app/src/notes/doc.js` | `packages/editor/src/...` | S4 | MIT (relicenciado por el mismo autor) |
-| `app/src/notes/dom.js` | `packages/editor/src/...` | S4 | MIT (relicenciado por el mismo autor) |
-| `app/src/notes/editing.js` | `packages/editor/src/...` | S4 | MIT (relicenciado por el mismo autor) |
-| `app/src/notes/NotePanel.svelte` | `packages/editor/src/...` (dividido en editor, barra, historial y chips) | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/notes/doc.js` (commit `17da574`) | `packages/editor/src/doc.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/notes/dom.js` (commit `17da574`) | `packages/editor/src/dom.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/notes/editing.js` (commit `17da574`) | `packages/editor/src/editing.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/notes/NotePanel.svelte` (commit `17da574`) | `packages/editor/src/NoteEditor.svelte` y componentes `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel`, `WarningsDialog`; controladores `editor/*.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/notes/notes.test.js` (commit `17da574`) | `packages/editor/src/notes.test.js` (adaptado a límites del core y a `@/`) | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/viewers/tableWidths.js` y `tableWidths.test.js` | `packages/editor/src/tableWidths.js` y `tableWidths.test.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/viewers/tableDom.js` y `tableDom.test.js` | `packages/editor/src/tableDom.js` y `tableDom.test.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/lib/i18n.js` y las claves de notas de `app/src/lib/locales/en.js` | `packages/editor/src/i18n.js` y `locales/en.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/lib/Icon.svelte` (geometría Lucide-style de los íconos usados) | `packages/editor/src/Icon.svelte` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/theme.css` (tokens de color, tipografía y forma) | `packages/editor/src/theme.css` con prefijo `--cn-*` | S4 | MIT (relicenciado por el mismo autor) |
 
-Hasta S8 el editor y el formato existen en los dos repos; los bugs se arreglan en ambos lados ([roadmap.md](roadmap.md)).
+Desde S4 `app/src/notes` en capy queda congelado: solo se le aplican correcciones de bugs, en los dos lados, hasta S8; el resto del editor de capy (por ejemplo el visor de Markdown y C2) sigue su roadmap. Hasta S8 el editor y el formato existen en los dos repos ([roadmap.md](roadmap.md)).
+
+## 1.1 Dependencias agregadas en S4
+
+S4 no agrega dependencias externas: `packages/editor` depende del paquete del workspace `capynote-core-wasm` y usa las versiones de Svelte, Vite, Vitest y happy-dom ya registradas en §2.
 
 ## 2. Dependencias agregadas en S0
 

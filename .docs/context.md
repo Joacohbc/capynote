@@ -21,8 +21,11 @@ Vocabulario propio de capynote. Cada término tiene un único significado y el c
 | Estimación de historial | `history_needs` | Cuenta objetos, bytes resultantes y `payloadBytes` inflados de un bundle sin materializarlo, para que el host sume el historial a su presupuesto de memoria y disco. |
 | Core | `crates/capynote-core` | Zip, límites, compatibilidad, estimación de memoria y validación de la forma del árbol del historial en Rust, nativo y WASM. |
 | Bindings WASM | `crates/capynote-wasm` + `packages/core-wasm` | Capa fina con `wasm-bindgen` (objetivo `web`, módulo ES) que expone el core a JS; los binarios cruzan como `Uint8Array`; el historial viaja como bundle opaco por índice y no hay funciones de historial. |
-| Editor | `packages/editor` | UI Svelte con el modelo del documento y el markdown. |
-| Host | `NoteHost` | Entorno del editor (web, escritorio o capy): mueve bytes y aporta portapapeles, diálogos y acciones ([architecture.md §3](architecture.md#3-notehost)). |
+| Editor | `packages/editor` | Paquete Svelte 5 con el modelo del documento y el markdown (`doc.js`, `dom.js`, `editing.js`), helpers de tablas, componentes (`NoteEditor`, `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel`, `WarningsDialog`), lógica en módulos `.js`, tema `--cn-*` e i18n español/inglés. El formato lo pide a `packages/core-wasm` y el entorno a `NoteHost`. |
+| Host | `NoteHost` | Entorno del editor (web, escritorio o capy): mueve bytes (`openFile`, `saveFile`, `stageAsset`, `readAsset`, `pickFile`), aporta sistema (`clipboard`, `t`, `notice`, `confirm`), declara capacidades en `features`, historial opcional y `actions` extra ([architecture.md §3](architecture.md#3-notehost)). |
+| Capacidad del host | `host.features` | Banderas `history`, `clipboardImage` y `nativeConfirm` (más las que agregue un host). Si `history` es `false`, el editor no muestra ni toca el historial: el web conserva `history.bundle` opaco. |
+| Aviso de umbral | `WarningsDialog` | Confirmación modal que no se puede silenciar antes de abrir una nota con avisos o al cruzar un umbral al editar; el host puede reemplazarla con `system.confirm` solo si declara `nativeConfirm`. |
+| Host de prueba | `testing/memoryHost.js` | `NoteHost` en memoria con archivos, staging, portapapeles, confirmaciones y `createFakeHistory()` para los tests del editor. |
 | Punto | C1, S0–S8, N1–N5 | Unidad de trabajo del [roadmap](roadmap.md); se entrega como un PR. |
 | Orquestador | Claude Opus 5.5 | Prepara, lanza, audita y entrega cada punto. |
 | Implementador | DeepSeek V4.1 Flash (`opencode`) | Subagente que escribe el código de un punto. |

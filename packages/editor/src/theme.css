@@ -1,0 +1,65 @@
+/* Default editor theme tokens (.docs/design.md). Hosts override any --cn-* variable on :root or
+   on the editor container; components never hardcode colors. */
+:root {
+  --cn-font-ui: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cn-font-mono: "FiraCode Nerd Font Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --cn-font-editor: var(--cn-font-mono);
+  --cn-font-size-ui: 13px;
+  --cn-note-zoom: 1;
+
+  --cn-bg-app: #111113;
+  --cn-bg: #18181b;
+  --cn-bg-card: #18181b;
+  --cn-bg-raised: #202024;
+  --cn-bg-hover: #ffffff0d;
+  --cn-bg-selected: #ffffff14;
+  --cn-line: #ffffff0f;
+  --cn-line-focus: #ffffff38;
+  --cn-border: #ffffff17;
+  --cn-fg: #e4e4e7;
+  --cn-fg-muted: #8b8b93;
+  --cn-fg-faint: #5c5c63;
+  --cn-accent: #7aa2f7;
+  --cn-accent-fg: #0b0d12;
+  --cn-danger: #ef6b73;
+  --cn-warning: #e8b964;
+  --cn-success: #7fc787;
+  --cn-media-bg: #000000;
+
+  --cn-radius-card: 8px;
+  --cn-radius-ctl: 6px;
+  --cn-radius-chip: 4px;
+  --cn-gap: 6px;
+  --cn-row-h: 28px;
+  --cn-ease: 120ms ease-out;
+  --cn-shadow-pop: 0 8px 24px #00000066;
+}
+
+:root[data-cn-light="1"],
+.cn-light {
+  --cn-bg-app: #e9e9ec;
+  --cn-bg: #fafafa;
+  --cn-bg-card: #fafafa;
+  --cn-bg-raised: #ffffff;
+  --cn-bg-hover: #0000000a;
+  --cn-bg-selected: #00000012;
+  --cn-line: #00000012;
+  --cn-line-focus: #00000038;
+  --cn-border: #0000001a;
+  --cn-fg: #27272a;
+  --cn-fg-muted: #6b6b73;
+  --cn-fg-faint: #9a9aa2;
+  --cn-accent: #3b6fd8;
+  --cn-accent-fg: #ffffff;
+  --cn-danger: #d14b55;
+  --cn-warning: #b7862a;
+  --cn-success: #3f9a4f;
+  --cn-shadow-pop: 0 8px 24px #00000033;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --cn-ease: 0s linear; }
+}
+
+.note-editor button { font: inherit; }
+.note-editor * { box-sizing: border-box; }

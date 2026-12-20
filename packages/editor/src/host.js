@@ -1,0 +1,67 @@
+// NoteHost contract between packages/editor and a host environment (web, desktop, capy).
+// The editor only moves bytes through this object and never imports Tauri, disk, network or
+// browser file APIs directly. Binaries are always Uint8Array/Blob, never base64 or JSON.
+//
+// @typedef {Object} NoteFile
+// @property {string} path
+// @property {Uint8Array} bytes
+//
+// @typedef {Object} PickedFile
+// @property {string} name
+// @property {Uint8Array} bytes
+//
+// @typedef {Object} StagedAsset
+// @property {string} stagedName Opaque identifier the host uses to later read this binary.
+// @property {number} [sizeBytes]
+//
+// @typedef {Object} NoteHostHistory
+// @property {() => Promise<HistoryStatus>} status Current commits, current/undo/redo ids and total.
+// @property {(request: CheckpointRequest) => Promise<HistoryStatus>} checkpoint Saves a checkpoint.
+// @property {(id: string) => Promise<JumpedNote>} jump Moves the note to a commit.
+//
+// @typedef {Object} HistoryStatus
+// @property {Array<{id: string, message: string, time: number, trailers: Array<{key: string, value: string}>}>} commits
+// @property {string|null} current
+// @property {string|null} undo
+// @property {string|null} redo
+// @property {number} total
+//
+// @typedef {Object} CheckpointRequest
+// @property {string} markdown
+// @property {string} docJson
+// @property {string} title
+// @property {string} message
+// @property {number} clockMs
+// @property {Array<{name: string, bytes: Uint8Array}>} assets
+//
+// @typedef {Object} JumpedNote
+// @property {string} markdown
+// @property {string|null} docJson
+// @property {string} meta
+// @property {string} title
+// @property {number} sourceVersion
+// @property {Array<{name: string, bytes: Uint8Array}>} assets
+//
+// @typedef {Object} NoteHostAction
+// @property {string} id
+// @property {string|((t: (text: string, params?: Object) => string) => string)} label
+// @property {string} [title]
+// @property {(context: {host: NoteHost, getDoc: () => Object, getMarkdown: () => string, save: () => Promise<void>, notice: (message: string) => void}) => void|Promise<void>} [run]
+// @property {(context: Object) => void|Promise<void>} [onClick]
+//
+// @typedef {Object} NoteHost
+// @property {Object} bytes
+// @property {() => Promise<NoteFile|null>} bytes.openFile Returns the note to edit, or null for a new untitled note.
+// @property {(file: {path: string, bytes: Uint8Array}) => Promise<{path?: string}|void>} bytes.saveFile Writes a packed archive.
+// @property {(file: {name: string, bytes: Uint8Array}) => Promise<StagedAsset>} bytes.stageAsset Stores a picked/pasted binary.
+// @property {(stagedName: string) => Promise<Uint8Array>} bytes.readAsset Reads a previously staged binary.
+// @property {(options?: Object) => Promise<PickedFile[]|PickedFile|null>} bytes.pickFile Host file picker for media.
+// @property {Object} system
+// @property {{readText?: () => Promise<string>, writeText?: (text: string) => Promise<void>, readImage?: () => Promise<{bytes: Uint8Array, type?: string, name?: string}|null>}} [system.clipboard]
+// @property {(text: string, params?: Object) => string} system.t Translates Spanish source strings (hosts may override).
+// @property {(message: string) => void|Promise<void>} system.notice Shows a short notice.
+// @property {(request: {message: string, detail?: string, action?: string, cancel?: string}) => Promise<boolean>} [system.confirm] Host-native confirmation, used only when features.nativeConfirm is true.
+// @property {{history: boolean, clipboardImage: boolean, nativeConfirm?: boolean}} features Capabilities; history UI renders only when features.history is true.
+// @property {NoteHostHistory} [history] Required only when features.history is true; never touched otherwise.
+// @property {NoteHostAction[]} [actions] Extra toolbar buttons supplied by the host.
+export {};

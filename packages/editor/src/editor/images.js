@@ -1,0 +1,179 @@
+// Image/chip staging helpers: blob URLs, load images into chips, validate and stage picked or
+// pasted files, and confirm threshold warnings before inserting chips.
+import { fitImageDimensions, isAllowedMediaExt, makeImageChip, mediaOf, sanitizeAssetName } from "@/doc.js";
+import { chipElement } from "@/dom.js";
+
+export function createImageTools({
+  root,
+  token,
+  isReadOnly,
+  t,
+  thresholdWarnings,
+  confirmThresholds,
+  mediaDataFor,
+  stageFile,
+  pickFiles,
+  record,
+  changed,
+  onNotice,
+  insertFragment,
+  saveRange,
+  restoreRange,
+}) {
+  const imageUrls = new Map();
+
+  function extensionOf(path) {
+    const name = String(path ?? "").split("/").pop() ?? "";
+    const dot = name.lastIndexOf(".");
+    return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+  }
+
+  async function urlFor(staged) {
+    if (!imageUrls.has(staged)) {
+      imageUrls.set(staged, mediaDataFor(staged).then(({ url, dims }) => ({ url, dims: dims ?? { width: 0, height: 0 } })));
+    }
+    return imageUrls.get(staged);
+  }
+
+  function loadImages() {
+    for (const chip of root.querySelectorAll(".nchip:not([data-media])")) {
+      urlFor(chip.dataset.staged).then(({ url, dims }) => {
+        chip.style.setProperty("--img", `url("${url}")`);
+        if (!Number(chip.dataset.w)) {
+          chip.dataset.w = String(dims.width);
+          chip.dataset.h = String(dims.height);
+          const fit = fitImageDimensions(dims.width, dims.height, 480, 300);
+          chip.style.setProperty("--w", `${fit.w}px`);
+          chip.style.setProperty("--h", `${fit.h}px`);
+        }
+      }).catch(() => chip.classList.add("broken"));
+    }
+  }
+
+  function currentAssetBytes() {
+    let total = 0;
+    for (const el of root?.querySelectorAll(".nchip") ?? []) {
+      total += Number(el.dataset.size) || 0;
+      try {
+        const files = JSON.parse(el.dataset.files || "[]");
+        if (Array.isArray(files)) for (const file of files) total += Number(file.stagedSize) || 0;
+      } catch {}
+    }
+    return total;
+  }
+
+  async function insertImages(staged, { skipConfirm = false } = {}) {
+    if (isReadOnly() || !staged.length) return false;
+    const count = root.querySelectorAll(".nchip").length;
+    const beforeBytes = currentAssetBytes();
+    const newBytes = staged.reduce((n, s) => n + (Number(s.sizeBytes) || 0), 0);
+    const warnings = thresholdWarnings(
+      { attachments: count, totalBytes: beforeBytes },
+      {
+        attachments: count + staged.length,
+        files: staged.map((s) => ({ name: s.assetName, bytes: Number(s.sizeBytes) || 0 })),
+        totalBytes: beforeBytes + newBytes,
+      },
+    );
+    if (!skipConfirm && !(await confirmThresholds(warnings))) return false;
+    record("image");
+    const frag = root.ownerDocument.createDocumentFragment();
+    for (const s of staged) {
+      const dims = s.dims ?? (await urlFor(s.stagedName).catch(() => ({ dims: { width: 0, height: 0 } }))).dims;
+      const chip = makeImageChip({
+        assetName: s.assetName,
+        stagedName: s.stagedName,
+        relPath: s.stagedName,
+        width: dims.width,
+        height: dims.height,
+        sizeBytes: s.sizeBytes,
+        media: mediaOf(s.assetName),
+      });
+      frag.append(chipElement(root.ownerDocument, chip, token));
+    }
+    insertFragment(frag);
+    loadImages();
+    changed(staged.every((s) => mediaOf(s.assetName) === "image") ? "Imagen" : "Adjunto");
+    return true;
+  }
+
+  function stagedFileWarnings(files) {
+    const count = root.querySelectorAll(".nchip").length;
+    const beforeBytes = currentAssetBytes();
+    const total = files.reduce((n, f) => n + (Number(f.bytes) || 0), 0);
+    return thresholdWarnings(
+      { attachments: count, totalBytes: beforeBytes },
+      { attachments: count + files.length, files, totalBytes: beforeBytes + total },
+    );
+  }
+
+  function fileBytes(file) {
+    if (file?.bytes instanceof Uint8Array) return Promise.resolve(file.bytes);
+    if (typeof file?.arrayBuffer === "function") return file.arrayBuffer().then((buffer) => new Uint8Array(buffer));
+    return Promise.resolve(new Uint8Array());
+  }
+
+  async function stageFiles(files) {
+    if (isReadOnly()) return;
+    const staged = [];
+    for (const file of files ?? []) {
+      const sourceName = file?.name || "clipboard.png";
+      const ext = extensionOf(sourceName);
+      if (!isAllowedMediaExt(ext)) {
+        onNotice(t("{name}: formato no soportado", { name: sourceName.split("/").pop() }));
+        continue;
+      }
+      const assetName = sanitizeAssetName(sourceName.split("/").pop(), ext);
+      try {
+        const bytes = await fileBytes(file);
+        const res = await stageFile({ name: assetName, bytes });
+        staged.push({ ...res, assetName });
+      } catch (error) {
+        onNotice(String(error));
+      }
+    }
+    await insertImages(staged);
+  }
+
+  async function stageBlob(blob, name) {
+    const fromName = extensionOf(name ?? "");
+    const typeSub = (blob?.type?.split("/")[1] ?? "png")
+      .replace("jpeg", "jpg")
+      .replace("svg+xml", "svg")
+      .replace("quicktime", "mov")
+      .replace("mpeg", "mp3")
+      .replace("x-m4a", "m4a");
+    const ext = isAllowedMediaExt(fromName) ? fromName : typeSub;
+    const assetName = sanitizeAssetName(name || `clipboard.${ext}`, ext);
+    const bytes = await fileBytes(blob);
+    const res = await stageFile({ name: assetName, bytes });
+    return { ...res, assetName };
+  }
+
+  async function pickImages() {
+    const saved = saveRange();
+    const picked = await pickFiles().catch(() => []);
+    root.focus();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (saved) restoreRange(saved);
+    if (picked?.length) await stageFiles(picked);
+  }
+
+  function dispose() {
+    for (const pending of imageUrls.values()) {
+      pending.then(({ url }) => URL.revokeObjectURL(url)).catch(() => {});
+    }
+    imageUrls.clear();
+  }
+
+  return {
+    urlFor,
+    loadImages,
+    insertImages,
+    stagedFileWarnings,
+    stageFiles,
+    stageBlob,
+    pickImages,
+    dispose,
+  };
+}

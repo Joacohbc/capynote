@@ -1,0 +1,266 @@
+// Paste, copy and drop handling for the contenteditable editor.
+import {
+  appendRuns,
+  blockElement,
+  blockTypeOf,
+  blocksFromDom,
+  isEmptyBlock,
+  isChipNode,
+  renderBlock,
+} from "@/dom.js";
+import { makeBlockId, parseMarkdownToBlocks, serializeToMarkdown } from "@/doc.js";
+import { planPaste } from "@/editing.js";
+import { clearResizeFocus } from "@/tableDom.js";
+import { caretBlock, topOf } from "@/editor/selection.js";
+
+const PASTE_COLLAPSE_LINES = 8;
+const PASTE_COLLAPSE_CHARS = 1200;
+
+export function createClipboardTools({
+  root,
+  view,
+  t,
+  thresholdWarnings,
+  confirmThresholds,
+  record,
+  changed,
+  onNotice,
+  images,
+  blockTools,
+  selection,
+  placeCaretRoot,
+  decorate,
+  isPaste,
+  readClipboardImage,
+}) {
+
+  function insertFragment(frag) {
+    let sel = selection();
+    if (!sel) {
+      const last = root.lastElementChild;
+      placeCaretRoot(last, last.childNodes.length);
+      sel = view.getSelection();
+    }
+    const range = sel.getRangeAt(0);
+    range.deleteContents();
+    const block = topOf(root, range.startContainer);
+    if (block && block.tagName === "HR") placeCaretRoot(blockTools.ensureParagraphAfter(block), 0);
+    const r = view.getSelection().getRangeAt(0);
+    const firstNode = frag.firstChild;
+    const lastNode = frag.lastChild;
+    r.insertNode(frag);
+    if (!lastNode) return;
+    if (isChipNode(firstNode)) {
+      const prev = firstNode.previousSibling;
+      if (!prev || isChipNode(prev)) firstNode.parentNode.insertBefore(root.ownerDocument.createTextNode("\u200b"), firstNode);
+    }
+    if (isChipNode(lastNode)) {
+      const next = lastNode.nextSibling;
+      const slot = next?.nodeType === 3 ? next : lastNode.parentNode.insertBefore(root.ownerDocument.createTextNode("\u200b"), next);
+      if (!slot.data.startsWith("\u200b")) slot.insertData(0, "\u200b");
+      placeCaretRoot(slot, 1);
+      return;
+    }
+    placeCaretRoot(lastNode.parentNode, [...lastNode.parentNode.childNodes].indexOf(lastNode) + 1);
+  }
+
+  async function insertBlocks(blocksToInsert, { skipConfirm = false } = {}) {
+    if (!blocksToInsert.length) return false;
+    const textual = (b) => !["table", "divider", "codeblock"].includes(b.type);
+    if (blocksToInsert.length === 1 && textual(blocksToInsert[0])) {
+      const frag = root.ownerDocument.createDocumentFragment();
+      appendRuns(frag, blocksToInsert[0].children, token);
+      insertFragment(frag);
+      return true;
+    }
+    if (!skipConfirm) {
+      const before = root.children.length;
+      const warnings = thresholdWarnings({ blocks: before }, { blocks: before + blocksToInsert.length });
+      if (warnings.length && !(await confirmThresholds(warnings))) return false;
+    }
+    const block = caretBlock(root, view) ?? root.lastElementChild;
+    const sel = selection();
+    if (sel && !sel.isCollapsed) sel.getRangeAt(0).deleteContents();
+    let after = block;
+    if (block && block.tagName !== "TABLE" && block.tagName !== "HR" && selection()) {
+      const range = view.getSelection().getRangeAt(0);
+      const tail = root.ownerDocument.createRange();
+      tail.setStart(range.startContainer, range.startOffset);
+      tail.setEnd(block, block.childNodes.length);
+      const rest = tail.extractContents();
+      const tailEl = blockElement(root.ownerDocument, blockTypeOf(block) === "heading" ? "paragraph" : blockTypeOf(block), blockTools.optionsOf(block));
+      tailEl.append(rest);
+      if (!isEmptyBlock(tailEl)) block.after(tailEl);
+      if (isEmptyBlock(block)) {
+        after = block.previousElementSibling;
+        block.remove();
+      }
+    }
+    let last = null;
+    for (const b of blocksToInsert) {
+      const el = renderBlock(root.ownerDocument, { ...b, id: b.id }, token);
+      delete el.dataset.id;
+      if (!(await blockTools.insertBlockAfter(after, el, { skipConfirm: true }))) break;
+      if (!after) root.prepend(el);
+      after = el;
+      last = el;
+    }
+    if (last) {
+      placeCaretRoot(last, last.childNodes.length && last.lastChild.nodeName === "BR" ? last.childNodes.length - 1 : last.childNodes.length);
+    }
+    return last !== null;
+  }
+
+  async function pasteClipboardImage() {
+    if (typeof readClipboardImage !== "function") return false;
+    let image;
+    try { image = await readClipboardImage(); } catch { return false; }
+    if (!image?.bytes) return false;
+    const name = image.name || "clipboard.png";
+    const warnings = images.stagedFileWarnings([{ name, bytes: image.bytes.byteLength }]);
+    if (!(await confirmThresholds(warnings))) return true;
+    try {
+      const blob = new Blob([image.bytes], { type: image.type || "image/png" });
+      await images.insertImages([await images.stageBlob(blob, name)], { skipConfirm: true });
+    } catch (err) {
+      onNotice(String(err));
+    }
+    return true;
+  }
+
+  let pasteSeen = false;
+  let allowNextInput = false;
+
+  function onPasteKey() {
+    pasteSeen = false;
+    setTimeout(() => { if (!pasteSeen) pasteClipboardImage(); }, 150);
+  }
+
+  async function onPaste(e) {
+    if (readOnly) return;
+    pasteSeen = true;
+    e.preventDefault();
+    const data = e.clipboardData;
+    const isMedia = (type) => /^(image|video|audio)\//.test(type);
+    const fromItems = [...(data?.items ?? [])].filter((i) => i.kind === "file" && isMedia(i.type)).map((i) => i.getAsFile()).filter(Boolean);
+    const files = fromItems.length ? fromItems : [...(data?.files ?? [])].filter((f) => isMedia(f.type));
+    if (files.length) {
+      const warnings = images.stagedFileWarnings(files.map((f) => ({ name: f.name || "clipboard.png", bytes: f.size })));
+      if (!(await confirmThresholds(warnings))) return;
+      const staged = [];
+      for (const f of files) {
+        try { staged.push(await images.stageBlob(f, f.name)); } catch (err) { onNotice(String(err)); }
+      }
+      await images.insertImages(staged, { skipConfirm: true });
+      return;
+    }
+    const html = data?.getData("text/html") ?? "";
+    const plain = data?.getData("text/plain") ?? "";
+    if (!html && !plain) {
+      if (!(await pasteClipboardImage())) onNotice(t("El portapapeles no tiene texto ni una imagen que se pueda pegar"));
+      return;
+    }
+    const beforeChars = totalTextChars();
+    const charWarnings = thresholdWarnings({ chars: beforeChars }, { chars: beforeChars + plain.length });
+    const lines = plain.split("\n").length;
+    let pendingBlocks = null;
+    let collapsedPaste = false;
+    if (!inCode() && (lines >= PASTE_COLLAPSE_LINES || plain.length >= PASTE_COLLAPSE_CHARS)) {
+      collapsedPaste = true;
+      pendingBlocks = [{
+        id: makeBlockId(),
+        type: "codeblock",
+        extra: { paste: true },
+        children: [{ type: "text", text: plain.replace(/\n+$/, "") }],
+      }];
+    } else if (inCode()) {
+      // plain text goes straight into the current code block
+    } else if (html && !html.includes("<pre")) {
+      const holder = root.ownerDocument.createElement("div");
+      holder.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
+      pendingBlocks = blocksFromDom(holder, { token, foreign: true });
+    } else if (plain.includes("\n")) {
+      pendingBlocks = parseMarkdownToBlocks(plain, null);
+    }
+    if (pendingBlocks && !pendingBlocks.length) pendingBlocks = null;
+    const textual = (b) => !["table", "divider", "codeblock"].includes(b.type);
+    const blockWarnings = pendingBlocks && !(pendingBlocks.length === 1 && textual(pendingBlocks[0]))
+      ? thresholdWarnings({ blocks: root.children.length }, { blocks: root.children.length + pendingBlocks.length })
+      : [];
+    const warnings = [...charWarnings, ...blockWarnings];
+    const needsConfirm = warnings.length > 0;
+    const confirmed = needsConfirm ? await confirmThresholds(warnings) : true;
+    const steps = planPaste({ needsConfirm, confirmed });
+    if (!steps.includes("record")) return;
+    record("paste");
+    if (pendingBlocks) {
+      if (!(await insertBlocks(pendingBlocks, { skipConfirm: true }))) return;
+      if (collapsedPaste) {
+        decorate();
+        const folded = topOf(root, view.getSelection().anchorNode);
+        if (folded && isPaste(folded)) placeCaretRoot(blockTools.ensureParagraphAfter(folded), 0);
+      }
+    } else {
+      execCommand("insertText", false, plain);
+    }
+    images.loadImages();
+    changed("Pegar");
+  }
+
+  const codeOf = (node) => (node?.nodeType === 1 ? node : node?.parentElement)?.closest("pre, code") ?? null;
+
+  function onCopy(e) {
+    const sel = selection();
+    if (!sel || sel.isCollapsed || !e.clipboardData) return;
+    const code = codeOf(sel.anchorNode);
+    if (code && code === codeOf(sel.focusNode)) return;
+    const holder = root.ownerDocument.createElement("div");
+    holder.append(sel.getRangeAt(0).cloneContents());
+    clearResizeFocus(holder);
+    for (const cell of holder.querySelectorAll("th, td")) cell.removeAttribute("title");
+    const doc = { title: t("Nota"), blocks: blocksFromDom(holder, { token }) };
+    const markdown = serializeToMarkdown(doc).trimEnd();
+    if (!markdown) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", markdown);
+    e.clipboardData.setData("text/html", holder.innerHTML);
+  }
+
+  async function pastePlain() {
+    const text = await (typeof readText === "function" ? readText().catch(() => "") : Promise.resolve(""));
+    if (!text) return;
+    const beforeChars = totalTextChars();
+    const warnings = thresholdWarnings({ chars: beforeChars }, { chars: beforeChars + text.length });
+    if (warnings.length && !(await confirmThresholds(warnings))) return;
+    record("paste");
+    execCommand("insertText", false, text);
+    changed("Pegar");
+  }
+
+  const inCode = () => {
+    const sel = selection();
+    const el = sel?.anchorNode?.nodeType === 1 ? sel.anchorNode : sel?.anchorNode?.parentElement;
+    return Boolean(el?.closest("pre, code"));
+  };
+
+  function onDrop(e) {
+    if (readOnly) return;
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!files.length) return;
+    e.preventDefault();
+    const range = root.ownerDocument.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (range && root.contains(range.startContainer)) placeCaretRoot(range.startContainer, range.startOffset);
+    images.stageFiles(files);
+  }
+
+
+  return {
+    insertFragment,
+    insertBlocks,
+    onPasteKey,
+    onPaste,
+    onCopy,
+    pastePlain,
+    onDrop,
+  };
+}

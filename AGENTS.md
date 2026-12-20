@@ -5,7 +5,7 @@ Stack: Rust core compiled native and to WASM (`wasm-bindgen`), Svelte 5 editor, 
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish); the domain vocabulary is in `.docs/context.md`.
 
-**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-history` implements native-only git history on the gix crates (S2); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3).** Work follows `.docs/roadmap.md` point by point (C2, S4–S8, N1–N5).
+**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-history` implements native-only git history on the gix crates (S2); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3); `packages/editor` is the reusable Svelte 5 note editor with `NoteHost`, pure JS model/editing modules, `--cn-*` theme and `es`/`en` i18n (S4).** Work follows `.docs/roadmap.md` point by point (C2, S5–S8, N1–N5). From S4 on, capy's `app/src/notes` is frozen except for bug fixes applied on both sides until S8.
 
 ## Where to look
 
@@ -14,6 +14,8 @@ This file holds the rules an agent must follow. Detailed documentation lives in 
 | Purpose, actors, flows | `.docs/product.md` |
 | Zip layout, versions, limits, compatibility rules, history | `.docs/format.md` |
 | Modules, `NoteHost`, cross-cutting rules, decisions D1–Dn | `.docs/architecture.md` |
+| Design tokens `--cn-*` and editor styles | `.docs/design.md` |
+| i18n `t()`/`tn()`, `en` dictionary and host `t` override | `.docs/i18n.md` |
 | Layers, Rust/JS rules, naming, languages, commits | `.docs/code-conventions.md` |
 | Test strategy per area | `.docs/testing.md` |
 | Untrusted input, network, file safety | `.docs/security.md` |
@@ -50,8 +52,8 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 ## Architecture in five lines
 
 - `crates/capynote-core` owns the file: zip, limits, compatibility rules and history tree shape in pure Rust with no fs/OS access, native and `wasm32-unknown-unknown`; `crates/capynote-history` owns native-only git history on `gix-object`, `gix-pack`, `gix-hash` and `gix-zlib` and never compiles for wasm32.
-- `packages/editor` owns the document model, `doc.json ↔ note.md`, DOM and editing in JS: whatever runs on every keystroke stays in JS.
-- The editor talks to its environment only through `NoteHost`; hosts (web, desktop, capy) just move bytes and add `actions`.
+- `packages/editor` owns the document model, `doc.json ↔ note.md`, DOM and editing in JS: whatever runs on every keystroke stays in JS. `NoteEditor.svelte` splits into `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel` (rendered only when `features.history`) and `WarningsDialog`, with logic in pure `.js` modules.
+- The editor talks to its environment only through `NoteHost`; hosts (web, desktop, capy) just move bytes and add `actions`. `host.features.history` controls whether history UI exists at all.
 - The format always runs in WASM, on desktop too; history exists only in native hosts and the web build keeps `history.bundle` as untouched opaque bytes. Binaries cross as `Uint8Array`/`Blob`, never base64 or JSON.
 - Heavy pieces (WASM, Excalidraw, Mermaid, image processing) load on first use; nothing touches the network after load.
 
