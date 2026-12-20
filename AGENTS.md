@@ -5,7 +5,7 @@ Stack: Rust core compiled native and to WASM (`wasm-bindgen`), Svelte 5 editor, 
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish); the domain vocabulary is in `.docs/context.md`.
 
-**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3).** Work follows `.docs/roadmap.md` point by point (C2, S2, S4–S8, N1–N5).
+**Status: workspace ready (S0); `crates/capynote-core` implements the in-memory `.capynote` archive layer, limits and the history tree shape rule (S1); `crates/capynote-history` implements native-only git history on the gix crates (S2); `crates/capynote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3).** Work follows `.docs/roadmap.md` point by point (C2, S4–S8, N1–N5).
 
 ## Where to look
 
@@ -39,19 +39,20 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | WASM bindings build | `pnpm --filter capynote-core-wasm build` (cargo wasm32 release + `wasm-bindgen --target web` + `wasm-opt -Oz` when binaryen 134+ is available; reports raw/gzip size) |
 | WASM bindings tests | `pnpm --filter capynote-core-wasm test` (after build; loads the wasm in Node) |
 | wasm-bindgen CLI (container only) | `cargo install wasm-bindgen-cli --version 0.2.130 --locked` |
-| Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core` or `cargo test -p capynote-wasm`) |
+| Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core`, `cargo test -p capynote-history` or `cargo test -p capynote-wasm`; history git-CLI tests skip with a message if git is missing) |
 | Rust clippy | `cargo clippy --workspace -- -D warnings` |
 | Core WASM check | `cargo check -p capynote-core --target wasm32-unknown-unknown` |
+| WASM dependency check | `cargo tree -p capynote-wasm --target wasm32-unknown-unknown` (must not contain `gix-*`) |
 | Full build | `pnpm build && cargo build --workspace` |
 
 macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these commands.
 
 ## Architecture in five lines
 
-- `crates/capynote-core` owns the file: zip, limits, compatibility rules and git history, in pure Rust with no fs/OS access; it compiles native and to `wasm32-unknown-unknown`.
+- `crates/capynote-core` owns the file: zip, limits, compatibility rules and history tree shape in pure Rust with no fs/OS access, native and `wasm32-unknown-unknown`; `crates/capynote-history` owns native-only git history on `gix-object`, `gix-pack`, `gix-hash` and `gix-zlib` and never compiles for wasm32.
 - `packages/editor` owns the document model, `doc.json ↔ note.md`, DOM and editing in JS: whatever runs on every keystroke stays in JS.
 - The editor talks to its environment only through `NoteHost`; hosts (web, desktop, capy) just move bytes and add `actions`.
-- The format always runs in WASM, on desktop too; binaries cross as `Uint8Array`/`Blob`, never base64 or JSON.
+- The format always runs in WASM, on desktop too; history exists only in native hosts and the web build keeps `history.bundle` as untouched opaque bytes. Binaries cross as `Uint8Array`/`Blob`, never base64 or JSON.
 - Heavy pieces (WASM, Excalidraw, Mermaid, image processing) load on first use; nothing touches the network after load.
 
 ## MUST
@@ -60,7 +61,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 - **Stable output:** same input + same clock → same bytes; golden tests inject a fixed clock. capy and capynote must stay byte-identical on capy's fixtures.
 - **Limits:** warning thresholds defined once in the core and read in JS through `limits()`; never copy a threshold into JS. Notes have no enforced limits; only device-safety checks block (unsafe paths, duplicates, insufficient free disk space, lying zip headers, writing over a newer version).
 - **No new block types:** new content (annotated images, diagrams) is an image chip with associated files.
-- **Core purity:** `capynote-core` never uses `std::fs`, network, `umask`, `/tmp`, `XDG_*` or hardcoded `/` separators; CI builds it for `wasm32-unknown-unknown`.
+- **Core purity:** `capynote-core` never uses `std::fs`, network, `umask`, `/tmp`, `XDG_*` or hardcoded `/` separators; CI builds it for `wasm32-unknown-unknown`. `capynote-history` is equally in-memory (bytes in/out), not compiled for `wasm32`, and `capynote-wasm` never depends on it or on any `gix-*` crate.
 - **Host boundary:** the editor never imports Tauri, capy or browser file APIs directly; a new capability goes through `NoteHost` in every host. Skill `cn-add-host-capability`.
 - **Untrusted input:** zips, bundles, SVG, `.excalidraw` and pasted content follow `.docs/security.md`; SVG is always shown as `<img>` from a blob.
 - **Offline:** CSP allows no external origin; Excalidraw fonts/assets are served from the build (`EXCALIDRAW_ASSET_PATH`).
@@ -76,6 +77,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 - Write a note whose version is newer than the code supports.
 - Drop a field, block, chip or file the code does not understand.
 - Put format logic in a host, or host/OS logic in the core.
+- Add history functions to `capynote-wasm` or pull `gix-*` into the web/WASM build; the web build keeps `history.bundle` opaque.
 - Pass binary data as base64 or JSON between JS and WASM or over IPC.
 - Render raw SVG or HTML from a note or a paste inline in the DOM.
 - Make any network request after load, or load fonts/assets from a CDN.

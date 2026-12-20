@@ -612,6 +612,17 @@ fn inspect_warns_when_needed_memory_exceeds_half_available() {
 }
 
 #[test]
+fn inspect_warns_about_a_large_history_bundle_without_blocking() {
+    let mut bytes = stored_zip(&[("history.bundle", b"bundle")]);
+    let below = archive::inspect(&bytes).unwrap();
+    assert!(!below.warnings.iter().any(|w| w.contains("historial")), "{:?}", below.warnings);
+    patch_zip_entry_sizes(&mut bytes, "history.bundle", 51 * 1024 * 1024);
+    let info = archive::inspect(&bytes).unwrap();
+    assert!(info.warnings.iter().any(|w| w.contains("historial")), "{:?}", info.warnings);
+    assert_eq!(info.warnings.len(), 1, "{:?}", info.warnings);
+}
+
+#[test]
 fn scanner_counts_values_blocks_table_cells_and_chips() {
     let doc = r#"{"version":3,"title":"T","blocks":[{"id":"b1","type":"paragraph","children":[{"type":"chip","id":"c1"}]},{"id":"b2","type":"table","rows":[[[],[],[]],[[],[]]]}]}"#;
     let stats = archive::scan_json_bytes(doc.as_bytes(), "doc.json").unwrap();
@@ -774,6 +785,7 @@ fn limits_exposes_every_threshold_and_extension_list() {
     assert_eq!(limits.max_archive_bytes, MAX_ARCHIVE_BYTES);
     assert_eq!(limits.max_uncompressed_bytes, MAX_UNCOMPRESSED_BYTES);
     assert_eq!(limits.max_compression_ratio, MAX_COMPRESSION_RATIO);
+    assert_eq!(limits.max_history_bundle_bytes, archive::MAX_HISTORY_BUNDLE_BYTES);
     assert_eq!(limits.image_exts, IMAGE_EXTS);
     assert_eq!(limits.video_exts, VIDEO_EXTS);
     assert_eq!(limits.audio_exts, AUDIO_EXTS);
@@ -785,6 +797,7 @@ fn limits_exposes_every_threshold_and_extension_list() {
     assert_eq!(value["maxDocVersion"], MAX_DOC_VERSION);
     assert_eq!(value["maxDocJsonVersion"], MAX_DOC_VERSION);
     assert_eq!(value["maxCompressionRatio"], MAX_COMPRESSION_RATIO);
+    assert_eq!(value["maxHistoryBundleBytes"], archive::MAX_HISTORY_BUNDLE_BYTES);
     assert_eq!(value["imageExts"], json!(IMAGE_EXTS));
     assert_eq!(value["videoExts"], json!(VIDEO_EXTS));
     assert_eq!(value["audioExts"], json!(AUDIO_EXTS));

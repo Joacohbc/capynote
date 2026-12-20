@@ -47,9 +47,10 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Build del frontend | `pnpm build` | Compila cada paquete; `packages/editor` deja `dist/` y `packages/core-wasm` genera `pkg/`. |
 | Build de bindings WASM | `pnpm --filter capynote-core-wasm build` | Compila `capynote-wasm` a wasm32 release, corre `wasm-bindgen --target web` en `packages/core-wasm/pkg/` y `wasm-opt -Oz` si hay binaryen 134+; informa tamaño crudo y gzip. |
 | Tests de bindings WASM | `pnpm --filter capynote-core-wasm test` | Vitest en Node sobre el WASM ya construido; requiere el build anterior. |
-| Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p capynote-core` o `cargo test -p capynote-wasm`. |
+| Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p capynote-core`, `cargo test -p capynote-history` o `cargo test -p capynote-wasm`; los tests de historial que usan el CLI `git` se saltan con aviso si falta. |
 | Lint de Rust | `cargo clippy --workspace -- -D warnings` | También `cargo fmt --all --check`. |
 | Core en WASM | `cargo check -p capynote-core --target wasm32-unknown-unknown` | Comprueba que el core no usa nada incompatible con WASM. |
+| Árbol WASM sin historial | `cargo tree -p capynote-wasm --target wasm32-unknown-unknown` | No debe incluir ningún crate `gix-*`; el historial vive solo en `capynote-history` nativo. |
 
 `target/`, `node_modules/`, `dist/` y `pkg/` son generados y no se commitean. macOS y Windows se validan en CI; en local se prueba Linux.
 

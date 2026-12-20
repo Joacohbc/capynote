@@ -194,8 +194,7 @@ fn cases() -> Vec<Case> {
         "title": "Con historial",
         "blocks": [{ "id": "b1", "type": "paragraph", "children": [{ "type": "text", "text": "Con historial." }] }]
     }));
-    let mut bundle = b"# v2 git bundle\n0000000000000000000000000000000000000000 refs/heads/main\n\nPACK\x00\x00\x00\x02\x00\x00\x00\x01".to_vec();
-    bundle.extend((0u8..=63).map(|i| i.wrapping_mul(5)));
+    let bundle = capy_history_bundle(&history_doc);
     fixtures.push(Case {
         name: "v3-history",
         title: "Con historial",
@@ -208,6 +207,42 @@ fn cases() -> Vec<Case> {
     });
 
     fixtures
+}
+
+/// Real `history.bundle` made by capy's own `history::checkpoint` and `history::export` with two
+/// commits: an older draft and the fixture's current document and markdown.
+fn capy_history_bundle(current_doc: &str) -> Vec<u8> {
+    let root = std::env::temp_dir().join(format!("capy-history-fixture-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let stage = root.join("stage");
+    let repo = stage.join("repo");
+    fs::create_dir_all(stage.join("assets")).unwrap();
+    let first_doc = pretty(json!({
+        "version": 3,
+        "title": "Borrador",
+        "blocks": [{ "id": "b1", "type": "paragraph", "children": [{ "type": "text", "text": "Primera versión." }] }]
+    }));
+    let first = Payload {
+        markdown: "# Borrador\n\nPrimera versión.\n".into(),
+        doc_json: first_doc,
+        meta: r#"{"version":3,"title":"Borrador"}"#.into(),
+        title: "Borrador".into(),
+        assets: Vec::new(),
+    };
+    capy_note::history::checkpoint(&repo, &stage, &first, "Primera versión").unwrap();
+    let second = Payload {
+        markdown: "# Con historial\n\nCon historial.\n".into(),
+        doc_json: current_doc.into(),
+        meta: r#"{"version":3,"title":"Con historial"}"#.into(),
+        title: "Con historial".into(),
+        assets: Vec::new(),
+    };
+    capy_note::history::checkpoint(&repo, &stage, &second, "Con historial").unwrap();
+    let out = root.join("history.bundle");
+    assert!(capy_note::history::export(&repo, &out).unwrap());
+    let bytes = fs::read(&out).unwrap();
+    let _ = fs::remove_dir_all(&root);
+    bytes
 }
 
 fn read_updated_at(bytes: &[u8]) -> u64 {

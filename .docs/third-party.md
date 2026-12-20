@@ -8,7 +8,7 @@ capy es el proyecto del mismo autor y la implementación de referencia del forma
 
 | Origen en capy | Destino en capynote | Cuándo | Licencia |
 | --- | --- | --- | --- |
-| `crates/capy-note` (`archive.rs`, `history.rs`, `lib.rs`) | `crates/capynote-core` | S1 y S2 | MIT (relicenciado por el mismo autor) |
+| `crates/capy-note` (`archive.rs`, `history.rs`, `lib.rs`) | `crates/capynote-core` (archivo y límites) y `crates/capynote-history` (semántica del historial, commit, meta y trailers) | S1 y S2 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/doc.js` | `packages/editor/src/...` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/dom.js` | `packages/editor/src/...` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/editing.js` | `packages/editor/src/...` | S4 | MIT (relicenciado por el mismo autor) |
@@ -69,9 +69,62 @@ Inventario obtenido con `cargo tree -p capynote-core -e normal` (nativo y `wasm3
 | `derive_arbitrary` | 1.5.0 | MIT OR Apache-2.0 | Opcional transitiva de `arbitrary`, no activa |
 | `crossbeam-utils` | 0.8.23 | MIT OR Apache-2.0 | Opcional de `zip` en el lock, no activa |
 
-## 4. Dependencias agregadas en S3
+## 4. Dependencias agregadas en S2
 
-Versiones resueltas en `Cargo.lock`. `capynote-wasm` agrega `wasm-bindgen`, `js-sys`, `serde` y `serde_json` (estos dos últimos ya estaban en S1) y usa `zip` como dependencia de desarrollo para los tests del glue; `capynote-core` no cambia. `wasm-bindgen-cli` y `wasm-opt` se usan solo al compilar dentro del devcontainer y no se distribuyen.
+Versiones resueltas en `Cargo.lock`. El crate nativo `capynote-history` agrega solo crates de gitoxide, fijados a versiones exactas, con `default-features = false` y la feature `sha1` en `gix-hash` y `gix-pack` (sin crate `gix` ni CLI `git`); no se compilan en `wasm32` ni entran en el build web. `gix-pack` no activa `streaming-input`, `generate` ni `wasm`. El MSRV efectivo es Rust 1.95 (lo fijan `gix-hash`, `gix-object`, `gix-pack`, `gix-parallel`, `lock_api 0.5`, `parking_lot 0.13` y `faster-hex`); el toolchain del contenedor lo cumple.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `gix-hash` | 0.29.0 | MIT OR Apache-2.0 | Ids SHA-1 de objetos y hasher del trailer (`sha1`) |
+| `gix-object` | 0.67.0 | MIT OR Apache-2.0 | Objetos git, `compute_hash`, `Kind` y `TreeRefIter` prestado |
+| `gix-pack` | 0.78.0 | MIT OR Apache-2.0 | Lectura de pack v2: `data::File`, `decode_entry`, cabeceras de entrada (`sha1`) |
+| `gix-zlib` | 0.4.1 | MIT OR Apache-2.0 | Deflate e inflate en streaming sobre `zlib-rs` |
+
+### Transitivas de `capynote-history`
+
+Inventario obtenido con `cargo tree -p capynote-history -e normal,build` y licencias de `cargo metadata --format-version 1 --locked`. Las versiones son las de `Cargo.lock`; las compartidas con S1 (`serde*`, `itoa`, `memchr`, `zmij`, `flate2`, `miniz_oxide`, `adler2`, `simd-adler32`, `zopfli`, `bumpalo`, `log`, `crc32fast`, `cfg-if`, `indexmap`, `equivalent`, `hashbrown`, `proc-macro2`, `quote`, `syn` y `unicode-ident`) ya figuran en §3.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `gix-actor` | 0.45.0 | MIT OR Apache-2.0 | Firmas de autor y committer de `gix-object` |
+| `gix-chunk` | 0.10.2 | MIT OR Apache-2.0 | Chunks de packs e índices de `gix-pack` |
+| `gix-date` | 0.19.0 | MIT OR Apache-2.0 | Fechas de commits de `gix-object` |
+| `gix-error` | 0.5.3 | MIT OR Apache-2.0 | Errores de los crates gix |
+| `gix-hashtable` | 0.19.0 | MIT OR Apache-2.0 | Tablas de objetos de `gix-object` |
+| `gix-macros` | 0.2.2 | MIT OR Apache-2.0 | Proc-macro de gix |
+| `gix-parallel` | 0.50.2 | MIT OR Apache-2.0 | Paralelismo de `gix-pack` |
+| `gix-path` | 0.14.2 | MIT OR Apache-2.0 | Utilidades de rutas de `gix-pack` |
+| `gix-trace` | 0.3.2 | MIT OR Apache-2.0 | Trazas de gix |
+| `gix-utils` | 0.5.3 | MIT OR Apache-2.0 | Utilidades de gix |
+| `gix-validate` | 0.13.2 | MIT OR Apache-2.0 | Validación de `gix-object` |
+| `bstr` | 1.14.0 | MIT OR Apache-2.0 | Cadenas de bytes de `gix-object` y `gix-error` |
+| `faster-hex` | 2.1.0 | MIT | Decodificación hexadecimal de `gix-hash` |
+| `fastrand` | 2.5.0 | Apache-2.0 OR MIT | Aleatoriedad de `gix-utils` |
+| `getrandom` | 0.4.4 | MIT OR Apache-2.0 | Aleatoriedad del sistema de `gix-utils` |
+| `jiff` | 1.1.1 | Unlicense OR MIT | Fechas de `gix-date` |
+| `jiff-core` | 1.1.1 | Unlicense OR MIT | Núcleo de `jiff` |
+| `libc` | 0.2.192 | MIT OR Apache-2.0 | Llamadas al sistema de `getrandom`, `memmap2` y `parking_lot_core` |
+| `lock_api` | 0.4.14 | MIT OR Apache-2.0 | Candados de `parking_lot 0.12` (`prodash`) |
+| `lock_api` | 0.5.0 | MIT OR Apache-2.0 | Candados de `parking_lot 0.13` (`gix-hashtable`) |
+| `memmap2` | 0.9.12 | MIT OR Apache-2.0 | Mapeo de archivos de pack de `gix-pack` |
+| `parking_lot` | 0.12.5 | MIT OR Apache-2.0 | Sincronización de `prodash` |
+| `parking_lot` | 0.13.0 | MIT OR Apache-2.0 | Sincronización de `gix-hashtable` |
+| `parking_lot_core` | 0.9.12 | MIT OR Apache-2.0 | Núcleo de `parking_lot 0.12` |
+| `parking_lot_core` | 0.10.0 | MIT OR Apache-2.0 | Núcleo de `parking_lot 0.13` |
+| `prodash` | 31.0.1 | MIT | Progreso de `gix-utils` |
+| `regex-automata` | 0.4.19 | MIT OR Apache-2.0 | Búsqueda de `bstr` |
+| `scopeguard` | 1.2.0 | MIT OR Apache-2.0 | Guardas de `lock_api` |
+| `sha1dc` | 0.1.5 | MIT OR Apache-2.0 | SHA-1 con detección de colisiones de `gix-hash` |
+| `smallvec` | 1.16.7 | MIT OR Apache-2.0 | Arreglos pequeños de `gix-object` y `gix-pack` |
+| `tinyvec` | 1.13.3 | Zlib OR Apache-2.0 OR MIT | Arreglos pequeños de `unicode-normalization` |
+| `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | Normalización de `gix-utils` |
+| `zlib-rs` | 0.6.10 | Zlib | Deflate e inflate de `gix-zlib` |
+
+`Cargo.lock` también resuelve crates opcionales o de otras plataformas que no se activan en Linux nativo con estas features: `bitflags` 1.3.2 y 2.13.2 (MIT/Apache-2.0), `defmt` 0.3.101 y 1.2.0 con `defmt-macros` y `defmt-parser` (MIT OR Apache-2.0), `jiff-static` 1.1.1, `jiff-tzdb` 1.0.0 y `jiff-tzdb-platform` 1.0.0 (Unlicense OR MIT), `portable-atomic` 1.15.0 y `portable-atomic-util` 2.2.8 (Apache-2.0 OR MIT), `r-efi` 7.2.0 (MIT OR Apache-2.0 OR LGPL-2.1-or-later), `redox_syscall` 0.5.18 y 0.9.5 (MIT), `thiserror` 2.0.21 y `thiserror-impl` 2.0.21 (MIT OR Apache-2.0), `windows-link` 0.2.1 y `windows-sys` 0.61.2 (MIT OR Apache-2.0) y `winreg` 0.56.0 (MIT).
+
+## 5. Dependencias agregadas en S3
+
+Versiones resueltas en `Cargo.lock`. `capynote-wasm` agrega `wasm-bindgen`, `js-sys`, `serde` y `serde_json` (estos dos últimos ya estaban en S1) y usa `zip` como dependencia de desarrollo para los tests del glue; `capynote-core` no cambia en S3. `wasm-bindgen-cli` y `wasm-opt` se usan solo al compilar dentro del devcontainer y no se distribuyen.
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 # Testing
 
-> **Estado:** S0 deja el workspace y las suites mínimas; S1 suma las pruebas unitarias y golden de `capynote-core` y sus fixtures de capy; S3 suma las bindings WASM probadas en Node con Vitest. Esta es la estrategia que cada punto del [roadmap](roadmap.md) tiene que cumplir; los comandos están en [dev-environment.md](dev-environment.md).
+> **Estado:** S0 deja el workspace y las suites mínimas; S1 suma las pruebas unitarias y golden de `capynote-core` y sus fixtures de capy; S2 suma el historial nativo en `capynote-history` con pruebas unitarias, de lector no confiable e integración con el CLI `git`; S3 suma las bindings WASM probadas en Node con Vitest. Esta es la estrategia que cada punto del [roadmap](roadmap.md) tiene que cumplir; los comandos están en [dev-environment.md](dev-environment.md).
 
 Todo se compila y prueba dentro del devcontainer; nada se instala en el host. macOS y Windows se prueban en CI.
 
@@ -11,8 +11,8 @@ Todo se compila y prueba dentro del devcontainer; nada se instala en el host. ma
 | Core: zip | Unit (`cargo test`) | Ida y vuelta, rutas que escapan, límites, archivos `stored`/deflate |
 | Core: compatibilidad | Unit | Las 5 reglas de [format.md §4](format.md#4-reglas-de-compatibilidad): versión futura en solo lectura, campos desconocidos de bloques y chips, archivos asociados conservados, avisos que no bloquean y bloqueos de seguridad |
 | Core: salida estable | Golden, reloj fijo | Los fixtures de capy salen byte-idénticos |
-| Core: historial | Unit + `git` real en el devcontainer | Checkpoint, ir y rehacer, recorte a 80, tope de tamaño, trailers; el bundle pasa `git bundle verify` y `git clone`; un bundle de capy se importa |
-| Core en WASM | Unit en Rust + Vitest en Node | El glue de `capynote-wasm` en Rust nativo; el paquete `core-wasm` carga el WASM compilado y prueba fixtures golden (pack byte a byte y open), v5 solo lectura, cabecera zip que miente y `sourceVersion` faltante en pack |
+| Core: historial (`capynote-history`, nativo) | Unit + `git` real en el devcontainer (se salta con aviso si falta `git`) | Checkpoint, identidad/fechas/formato de commits y meta del historial, salto y rehacer, `main ≠ tip`, recorte a 80 con paridad exacta contra el algoritmo de capy en 85 commits, trailers, paridad del id de árbol del fixture `v3-history` (`962d566…`), reutilización de bytes comprimidos con contador (solo se descomprimen objetos nuevos), importación de bundles de git de 20 commits con deltas OFS y REF cuyos objetos coinciden con `git cat-file`, reimportación sin descomprimir y `git bundle verify`/`git clone` del bundle propio; lector no confiable (pack truncado, trailer falso, delta fuera de rango, ciclo de deltas, tamaño declarado enorme, presupuesto de memoria, árbol con entrada prohibida/desorden/duplicada; errores en español sin `panic`) y 400 commits que comparten un árbol `assets` de 100 000 entradas terminan rápido |
+| Core en WASM | Unit en Rust + Vitest en Node | El glue de `capynote-wasm` en Rust nativo; el paquete `core-wasm` carga el WASM compilado y prueba fixtures golden (pack byte a byte y open), v5 solo lectura, cabecera zip que miente, presupuesto de memoria, `sourceVersion` faltante en pack, `limits` con `maxHistoryBundleBytes` y el bundle de `v3-history` como bytes opacos; no hay funciones de historial en la API JS |
 | Editor | Vitest + happy-dom | `doc.json ↔ DOM`, golden completo de `note.md` y `doc.json`, pegar, autoformato, deshacer |
 | Hosts | Vitest con un `NoteHost` falso | El editor no llama a nada fuera de `NoteHost` |
 | Offline | Navegador con la red cortada | Abrir, editar y guardar (y, desde N4, un diagrama) sin peticiones externas |
@@ -32,11 +32,11 @@ Los fixtures viven en `crates/capynote-core/tests/fixtures/<caso>/` y los gener�
 - `input.json` guarda las entradas exactas de `pack`: `markdown`, `docJson`, `meta`, `title`, `sourceVersion`, `clockMs` (`1700000000000`) y la lista de adjuntos con su `exportName` y archivo lateral; `bundleFile` es opcional.
 - `files/` tiene los bytes laterales de los adjuntos y del bundle.
 - `expected.capynote` es el zip que produce capy con ese reloj fijo.
-- Casos: `v3-text`, `v3-images` (dos imágenes), `v4-media` (video y audio), `v4-associated` (chip con archivos asociados, campos desconocidos en bloque, chip, doc y `meta.json`) y `v3-history` (con `history.bundle` opaco).
+- Casos: `v3-text`, `v3-images` (dos imágenes), `v4-media` (video y audio), `v4-associated` (chip con archivos asociados, campos desconocidos en bloque, chip, doc y `meta.json`) y `v3-history` (con un `history.bundle` real de dos commits, «Primera versión» y «Con historial», generado por capy con `history::checkpoint` y `history::export` en `74fc330`; su `expected.capynote` se regeneró con el reloj fijo).
 
 `crates/capynote-core/tests/golden.rs` empaqueta las mismas entradas con `pack(input, clockMs)`, compara los bytes contra `expected.capynote` y abre cada fixture para comprobar que devuelve `markdown`, `doc_json`, `meta` fusionado, adjuntos y la entrada de `history.bundle`; el bundle se lee a demanda con `bundle_bytes` y tiene que coincidir byte a byte.
 
-El generador se guarda como texto no compilado en `crates/capynote-core/tests/fixtures/GENERATOR.rs.txt`, sin rutas de la máquina, para poder repetir la generación.
+El generador se guarda como texto no compilado en `crates/capynote-core/tests/fixtures/GENERATOR.rs.txt`, sin rutas de la máquina, para poder repetir la generación. El bundle de `v3-history` queda registrado una sola vez: lo creó capy con su reloj real y fijar `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE` cambiaría los ids de commit y los bytes del fixture, así que no se regenera byte a byte con fechas fijas.
 
 Para regenerarlos (sin modificar archivos versionados de capy):
 
@@ -51,6 +51,6 @@ Para regenerarlos (sin modificar archivos versionados de capy):
 
 1. `pnpm install` en la raíz.
 2. `pnpm --filter capynote-core-wasm build` compila `cargo build --target wasm32-unknown-unknown --release -p capynote-wasm`, verifica que `wasm-bindgen --version` coincida con `Cargo.lock`, ejecuta `wasm-bindgen --target web` en `packages/core-wasm/pkg/` y pasa `wasm-opt -Oz` si hay binaryen 134 o posterior; informa el tamaño crudo y gzip y falla si supera 300 KB gzip.
-3. `pnpm --filter capynote-core-wasm test` carga `pkg/capynote_core_wasm_bg.wasm` en Node y prueba los cinco fixtures golden (`v3-text`, `v3-images`, `v4-media`, `v4-associated`, `v3-history`), la ruta de solo lectura de una nota v5, la cabecera zip que miente, el presupuesto de memoria y el tope de búfer, `sourceVersion` faltante en `pack`, los límites y los umbrales. Los tests de `budget.js` simulan un WASM con topes chicos y comprueban que el wrapper rechaza antes de llamar a WASM sin copiar nada. El glue de `crates/capynote-wasm` prueba el presupuesto y el tope de búfer con un zip sintético y topes inyectables.
+3. `pnpm --filter capynote-core-wasm test` carga `pkg/capynote_core_wasm_bg.wasm` en Node y prueba los cinco fixtures golden (`v3-text`, `v3-images`, `v4-media`, `v4-associated`, `v3-history`), la ruta de solo lectura de una nota v5, la cabecera zip que miente, el presupuesto de memoria y el tope de búfer, `sourceVersion` faltante en `pack`, los límites y los umbrales. Los tests de `budget.js` simulan un WASM con topes chicos y comprueban que el wrapper rechaza antes de llamar a WASM sin copiar nada. El glue de `crates/capynote-wasm` prueba el presupuesto y el tope de búfer con un zip sintético y topes inyectables. El árbol de dependencias de `capynote-wasm` para `wasm32-unknown-unknown` no incluye ningún crate `gix-*` (`cargo tree -p capynote-wasm --target wasm32-unknown-unknown`).
 
 Desde la raíz, `pnpm -r build && pnpm -r test` construye y prueba todos los paquetes en ese orden. Los archivos generados de `packages/core-wasm/pkg/` quedan ignorados por git.

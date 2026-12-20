@@ -6,8 +6,9 @@ Se aplican los principios de `hbc-code-design`: código autoexplicativo, nombres
 
 | Capa | Qué va | Qué no va |
 | --- | --- | --- |
-| `crates/capynote-core` | Formato, límites, compatibilidad, historial, con tests | `std::fs`, red, rutas del SO, `wasm-bindgen` |
-| `crates/capynote-wasm` | Funciones finas que convierten tipos JS ↔ Rust | Lógica (va al core) |
+| `crates/capynote-core` | Formato, límites, compatibilidad, forma del árbol del historial, con tests | `std::fs`, red, rutas del SO, `wasm-bindgen` |
+| `crates/capynote-history` | Historial git nativo en memoria sobre los crates `gix-object`, `gix-pack`, `gix-hash` y `gix-zlib`, con tests | `std::fs`, red, proceso, reloj, rutas del SO, `wasm32` |
+| `crates/capynote-wasm` | Funciones finas que convierten tipos JS ↔ Rust | Lógica (va al core), historial |
 | `packages/editor/src/**/*.js` | Lógica pura del editor (modelo, markdown, DOM, pegar) con `*.test.js` al lado | Acceso al host fuera de `NoteHost` |
 | `packages/editor/src/**/*.svelte` | Vistas: estado local, eventos | Reglas del formato |
 | `apps/*` | Un host: implementa `NoteHost` y nada más | Lógica del formato o del editor |

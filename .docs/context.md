@@ -13,11 +13,14 @@ Vocabulario propio de capynote. Cada término tiene un único significado y el c
 | Límites | `limits()` | Umbrales de aviso de bloques, caracteres, adjuntos, tablas y tamaño; no bloquean. Solo bloquean las comprobaciones de seguridad del dispositivo. Su único dueño es el core. |
 | Salida estable | golden tests | Misma entrada y mismo reloj → mismos bytes. |
 | Staging | — | Carpeta (escritorio, capy) u OPFS (web) donde vive una nota abierta: adjuntos, borrador e historial. |
-| Checkpoint | commit en el historial | Versión guardada tras 700 ms sin escribir o una acción estructural. Máximo 80. |
+| Checkpoint | commit en el historial | Versión guardada tras 700 ms sin escribir o una acción estructural. Máximo 80; el recorte replica a capy y N3 lo ajustará para conservar los trailers. |
 | Checkpoint por adjunto | trailer `Asset: <chip id>` | Checkpoint que solo cambia un adjunto; se puede restaurar sin mover el texto. |
-| Bundle | `history.bundle` | `git bundle` v2 con el historial, dentro del zip. |
-| Core | `crates/capynote-core` | Zip, límites, compatibilidad e historial en Rust, nativo y WASM. |
-| Bindings WASM | `crates/capynote-wasm` + `packages/core-wasm` | Capa fina con `wasm-bindgen` (objetivo `web`, módulo ES) que expone el core a JS; los binarios cruzan como `Uint8Array`. |
+| Trailer | bloque final `Clave: valor` del mensaje | Metadatos del commit como `Asset: <chip id>`; `parse_trailers`/`format_trailers` los leen y escriben y `status` los expone. |
+| Historial nativo | `crates/capynote-history` | Historial git en memoria solo para hosts nativos sobre `gix-object`, `gix-pack`, `gix-hash` y `gix-zlib` (sin crate `gix` ni CLI `git`); refs `main` y `refs/capy/tip`, bundle v2, recorte a 80 y lector no confiable acotado; no compila en `wasm32`. |
+| Bundle | `history.bundle` | `git bundle` v2 con el historial, dentro del zip: cabecera `HEAD` = `main`, `refs/heads/main`, `refs/capy/tip`, pack y trailer SHA-1. Tope de aviso de 50 MB expuesto en `limits()`; el build web lo conserva opaco byte a byte. |
+| Estimación de historial | `history_needs` | Cuenta objetos, bytes resultantes y `payloadBytes` inflados de un bundle sin materializarlo, para que el host sume el historial a su presupuesto de memoria y disco. |
+| Core | `crates/capynote-core` | Zip, límites, compatibilidad, estimación de memoria y validación de la forma del árbol del historial en Rust, nativo y WASM. |
+| Bindings WASM | `crates/capynote-wasm` + `packages/core-wasm` | Capa fina con `wasm-bindgen` (objetivo `web`, módulo ES) que expone el core a JS; los binarios cruzan como `Uint8Array`; el historial viaja como bundle opaco por índice y no hay funciones de historial. |
 | Editor | `packages/editor` | UI Svelte con el modelo del documento y el markdown. |
 | Host | `NoteHost` | Entorno del editor (web, escritorio o capy): mueve bytes y aporta portapapeles, diálogos y acciones ([architecture.md §3](architecture.md#3-notehost)). |
 | Punto | C1, S0–S8, N1–N5 | Unidad de trabajo del [roadmap](roadmap.md); se entrega como un PR. |

@@ -6,7 +6,7 @@ Editor de notas `.capynote`: texto con formato, tablas, imágenes, video, audio 
 - **Web sin servidor:** sitio estático o un único `capynote.html` que se abre con doble clic.
 - **capy:** el mismo editor como panel de notas.
 
-> **Estado:** workspace armado (S0), todavía sin código de funciones. El plan está en [`.docs/roadmap.md`](.docs/roadmap.md) y el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md).
+> **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2) y bindings WASM (S3); el editor (S4) todavía no existe. El plan está en [`.docs/roadmap.md`](.docs/roadmap.md) y el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md).
 
 ## Documentación
 

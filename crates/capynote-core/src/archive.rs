@@ -28,6 +28,8 @@ pub const MAX_ASSET_BYTES: u64 = 50 * 1024 * 1024;
 pub const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 pub const MAX_AUDIO_BYTES: u64 = 20 * 1024 * 1024;
 pub const MAX_COMPRESSION_RATIO: u64 = 100;
+/// Warning threshold for `history.bundle`; history never rejects or compacts a note because of it.
+pub const MAX_HISTORY_BUNDLE_BYTES: u64 = 50 * 1024 * 1024;
 
 pub const IMAGE_EXTS: [&str; 7] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"];
 /// Video and audio make a note format version 4 ([format.md §2](../../../.docs/format.md#2-versiones)).
@@ -59,6 +61,7 @@ pub struct Limits {
     pub max_archive_bytes: u64,
     pub max_uncompressed_bytes: u64,
     pub max_compression_ratio: u64,
+    pub max_history_bundle_bytes: u64,
     pub image_exts: Vec<String>,
     pub video_exts: Vec<String>,
     pub audio_exts: Vec<String>,
@@ -87,6 +90,7 @@ pub fn limits() -> Limits {
         max_archive_bytes: MAX_ARCHIVE_BYTES,
         max_uncompressed_bytes: MAX_UNCOMPRESSED_BYTES,
         max_compression_ratio: MAX_COMPRESSION_RATIO,
+        max_history_bundle_bytes: MAX_HISTORY_BUNDLE_BYTES,
         image_exts: string_list(&IMAGE_EXTS),
         video_exts: string_list(&VIDEO_EXTS),
         audio_exts: string_list(&AUDIO_EXTS),
@@ -2006,6 +2010,7 @@ fn inspect_zip<R: Read + Seek>(mut zip: ZipArchive<R>, memory: impl FnOnce() -> 
     let mut largest = LargestAsset::default();
     let mut asset_count = 0usize;
     let mut doc_declared = None;
+    let mut history_declared = 0u64;
     let mut file_warnings = Vec::new();
     for i in 0..entries {
         let entry = zip.by_index_raw(i).map_err(|e| e.to_string())?;
@@ -2022,6 +2027,7 @@ fn inspect_zip<R: Read + Seek>(mut zip: ZipArchive<R>, memory: impl FnOnce() -> 
                 "meta.json" => meta_declared = meta_declared.saturating_add(bytes),
                 "doc.json" => doc_declared = Some(bytes),
                 "note.md" => markdown_declared = markdown_declared.saturating_add(bytes),
+                "history.bundle" => history_declared = history_declared.saturating_add(bytes),
                 _ => {}
             }
         }
@@ -2074,6 +2080,12 @@ fn inspect_zip<R: Read + Seek>(mut zip: ZipArchive<R>, memory: impl FnOnce() -> 
     }
     if uncompressed_bytes > MAX_UNCOMPRESSED_BYTES {
         warnings.push(format!("La nota descomprimida supera el umbral de {} MB.", MAX_UNCOMPRESSED_BYTES / 1024 / 1024));
+    }
+    if history_declared > MAX_HISTORY_BUNDLE_BYTES {
+        warnings.push(format!(
+            "El historial supera el umbral de {} MB y se conserva sin recortar.",
+            MAX_HISTORY_BUNDLE_BYTES / 1024 / 1024
+        ));
     }
     if let Some(warning) = memory_warning {
         warnings.push(warning);

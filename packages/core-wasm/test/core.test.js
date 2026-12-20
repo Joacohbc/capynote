@@ -242,6 +242,7 @@ describe("limits and thresholds", () => {
     expect(value.audioExts).toContain("opus");
     expect(value.alreadyCompressedExts).toContain("mp4");
     expect(value.maxImages).toBe(value.maxAssets);
+    expect(value.maxHistoryBundleBytes).toBe(50 * 1024 * 1024);
     expect(value.wasmMemoryBudget).toBe(3 * 1024 * 1024 * 1024);
     expect(value.wasmMaxBufferBytes).toBe(1024 * 1024 * 1024);
   });

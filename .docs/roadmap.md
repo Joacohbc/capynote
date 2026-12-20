@@ -8,7 +8,6 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 | Decisión | Bloquea |
 | --- | --- |
-| Historial: `gix-pack`/`gix-object` en WASM o git mínimo propio (≈800 líneas). Se decide con un spike de 1 día. | S2 |
 | Qué funciona desde `file://` en `capynote.html` (File System Access, portapapeles, OPFS) y qué cae al modo `<input type=file>` + descarga. | S5 |
 | Fuente CJK de Excalidraw (Xiaolai, varios MB) en `capynote.html`: recortada o la del sistema. | N4 |
 | Convertir imágenes a WebP/AVIF al insertarlas (opcional): lo que más achica una nota. | — |
@@ -17,13 +16,13 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Visión
 
-- v1: editor en web, escritorio y capy con el mismo código; copiar imagen, anotar imágenes e historial por adjunto.
+- v1: editor en web (vista y edición), escritorio y capy con el mismo código; historial solo en los hosts nativos (el web conserva `history.bundle` intacto como bytes opacos); copiar imagen, anotar imágenes e historial por adjunto.
 - Después de v1: diagramas con Excalidraw y diagramas Mermaid pegados.
 - Más adelante: cortar y comprimir video, grabar la pantalla (en web pediría `ffmpeg.wasm` o WebCodecs).
 
 ## Backlog
 
-Orden de dependencias: C2 (en paralelo) → (S2 ∥ S4) → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de S2 y N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: C2 (en paralelo) → S4 → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy
 
@@ -35,18 +34,17 @@ Orden de dependencias: C2 (en paralelo) → (S2 ∥ S4) → (S5 ∥ S6) → S7 �
 
 ### Migración
 
-- **S2 — Historial.** Spike y después el git mínimo: blob/tree/commit (SHA-1 + zlib con `miniz_oxide`), `main` y `refs/capy/tip`, trailers, recorte a 80 commits y tope de tamaño de `history.bundle` (aplasta primero las versiones intermedias de cada adjunto). Tests: un bundle propio pasa `git bundle verify` y `git clone`; un bundle de capy se importa. Las bindings WASM ya exponen el bundle como bytes opacos; el historial se suma cuando S2 esté listo.
 - **S4 — `packages/editor`.** Mover `doc/dom/editing.js` y partir `NotePanel.svelte` (1758 líneas) en editor, barra, historial y chips; `NoteHost` con `actions`; variables `--cn-*`; i18n `es`/`en`. Desde aquí se congela `app/src/notes` en capy salvo bugs, que se arreglan en los dos lados hasta S8.
-- **S5 — WebHost.** File System Access / `<input type=file>`, OPFS, PWA, Pages y `capynote.html` con CSP por hashes, `'wasm-unsafe-eval'` y `worker-src blob:`. (S4)
-- **S6 — DesktopHost Tauri.** Escritura atómica, diálogos, asociación de `.capynote` (con capy instalado, capynote es la app por defecto en Linux), `Cmd`/`Ctrl` y menú nativo de macOS, tabla de códecs por plataforma con aviso en la interfaz. (S4, en paralelo a S5)
-- **S7 — CI y releases.** Matriz `ubuntu`/`macos`/`windows`: tests del core, `wasm-pack test --headless`, build Tauri, `.exe`, `.AppImage`, `.app` en `.dmg`/`.zip` (universal), deploy a Pages. Bench: latencia de tecla, abrir y guardar 20 adjuntos / 250 MB, tiempo hasta poder escribir en `capynote.html`. (S5 + S6)
-- **S8 — capy consume capynote.** Core y editor por tag, historial del core, borrar duplicados (incluida la regla de límites en dos lugares), `CapyHost` fino, actualizar los docs de capy con una decisión nueva. (S7)
+- **S5 — WebHost.** File System Access / `<input type=file>`, OPFS, PWA, Pages y `capynote.html` con CSP por hashes, `'wasm-unsafe-eval'` y `worker-src blob:`. Sin historial: no hay checkpoints ni UI de historial; `history.bundle` se conserva byte a byte como bytes opacos. (S4)
+- **S6 — DesktopHost Tauri.** Escritura atómica, diálogos, asociación de `.capynote` (con capy instalado, capynote es la app por defecto en Linux), `Cmd`/`Ctrl` y menú nativo de macOS, tabla de códecs por plataforma con aviso en la interfaz. Host nativo del historial con `capynote-history`: checkpoints, salto, rehacer y exportación del bundle con presupuesto de memoria. (S4, en paralelo a S5)
+- **S7 — CI y releases.** Matriz `ubuntu`/`macos`/`windows`: tests del core, del historial nativo y de las bindings WASM, comprobar que el árbol de `capynote-wasm` para wasm32 no incluye `gix-*`, `wasm-pack test --headless`, build Tauri, `.exe`, `.AppImage`, `.app` en `.dmg`/`.zip` (universal), deploy a Pages. Bench: latencia de tecla, abrir y guardar 20 adjuntos / 250 MB, tiempo hasta poder escribir en `capynote.html`. (S5 + S6)
+- **S8 — capy consume capynote.** Core y editor por tag, historial nativo del core (`capynote-history`), borrar duplicados (incluida la regla de límites en dos lugares), `CapyHost` fino, actualizar los docs de capy con una decisión nueva (incluido el historial solo en hosts nativos y el aviso de 50 MB). (S7)
 
 ### Funciones nuevas (v1)
 
 - **N1 — Copiar imagen.** Botón en el chip, la vista previa y el visor. PNG (convierte con canvas si hace falta; si hay anotaciones, la versión aplanada). Web: `navigator.clipboard.write` con `ClipboardItem` solo en contexto seguro, si no el botón no aparece (tampoco en `capy-web` por IP sin HTTPS). Escritorio: `writeImage` de `tauri-plugin-clipboard-manager`. Se puede adelantar en capy. (S4)
 - **N2 — Anotar imágenes.** Svelte + `<canvas>` sin dependencias: flechas, rectángulos, texto, lápiz, pixelar, recortar, deshacer. El chip apunta al PNG aplanado; el original y las capas viajan como archivo asociado y campo del chip. Lo pesado en `OffscreenCanvas`/worker. Tests de capas, aplanado e ida y vuelta por una versión que no lo conoce. (C1, S4)
-- **N3 — Historial por adjunto.** Editar un adjunto crea su propio checkpoint («Editar imagen #3») con trailer `Asset: <chip id>` (el id, no `assets/NN-…`, que cambia al reordenar). Filtrar por adjunto y restaurar solo esa versión con un commit nuevo, sin mover el texto. El recorte y el tope conservan los trailers. (S2, N2)
+- **N3 — Historial por adjunto.** Editar un adjunto crea su propio checkpoint («Editar imagen #3») con trailer `Asset: <chip id>` (el id, no `assets/NN-…`, que cambia al reordenar). Filtrar por adjunto y restaurar solo esa versión con un commit nuevo, sin mover el texto. Al agregar N3, el recorte tendrá que conservar los trailers. (N2)
 
 ### Funciones nuevas (después de v1)
 
