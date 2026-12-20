@@ -23,12 +23,17 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: C1 → S0 → S1 → (S2 ∥ S3 ∥ S4) → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de S2 y N2; N4 y N5 después de v1.
+Orden de dependencias: C1 (y C2 en paralelo) → S0 → S1 → (S2 ∥ S3 ∥ S4) → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de S2 y N2; N4 y N5 después de v1.
 
 ### En capy
 
 - **C0 — PR pendiente.** Commit `74581ca` en capy (compatibilidad con un formato externo eliminada, golden test completo de `note.md`). Falta abrir el PR.
 - **C1 — Compatibilidad antes de todo.** Reglas 1, 2, 3 y 5 de [format.md §4](format.md#4-reglas-de-compatibilidad) y límites alineados entre `doc.js` y `archive.rs`, con tests en los dos lados. Así ningún capy instalado borra lo que agregue capynote. Se trabaja en una rama del checkout principal de capy (su devcontainer monta solo ese checkout).
+
+- **C2 — Tablas redimensionables.** En paralelo a C1.
+  - Visor de Markdown de capy: arrastrar el borde de un encabezado cambia el ancho de la columna (`table-layout: fixed` + `<colgroup>`, cálculo de anchos en un módulo puro con tests); doble clic vuelve a automático; también en la tabla expandida. Botón «Ajustar texto / Cortar» (cortar = una línea con «…» y el texto completo al pasar el mouse). Setting `markdown.tableCells` (`"wrap"` \| `"truncate"`) para el modo por defecto; anchos en el estado del panel, nunca en el `.md`.
+  - Notas: el bloque `table` guarda `colWidths` y `cellWrap` como campos propios (regla 2, sigue v3); `note.md` no cambia; deshacer los incluye. Llega a capynote con S4.
+  - Pasar por `t()` los botones de tabla de `NotePanel.svelte` («+ columna», «− columna»), hoy fijos.
 
 ### Migración
 
