@@ -6,6 +6,7 @@
 mod atomic;
 mod codecs;
 mod commands;
+mod locale;
 mod resources;
 mod state;
 
@@ -16,24 +17,25 @@ use commands::{
     app_info, clipboard_write_image, codec_table, discard_staged, document_bytes, document_close,
     document_new, document_open, document_prepare_save, document_save_bytes, draft_read,
     draft_save, file_pick_media, file_pick_open, file_pick_save, history_checkpoint,
-    history_export, history_jump, history_status, read_picked_file, read_staged_asset, stage_asset,
-    take_pending_open, trash_file,
+    history_export, history_jump, history_status, open_url, read_picked_file, read_staged_asset,
+    set_locale, stage_asset, take_pending_open, trash_file,
 };
 use state::AppState;
 
 #[cfg(target_os = "macos")]
-fn build_macos_menu(app: &tauri::App) -> tauri::Result<()> {
+fn build_macos_menu<M: tauri::Manager>(app: &M, locale: locale::Locale) -> tauri::Result<()> {
     use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-    let new_note = MenuItemBuilder::with_id("new", "Nueva nota")
+    let labels = locale.menu();
+    let new_note = MenuItemBuilder::with_id("new", labels.new_note)
         .accelerator("CmdOrCtrl+N")
         .build(app)?;
-    let open = MenuItemBuilder::with_id("open", "Abrir…")
+    let open = MenuItemBuilder::with_id("open", labels.open)
         .accelerator("CmdOrCtrl+O")
         .build(app)?;
-    let save = MenuItemBuilder::with_id("save", "Guardar")
+    let save = MenuItemBuilder::with_id("save", labels.save)
         .accelerator("CmdOrCtrl+S")
         .build(app)?;
-    let save_as = MenuItemBuilder::with_id("save-as", "Guardar como…")
+    let save_as = MenuItemBuilder::with_id("save-as", labels.save_as)
         .accelerator("CmdOrCtrl+Shift+S")
         .build(app)?;
 
@@ -52,7 +54,7 @@ fn build_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         .separator()
         .quit()
         .build()?;
-    let file_menu = SubmenuBuilder::new(app, "Archivo")
+    let file_menu = SubmenuBuilder::new(app, labels.file)
         .item(&new_note)
         .item(&open)
         .separator()
@@ -61,7 +63,7 @@ fn build_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         .separator()
         .close_window()
         .build()?;
-    let edit_menu = SubmenuBuilder::new(app, "Editar")
+    let edit_menu = SubmenuBuilder::new(app, labels.edit)
         .undo()
         .redo()
         .separator()
@@ -70,7 +72,7 @@ fn build_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         .paste()
         .select_all()
         .build()?;
-    let window_menu = SubmenuBuilder::new(app, "Ventana")
+    let window_menu = SubmenuBuilder::new(app, labels.window)
         .minimize()
         .maximize()
         .separator()
@@ -123,7 +125,9 @@ pub fn run() {
             history_jump,
             history_export,
             clipboard_write_image,
+            open_url,
             take_pending_open,
+            set_locale,
         ])
         .setup(|app| {
             let state = app.state::<Arc<AppState>>();
@@ -131,7 +135,7 @@ pub fn run() {
                 state.push_pending_open(path);
             }
             #[cfg(target_os = "macos")]
-            build_macos_menu(app)?;
+            build_macos_menu(app, locale::Locale::system())?;
             Ok(())
         })
         .on_menu_event(|app, event| {

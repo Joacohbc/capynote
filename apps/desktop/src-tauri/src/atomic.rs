@@ -70,7 +70,7 @@ fn create_temp(path: &Path) -> std::io::Result<File> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o644);
+        options.mode(0o600);
     }
     options.open(path)
 }
@@ -94,18 +94,50 @@ fn sync_parent(parent: &Path) {
     }
 }
 
-/// Writes `bytes` to a temporary file in the target's directory, fsyncs it and replaces `target`
-/// with an atomic rename. A failed write leaves the previous target intact and removes the temp.
-pub fn atomic_write(target: &Path, bytes: &[u8]) -> Result<(), String> {
+/// Writes bytes to a temporary file in the target's directory, fsyncs it and replaces `target`
+/// with an atomic rename. `write_inner` also preserves the existing user-file mode (Unix) or
+/// readonly attribute (Windows); a failed write leaves the previous target intact and removes
+/// the temp.
+fn write_inner(
+    target: &Path,
+    bytes: &[u8],
+    private: bool,
+    expected_check: Option<Option<&FileVersion>>,
+    before_rename: Option<&dyn Fn()>,
+) -> Result<(), String> {
     if target.is_dir() {
         return Err(format!(
             "no se puede escribir sobre una carpeta: {}",
             target.display()
         ));
     }
+    if let Some(expected) = expected_check {
+        check_expected_version(target, expected)?;
+    }
     let parent = target.parent().ok_or_else(|| "ruta inválida".to_string())?;
     fs::create_dir_all(parent)
         .map_err(|error| format!("no se puede crear la carpeta {}: {error}", parent.display()))?;
+    let existing_permissions = fs::metadata(target)
+        .ok()
+        .filter(|metadata| metadata.is_file())
+        .map(|metadata| metadata.permissions());
+    #[cfg(unix)]
+    let final_mode = {
+        use std::os::unix::fs::PermissionsExt;
+        if private {
+            0o600
+        } else {
+            existing_permissions
+                .as_ref()
+                .map(|permissions| permissions.mode() & 0o7777)
+                .unwrap_or(0o644)
+        }
+    };
+    #[cfg(windows)]
+    let existing_readonly = !private
+        && existing_permissions
+            .as_ref()
+            .is_some_and(|permissions| permissions.readonly());
     let temp = temp_path(target)?;
     let result = (|| -> Result<(), String> {
         let mut file = create_temp(&temp)
@@ -118,11 +150,34 @@ pub fn atomic_write(target: &Path, bytes: &[u8]) -> Result<(), String> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&temp, fs::Permissions::from_mode(0o644))
+            fs::set_permissions(&temp, fs::Permissions::from_mode(final_mode))
                 .map_err(|error| format!("no se pudieron fijar los permisos: {error}"))?;
+        }
+        if let Some(hook) = before_rename {
+            hook();
+        }
+        if let Some(expected) = expected_check {
+            check_expected_version(target, expected)?;
+        }
+        #[cfg(windows)]
+        if existing_readonly {
+            if let Ok(metadata) = fs::metadata(target) {
+                let mut permissions = metadata.permissions();
+                permissions.set_readonly(false);
+                let _ = fs::set_permissions(target, permissions);
+            }
         }
         replace_file(&temp, target)
             .map_err(|error| format!("no se pudo reemplazar la nota: {error}"))?;
+        #[cfg(windows)]
+        if existing_readonly {
+            if let Ok(metadata) = fs::metadata(target) {
+                let mut permissions = metadata.permissions();
+                permissions.set_readonly(true);
+                fs::set_permissions(target, permissions)
+                    .map_err(|error| format!("no se pudieron fijar los permisos: {error}"))?;
+            }
+        }
         sync_parent(parent);
         Ok(())
     })();
@@ -130,6 +185,23 @@ pub fn atomic_write(target: &Path, bytes: &[u8]) -> Result<(), String> {
         let _ = fs::remove_file(&temp);
     }
     result
+}
+
+/// Like [`write_inner`] but for private staging/drafts files: new files are created `0600` on
+/// Unix (and stay `0600` when replaced).
+pub fn atomic_write_private(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_inner(target, bytes, true, None, None)
+}
+
+/// Atomic save of a user note: re-checks the expected `(mtime, hash)` both before writing and
+/// right before the rename, so a change on disk between the initial check and the replace is
+/// never overwritten.
+pub fn atomic_write_expected(
+    target: &Path,
+    bytes: &[u8],
+    expected: Option<&FileVersion>,
+) -> Result<(), String> {
+    write_inner(target, bytes, false, Some(expected), None)
 }
 
 /// Refuses to overwrite a file whose current `(mtime, hash)` differs from `expected`
@@ -177,6 +249,10 @@ mod tests {
         let mut bytes = Vec::new();
         File::open(path).unwrap().read_to_end(&mut bytes).unwrap();
         bytes
+    }
+
+    fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+        write_inner(path, bytes, false, None, None)
     }
 
     #[test]
@@ -257,6 +333,57 @@ mod tests {
         };
         let error = check_expected_version(&missing, Some(&expected)).unwrap_err();
         assert!(error.contains("ya no está"), "{error}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn checked_write_rechecks_the_expected_version_right_before_rename() {
+        let dir = temp_dir("atomic-recheck");
+        let target = dir.join("nota.capynote");
+        fs::write(&target, b"original").unwrap();
+        let version = file_version(&target).unwrap();
+        let error = write_inner(
+            &target,
+            b"nueva",
+            false,
+            Some(Some(&version)),
+            Some(&|| {
+                fs::write(&target, b"cambiada por otra app").unwrap();
+            }),
+        )
+        .unwrap_err();
+        assert!(error.contains("cambió"), "{error}");
+        assert_eq!(read(&target), b"cambiada por otra app");
+        let temps: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(".tmp."))
+            .collect();
+        assert!(temps.is_empty(), "{temps:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_preserves_existing_mode_and_private_files_are_0600() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("atomic-mode");
+        let target = dir.join("nota.capynote");
+        fs::write(&target, b"uno").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
+        atomic_write(&target, b"dos").unwrap();
+        assert_eq!(fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o640);
+        assert_eq!(read(&target), b"dos");
+
+        let fresh = dir.join("nueva.capynote");
+        atomic_write(&fresh, b"tres").unwrap();
+        assert_eq!(fs::metadata(&fresh).unwrap().permissions().mode() & 0o777, 0o644);
+
+        let private = dir.join("privada.json");
+        atomic_write_private(&private, b"secreto").unwrap();
+        assert_eq!(fs::metadata(&private).unwrap().permissions().mode() & 0o777, 0o600);
+        atomic_write_private(&private, b"otro").unwrap();
+        assert_eq!(fs::metadata(&private).unwrap().permissions().mode() & 0o777, 0o600);
         let _ = fs::remove_dir_all(&dir);
     }
 

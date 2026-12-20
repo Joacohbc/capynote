@@ -1,12 +1,11 @@
 <script>
   import { formatHistoryTime, normalizeHistoryStatus } from "@/history.js";
-  import { getLang } from "@/i18n.js";
 
-  let { history = null, error = "", t, onJump = () => {} } = $props();
+  let { history = null, error = "", t, lang = "es", onJump = () => {} } = $props();
 
   const status = $derived(normalizeHistoryStatus(history));
   const commits = $derived(status.commits);
-  const locale = $derived(getLang());
+  const locale = $derived(lang === "en" ? "en" : "es");
 </script>
 
 <div class="popover history" role="region" aria-label={t("Historial")}>

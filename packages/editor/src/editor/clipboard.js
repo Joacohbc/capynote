@@ -9,6 +9,7 @@ import {
   renderBlock,
 } from "@/dom.js";
 import { makeBlockId, parseMarkdownToBlocks, serializeToMarkdown } from "@/doc.js";
+import { collectPayloadAssets } from "@/payload.js";
 import { planPaste } from "@/editing.js";
 import { clearResizeFocus } from "@/tableDom.js";
 import { caretBlock, topOf } from "@/editor/selection.js";
@@ -19,12 +20,16 @@ const PASTE_COLLAPSE_CHARS = 1200;
 export function createClipboardTools({
   root,
   view,
+  token = "note",
+  isReadOnly = () => false,
   t,
   thresholdWarnings,
   confirmThresholds,
   record,
   changed,
   onNotice,
+  totalTextChars,
+  execCommand,
   images,
   blockTools,
   selection,
@@ -32,6 +37,7 @@ export function createClipboardTools({
   decorate,
   isPaste,
   readClipboardImage,
+  exportSelection = null,
 }) {
 
   function insertFragment(frag) {
@@ -138,7 +144,7 @@ export function createClipboardTools({
   }
 
   async function onPaste(e) {
-    if (readOnly) return;
+    if (isReadOnly()) return;
     pasteSeen = true;
     e.preventDefault();
     const data = e.clipboardData;
@@ -177,9 +183,19 @@ export function createClipboardTools({
     } else if (inCode()) {
       // plain text goes straight into the current code block
     } else if (html && !html.includes("<pre")) {
-      const holder = root.ownerDocument.createElement("div");
-      holder.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
-      pendingBlocks = blocksFromDom(holder, { token, foreign: true });
+      // Untrusted HTML is parsed in an inert document; it is never assigned to a live-document
+      // element, so event handlers and resource loads in pasted markup cannot run.
+      const view = root.ownerDocument.defaultView ?? globalThis;
+      const Parser = view.DOMParser ?? globalThis.DOMParser;
+      let body;
+      if (typeof Parser === "function") {
+        body = new Parser().parseFromString(html, "text/html").body;
+      } else {
+        const inert = root.ownerDocument.implementation.createHTMLDocument("");
+        inert.body.innerHTML = html;
+        body = inert.body;
+      }
+      pendingBlocks = blocksFromDom(body, { token, foreign: true });
     } else if (plain.includes("\n")) {
       pendingBlocks = parseMarkdownToBlocks(plain, null);
     }
@@ -220,7 +236,19 @@ export function createClipboardTools({
     clearResizeFocus(holder);
     for (const cell of holder.querySelectorAll("th, td")) cell.removeAttribute("title");
     const doc = { title: t("Nota"), blocks: blocksFromDom(holder, { token }) };
-    const markdown = serializeToMarkdown(doc).trimEnd();
+    let markdown = serializeToMarkdown(doc).trimEnd();
+    if (typeof exportSelection === "function") {
+      try {
+        const assets = collectPayloadAssets(doc).map((asset) => ({
+          name: asset.exportName,
+          ...asset,
+        }));
+        const exported = exportSelection(markdown, assets);
+        if (typeof exported === "string") markdown = exported;
+      } catch (err) {
+        onNotice(String(err));
+      }
+    }
     if (!markdown) return;
     e.preventDefault();
     e.clipboardData.setData("text/plain", markdown);
@@ -245,8 +273,8 @@ export function createClipboardTools({
   };
 
   function onDrop(e) {
-    if (readOnly) return;
-    const files = [...(e.dataTransfer?.files ?? [])];
+    if (isReadOnly()) return;
+    const files = [...(e.dataTransfer?.files ?? e.detail?.files ?? e.files ?? [])];
     if (!files.length) return;
     e.preventDefault();
     const range = root.ownerDocument.caretRangeFromPoint?.(e.clientX, e.clientY);

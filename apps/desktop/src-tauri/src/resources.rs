@@ -10,6 +10,7 @@ const MIB: u64 = 1024 * 1024;
 
 pub type SpaceFn<'a> = &'a dyn Fn(&Path) -> Result<(u64, u64), String>;
 pub type MemoryFn<'a> = &'a dyn Fn() -> Result<(u64, u64), String>;
+pub type InodeFn<'a> = &'a dyn Fn(&Path) -> Result<(u64, u64), String>;
 
 fn megabytes_ceil(bytes: u64) -> u64 {
     bytes.saturating_add(MIB - 1) / MIB
@@ -39,6 +40,30 @@ pub fn filesystem_space(path: &Path) -> Result<(u64, u64), String> {
     Ok((total, available))
 }
 
+/// Returns `(total, available)` inodes of the filesystem that will hold `path` on Unix; other
+/// platforms have no inode exhaustion problem and report the maximum.
+#[cfg(unix)]
+pub fn filesystem_inodes(path: &Path) -> Result<(u64, u64), String> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let target = existing_ancestor(path);
+    let raw = CString::new(target.as_os_str().as_bytes()).map_err(|_| "ruta inválida".to_string())?;
+    let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+    let status = unsafe { libc::statvfs(raw.as_ptr(), &mut stats) };
+    if status != 0 {
+        return Err(format!(
+            "no se puede consultar la disponibilidad de inodos: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok((stats.f_files as u64, stats.f_favail as u64))
+}
+
+#[cfg(not(unix))]
+pub fn filesystem_inodes(_path: &Path) -> Result<(u64, u64), String> {
+    Ok((u64::MAX, u64::MAX))
+}
+
 /// Returns `(total, available)` RAM bytes, where available includes reclaimable cache.
 pub fn system_memory() -> Result<(u64, u64), String> {
     let mut system = sysinfo::System::new()
@@ -53,6 +78,10 @@ pub fn free_space_margin(total: u64) -> u64 {
 
 pub fn free_memory_margin(total: u64) -> u64 {
     (total / 10).max(512 * MIB)
+}
+
+pub fn free_inode_margin(total: u64) -> u64 {
+    (total / 20).max(1024)
 }
 
 pub fn check_free_space_against(total: u64, available: u64, needed: u64) -> Result<(), String> {
@@ -87,6 +116,22 @@ pub fn ensure_free_space_with(path: &Path, needed: u64, space: SpaceFn<'_>) -> R
 pub fn ensure_free_memory_with(needed: u64, memory: MemoryFn<'_>) -> Result<(), String> {
     let (total, available) = memory()?;
     check_free_memory_against(total, available, needed)
+}
+
+pub fn check_free_inodes_against(total: u64, available: u64, needed: u64) -> Result<(), String> {
+    let required = needed.saturating_add(free_inode_margin(total));
+    if available < required {
+        return Err(format!(
+            "no hay inodos libres suficientes: se necesitan {} y hay {}",
+            required, available
+        ));
+    }
+    Ok(())
+}
+
+pub fn ensure_free_inodes_with(path: &Path, needed: u64, inodes: InodeFn<'_>) -> Result<(), String> {
+    let (total, available) = inodes(path)?;
+    check_free_inodes_against(total, available, needed)
 }
 
 /// Checks the memory needed to import an untrusted history bundle and returns the budget that
@@ -280,11 +325,39 @@ mod tests {
     }
 
     #[test]
-    fn plain_names_reject_separators_and_hidden_files() {
+    fn plain_names_reject_separators_hidden_files_and_windows_devices() {
         assert!(validate_plain_name("01-foto.png").is_ok());
-        for bad in ["", ".hidden", "a/b", "a\\b", "a\0b"] {
+        for bad in [
+            "",
+            ".hidden",
+            "a/b",
+            "a\\b",
+            "a\0b",
+            "a:b",
+            "a\nb",
+            "CON",
+            "con.txt",
+            "AUX.png",
+            "NUL",
+            "COM1",
+            "com9.jpg",
+            "LPT1",
+            "lpt9.tar.gz",
+            "trailing.",
+            "trailing ",
+        ] {
             assert!(validate_plain_name(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn inode_check_blocks_below_needed_plus_margin() {
+        let total = 10_000;
+        let margin = free_inode_margin(total);
+        assert_eq!(margin, 1024);
+        assert!(check_free_inodes_against(total, margin + 5, 5).is_ok());
+        let error = check_free_inodes_against(total, margin + 4, 5).unwrap_err();
+        assert!(error.contains("inodos"), "{error}");
     }
 
     #[test]

@@ -9,7 +9,7 @@ use crate::objects::{
 };
 use crate::pack::{decode_pack, scan_pack, write_pack, ExportStats};
 use crate::trailers::{build_checkpoint_message, parse_trailers, Trailer};
-use crate::{MAX_COMMITS, MAX_HISTORY_OBJECTS, MAX_HISTORY_UNCOMPRESSED_BYTES};
+use crate::{max_objects_for_budget, MAX_COMMITS};
 use capynote_core::{is_plain_name, JsonHeader, FORMAT_VERSION};
 use gix_hash::ObjectId;
 use gix_object::{Kind as ObjectKind, TreeRefIter};
@@ -383,11 +383,11 @@ fn rewrite_keep(repo: &mut Repository, keep: &[ObjectId]) -> Result<(), String> 
     let mut new_main: Option<ObjectId> = None;
     for old in keep {
         let commit = parse_commit_object(&repo.objects, old)?;
-        let subject = commit_subject(&commit.message);
-        let message = format!("{subject}\n");
+        // Keep the whole message (subject, body and structured trailers) so rewriting never drops
+        // metadata; capy-written single-line histories stay byte-identical.
         let author_line = checkpoint_author_line(commit.committer_time);
         let parents: Vec<ObjectId> = previous.iter().copied().collect();
-        let data = encode_commit(&commit.tree, &parents, &author_line, &author_line, &message);
+        let data = encode_commit(&commit.tree, &parents, &author_line, &author_line, &commit.message);
         let new_oid = insert_object(&mut repo.objects, ObjectKind::Commit, data, None)?;
         if first_new.is_none() {
             first_new = Some(new_oid);
@@ -425,6 +425,18 @@ pub fn checkpoint(
     message: &str,
     clock_ms: u64,
 ) -> Result<Option<String>, String> {
+    checkpoint_with_trailers(repo, files, message, &[], clock_ms)
+}
+
+/// Like [`checkpoint`], with trailers supplied as structured `{ key, value }` pairs instead of
+/// being inferred from the free-form user message.
+pub fn checkpoint_with_trailers(
+    repo: &mut Repository,
+    files: &CheckpointFiles,
+    message: &str,
+    trailers: &[Trailer],
+    clock_ms: u64,
+) -> Result<Option<String>, String> {
     let new_tree = build_tree_from_files(&mut repo.objects, files)?;
     if let Some(main) = repo.main {
         let head_tree = parse_commit_object(&repo.objects, &main)?.tree;
@@ -432,7 +444,7 @@ pub fn checkpoint(
             return Ok(None);
         }
     }
-    let (commit_message, _) = build_checkpoint_message(message);
+    let commit_message = build_checkpoint_message(message, trailers);
     let seconds = clock_ms / 1000;
     let author_line = checkpoint_author_line(seconds);
     let parents: Vec<ObjectId> = repo.main.iter().copied().collect();
@@ -597,6 +609,16 @@ fn resolve_commit_id(repo: &Repository, id: &str) -> Result<ObjectId, String> {
 }
 
 pub fn jump(repo: &mut Repository, id: &str) -> Result<JumpedFiles, String> {
+    jump_with(repo, id, |_| Ok(()))
+}
+
+/// Resolves and validates the target checkpoint, runs `prepare` (resource checks and asset
+/// staging) while `main` is still untouched, and only moves `main` after `prepare` succeeds. Any
+/// error leaves the previous `main` intact.
+pub fn jump_with<F>(repo: &mut Repository, id: &str, prepare: F) -> Result<JumpedFiles, String>
+where
+    F: FnOnce(&JumpedFiles) -> Result<(), String>,
+{
     let target = resolve_commit_id(repo, id)?;
     let tip = repo
         .tip
@@ -606,15 +628,10 @@ pub fn jump(repo: &mut Repository, id: &str) -> Result<JumpedFiles, String> {
         return Err("el checkpoint no está en el historial".to_string());
     }
     let commit = parse_commit_object(&repo.objects, &target)?;
-    let Repository {
-        objects,
-        caches,
-        main,
-        ..
-    } = repo;
-    validate_tree_shape(objects, &commit.tree, caches)?;
-    let files = load_files_from_tree(objects, &commit.tree)?;
-    *main = Some(target);
+    validate_tree_shape(&repo.objects, &commit.tree, &mut repo.caches)?;
+    let files = load_files_from_tree(&repo.objects, &commit.tree)?;
+    prepare(&files)?;
+    repo.main = Some(target);
     Ok(files)
 }
 
@@ -645,11 +662,16 @@ pub fn import_bundle(bundle: &[u8], memory_budget: u64) -> Result<Repository, St
     };
     let main = find_ref(MAIN_REF).ok_or_else(|| "historial inválido: el bundle no tiene main".to_string())?;
     let tip = find_ref(TIP_REF).unwrap_or(main);
-    let max_entry = memory_budget.min(MAX_HISTORY_UNCOMPRESSED_BYTES);
-    let scan = scan_pack(pack, max_entry, max_entry, MAX_HISTORY_OBJECTS)?;
+    let scan = scan_pack(
+        pack,
+        memory_budget,
+        memory_budget,
+        max_objects_for_budget(memory_budget),
+    )?;
     let total = scan
         .payload_bytes
         .checked_add(scan.bytes)
+        .and_then(|total| total.checked_add(scan.compressed_bytes))
         .ok_or_else(|| "historial inválido: tamaño descomprimido inválido".to_string())?;
     if total > memory_budget {
         return Err("el historial no entra en la memoria disponible".to_string());

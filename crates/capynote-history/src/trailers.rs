@@ -145,18 +145,17 @@ pub(crate) fn clean_subject(message: &str) -> String {
     }
 }
 
-/// Builds the commit message from a probably-clean checkpoint message. If the input carries a
-/// trailer block, it is kept as trailers after a blank line; plain messages match capy exactly.
-pub(crate) fn build_checkpoint_message(input: &str) -> (String, Vec<Trailer>) {
-    let (visible, parsed) = parse_trailers(input);
-    let subject = clean_subject(&visible);
-    let trailers = sanitize_trailers(&parsed);
-    let message = if trailers.is_empty() {
+/// Builds the commit message from a free-form checkpoint message (cleaned exactly like capy) plus
+/// structured trailers. The user message is never parsed for trailer-looking lines: trailers
+/// only come from structured input.
+pub(crate) fn build_checkpoint_message(input: &str, trailers: &[Trailer]) -> String {
+    let subject = clean_subject(input);
+    let trailers = sanitize_trailers(trailers);
+    if trailers.is_empty() {
         format!("{subject}\n")
     } else {
         format!("{subject}\n\n{}\n", format_trailers(&trailers))
-    };
-    (message, trailers)
+    }
 }
 
 /// Public helper mirroring [`build_checkpoint_message`] for callers that build messages directly.
@@ -192,15 +191,26 @@ mod tests {
 
     #[test]
     fn plain_messages_follow_capy_cleanup() {
-        let (message, trailers) = build_checkpoint_message("  Editar\tnota\n");
-        assert_eq!(message, "Editarnota\n");
-        assert!(trailers.is_empty());
-        let (message, trailers) = build_checkpoint_message("");
-        assert_eq!(message, "Edit\n");
-        assert!(trailers.is_empty());
+        assert_eq!(build_checkpoint_message("  Editar\tnota\n", &[]), "Editarnota\n");
+        assert_eq!(build_checkpoint_message("", &[]), "Edit\n");
         let long = "x".repeat(200);
-        let (message, _) = build_checkpoint_message(&long);
-        assert_eq!(message, format!("{}\n", "x".repeat(80)));
+        assert_eq!(build_checkpoint_message(&long, &[]), format!("{}\n", "x".repeat(80)));
+    }
+
+    #[test]
+    fn multi_line_user_messages_are_cleaned_like_capy_without_parsing_trailers() {
+        assert_eq!(
+            build_checkpoint_message("Subject\n\nAsset: chip-7", &[]),
+            "SubjectAsset: chip-7\n"
+        );
+        let structured = vec![Trailer {
+            key: "Asset".into(),
+            value: "chip-7".into(),
+        }];
+        assert_eq!(
+            build_checkpoint_message("Editar imagen #3", &structured),
+            "Editar imagen #3\n\nAsset: chip-7\n"
+        );
     }
 
     #[test]

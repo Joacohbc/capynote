@@ -39,7 +39,7 @@
 // @property {string} title
 // @property {string} message
 // @property {number} clockMs
-// @property {Array<{name: string, bytes: Uint8Array}>} assets
+// @property {Array<{name: string, stagedName?: string, bytes?: Uint8Array}>} assets Descriptors only; the host reuses staged bytes already in its staging.
 //
 // @typedef {Object} JumpedNote
 // @property {string} markdown
@@ -59,7 +59,7 @@
 // @typedef {Object} NoteHost
 // @property {Object} bytes
 // @property {() => Promise<NoteFile|null>} bytes.openFile Returns the note to edit, or null for a new untitled note.
-// @property {(file: {path: string, bytes: Uint8Array}) => Promise<{path?: string}|void>} bytes.saveFile Writes a packed archive.
+// @property {(file: {path?: string, bytes: Uint8Array, suggestedName?: string}) => Promise<{path?: string, version?: Object, cancelled?: boolean, history?: HistoryStatus}|null>} bytes.saveFile Writes a packed archive; returns `{cancelled: true}` when the user cancels instead of throwing.
 // @property {(file: {name: string, bytes?: Uint8Array, blob?: Blob}) => Promise<StagedAsset>} bytes.stageAsset Stores a picked/pasted binary (bytes or blob, never both).
 // @property {(stagedName: string) => Promise<Uint8Array>} bytes.readAsset Reads a previously staged binary.
 // @property {(stagedName: string, maxBytes?: number) => Promise<Uint8Array>} [bytes.headOf] Reads only the leading bytes of a staged blob (large-image dimensions without copying it).
@@ -70,6 +70,11 @@
 // @property {(text: string, params?: Object) => string} system.t Translates Spanish source strings (hosts may override).
 // @property {(message: string) => void|Promise<void>} system.notice Shows a short notice.
 // @property {(request: {message: string, detail?: string, action?: string, cancel?: string}) => Promise<boolean>} [system.confirm] Host-native confirmation, used only when features.nativeConfirm is true.
+// @property {(url: string) => void|Promise<void>} [system.openUrl] Opens an already-normalized http(s) or mailto URL (new tab with noopener in web, system browser on desktop/capy).
+// @property {"es"|"en"} [system.lang] UI language for host-translated views such as the history panel timestamps.
+// @property {(title: string) => string} [system.defaultFilename] Optional host override for the suggested default `.capynote` filename; falls back to `t("sin-titulo.capynote")`.
+// @property {(markdown: string, assets: Array<{stagedName: string, exportName: string}>) => string} [system.exportSelection] Rewrites the markdown copied from a selection (for example capy asset paths).
+// @property {{write: (snapshot: string|null) => void|Promise<void>, read: () => Promise<string|null>}} [drafts] Draft persistence: write(snapshot) on every debounced change and on visibility/unload/destroy, write(null) after save, read() on open.
 // @property {{history: boolean, clipboardImage: boolean, nativeConfirm?: boolean}} features Capabilities; history UI renders only when features.history is true.
 // @property {NoteHostHistory} [history] Required only when features.history is true; never touched otherwise.
 // @property {NoteHostAction[]} [actions] Extra toolbar buttons supplied by the host.

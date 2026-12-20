@@ -4,6 +4,7 @@
 
 use crate::atomic::FileVersion;
 use crate::codecs::{self, CodecTable};
+use crate::locale::{self, Locale};
 use crate::resources::validate_absolute_path;
 use crate::state::{
     AppState, CheckpointAssetInput, CheckpointInput, JumpedDocument, NewDocument, OpenedDocument,
@@ -98,13 +99,21 @@ pub fn codec_table() -> CodecTable {
     codecs::table_for_platform()
 }
 
+fn command_locale(locale: Option<String>) -> Locale {
+    locale::resolve(locale.as_deref())
+}
+
 #[tauri::command]
-pub async fn file_pick_open(app: tauri::AppHandle) -> Result<Option<String>, String> {
+pub async fn file_pick_open(
+    app: tauri::AppHandle,
+    locale: Option<String>,
+) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
+    let labels = command_locale(locale);
     let (sender, receiver) = std::sync::mpsc::channel();
     app.dialog()
         .file()
-        .add_filter("Notas de capynote", &["capynote"])
+        .add_filter(labels.open_filter(), &["capynote"])
         .pick_file(move |file| {
             let _ = sender.send(file);
         });
@@ -124,13 +133,15 @@ pub async fn file_pick_open(app: tauri::AppHandle) -> Result<Option<String>, Str
 pub async fn file_pick_save(
     app: tauri::AppHandle,
     suggested_name: Option<String>,
+    locale: Option<String>,
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
+    let labels = command_locale(locale);
     let (sender, receiver) = std::sync::mpsc::channel();
     let mut builder = app
         .dialog()
         .file()
-        .add_filter("Notas de capynote", &["capynote"]);
+        .add_filter(labels.open_filter(), &["capynote"]);
     if let Some(name) = suggested_name.filter(|name| !name.trim().is_empty()) {
         builder = builder.set_file_name(name);
     }
@@ -152,9 +163,13 @@ pub async fn file_pick_save(
 #[tauri::command]
 pub async fn file_pick_media(
     app: tauri::AppHandle,
+    state: SharedState<'_>,
     multiple: Option<bool>,
+    locale: Option<String>,
 ) -> Result<Vec<String>, String> {
     use tauri_plugin_dialog::DialogExt;
+    let state = state.inner().clone();
+    let labels = command_locale(locale);
     let mut media = Vec::new();
     media.extend(capynote_core::IMAGE_EXTS);
     media.extend(capynote_core::VIDEO_EXTS);
@@ -163,14 +178,14 @@ pub async fn file_pick_media(
     if multiple.unwrap_or(true) {
         app.dialog()
             .file()
-            .add_filter("Imágenes, video y audio", &media)
+            .add_filter(labels.media_filter(), &media)
             .pick_files(move |files| {
                 let _ = sender.send(files.unwrap_or_default());
             });
     } else {
         app.dialog()
             .file()
-            .add_filter("Imágenes, video y audio", &media)
+            .add_filter(labels.media_filter(), &media)
             .pick_file(move |file| {
                 let _ = sender.send(file.into_iter().collect());
             });
@@ -181,15 +196,24 @@ pub async fn file_pick_media(
     let mut paths = Vec::with_capacity(picked.len());
     for file in picked {
         let path = file.into_path().map_err(|error| error.to_string())?;
-        paths.push(path.to_string_lossy().into_owned());
+        let text = path.to_string_lossy().into_owned();
+        state.register_picked_path(std::path::PathBuf::from(&text));
+        paths.push(text);
     }
     Ok(paths)
 }
 
 #[tauri::command]
-pub async fn read_picked_file(path: String) -> Result<Response, String> {
+pub async fn read_picked_file(
+    state: SharedState<'_>,
+    path: String,
+) -> Result<Response, String> {
+    let state = state.inner().clone();
     blocking(move || {
         let target = validate_absolute_path(&path)?;
+        if !state.take_picked_path(&target) {
+            return Err("el archivo no fue elegido en un diálogo de esta sesión".into());
+        }
         let metadata = fs::symlink_metadata(&target)
             .map_err(|error| format!("no se puede leer {}: {error}", target.display()))?;
         if metadata.file_type().is_symlink() || !metadata.is_file() {
@@ -203,15 +227,65 @@ pub async fn read_picked_file(path: String) -> Result<Response, String> {
 }
 
 #[tauri::command]
-pub async fn trash_file(path: String) -> Result<(), String> {
+pub async fn trash_file(state: SharedState<'_>, path: String) -> Result<(), String> {
+    let state = state.inner().clone();
+    blocking(move || state.trash_data_file(&path)).await
+}
+
+/// Lets the UI pass its current locale for native chrome (the macOS menu). Dialog filters accept a
+/// `locale` argument directly on each pick command.
+fn validate_open_url(url: &str) -> Result<(), String> {
+    if url.is_empty() || url.chars().any(char::is_control) {
+        return Err("URL inválida".into());
+    }
+    let lower = url.to_ascii_lowercase();
+    let allowed = lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:");
+    if !allowed {
+        return Err("solo se pueden abrir enlaces http, https o mailto".into());
+    }
+    Ok(())
+}
+
+/// Opens an already-normalized `http:`, `https:` or `mailto:` link in the system browser/mail
+/// client without going through a shell or adding a plugin.
+#[tauri::command]
+pub async fn open_url(url: String) -> Result<(), String> {
+    validate_open_url(&url)?;
     blocking(move || {
-        let target = validate_absolute_path(&path)?;
-        if target.parent().is_none() {
-            return Err("ruta inválida".into());
-        }
-        trash::delete(&target).map_err(|error| format!("no se pudo mover a la papelera: {error}"))
+        let mut command = if cfg!(target_os = "macos") {
+            let mut command = std::process::Command::new("open");
+            command.arg(&url);
+            command
+        } else if cfg!(target_os = "windows") {
+            let mut command = std::process::Command::new("rundll32");
+            command.args(["url.dll,FileProtocolHandler", &url]);
+            command
+        } else {
+            let mut command = std::process::Command::new("xdg-open");
+            command.arg(&url);
+            command
+        };
+        let mut child = command
+            .spawn()
+            .map_err(|error| format!("no se pudo abrir el enlace: {error}"))?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
     })
     .await
+}
+
+#[tauri::command]
+pub fn set_locale(app: tauri::AppHandle, locale: String) -> Result<(), String> {
+    let selected = Locale::from_tag(&locale);
+    #[cfg(target_os = "macos")]
+    {
+        crate::build_macos_menu(&app, selected).map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, selected);
+    Ok(())
 }
 
 #[tauri::command]
@@ -413,6 +487,24 @@ pub fn initial_open_paths(args: impl Iterator<Item = String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_url_only_allows_web_and_mail_schemes() {
+        for good in ["http://example.com", "https://example.com/a?b=1", "mailto:alice@example.com"] {
+            assert!(validate_open_url(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "data:text/html,x",
+            "cmd:/c calc",
+            "https://example.com\nrm -rf /",
+            "https://example.com\0",
+        ] {
+            assert!(validate_open_url(bad).is_err(), "{bad:?}");
+        }
+    }
 
     #[test]
     fn percent_decode_accepts_utf8_escaped_names_and_rejects_malformed_ones() {

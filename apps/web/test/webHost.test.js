@@ -150,6 +150,81 @@ describe("WebHost", () => {
     expect(await storage.get(staged.stagedName)).toBeNull();
   });
 
+  it("asks showSaveFilePicker with suggestedName for save-as instead of overwriting the current handle", async () => {
+    const oldWrites = [];
+    const newWrites = [];
+    const makeHandle = (name, writes) => ({
+      name,
+      async queryPermission() { return "granted"; },
+      async createWritable() {
+        return {
+          async write(bytes) { writes.push(new Uint8Array(bytes)); },
+          async close() {},
+        };
+      },
+    });
+    const oldHandle = makeHandle("nota.capynote", oldWrites);
+    const newHandle = makeHandle("nuevo.capynote", newWrites);
+    const pickerCalls = [];
+    const { env } = fakeEnv({
+      showOpenFilePicker: async () => [oldHandle],
+      showSaveFilePicker: async (options) => { pickerCalls.push(options); return newHandle; },
+      navigator: {},
+    });
+    const host = createWebHost({
+      env,
+      initialFile: { path: "nota.capynote", file: fakeFile("nota.capynote", new Uint8Array([1, 2])), handle: oldHandle },
+      storage: createMemoryStorage(),
+      getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
+      checkSize: () => {},
+    });
+    const saved = await host.bytes.saveFile({ bytes: new Uint8Array([3, 4]), suggestedName: "nuevo.capynote" });
+    expect(pickerCalls).toHaveLength(1);
+    expect(pickerCalls[0].suggestedName).toBe("nuevo.capynote");
+    expect(saved.path).toBe("nuevo.capynote");
+    expect(oldWrites).toHaveLength(0);
+    expect(newWrites).toEqual([new Uint8Array([3, 4])]);
+    await host.bytes.saveFile({ path: "nuevo.capynote", bytes: new Uint8Array([5]) });
+    expect(pickerCalls).toHaveLength(1);
+    expect(newWrites.at(-1)).toEqual(new Uint8Array([5]));
+  });
+
+  it("returns {cancelled:true} when the FSA save picker is aborted", async () => {
+    const { env } = fakeEnv({
+      showOpenFilePicker: async () => [],
+      showSaveFilePicker: async () => {
+        const error = new Error("abort");
+        error.name = "AbortError";
+        throw error;
+      },
+      navigator: {},
+    });
+    const host = createWebHost({
+      env,
+      storage: createMemoryStorage(),
+      getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
+      checkSize: () => {},
+    });
+    const saved = await host.bytes.saveFile({ bytes: new Uint8Array([1]), suggestedName: "x.capynote" });
+    expect(saved).toEqual({ cancelled: true });
+  });
+
+  it("opens allowed links in a new tab with noopener through system.openUrl", async () => {
+    const calls = [];
+    const view = { opener: { close() {} } };
+    const { env } = fakeEnv({
+      open: (url, target, features) => {
+        calls.push({ url, target, features });
+        return view;
+      },
+      navigator: {},
+    });
+    const host = createWebHost({ env, storage: createMemoryStorage() });
+    host.system.openUrl("https://example.com");
+    expect(calls).toEqual([{ url: "https://example.com", target: "_blank", features: "noopener" }]);
+    expect(view.opener).toBeNull();
+  });
+
   it("reads clipboard images only when the capability is enabled", async () => {
     const { env } = fakeEnv({
       navigator: {

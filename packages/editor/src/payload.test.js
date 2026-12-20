@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createAssetStore } from "@/assetStore.js";
 import { initCore, limits } from "@/core.js";
-import { makeImageChip } from "@/doc.js";
+import { makeImageChip, serializeDocJson } from "@/doc.js";
 import { buildPayload, checkpointRequestOf, collectPayloadAssets, packInputOf } from "@/payload.js";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
@@ -25,6 +25,25 @@ describe("payload", () => {
     const v4 = buildPayload(mediaDoc, { meta: { version: 3 }, sourceVersion: 3, limits: limits() });
     expect(JSON.parse(v4.meta).version).toBe(4);
     expect(v4.markdown).toBe("[Video: clip.mp4](assets/01-clip.mp4)\n");
+  });
+
+  it("stamps media notes as fixed v4 regardless of maxDocJsonVersion", () => {
+    const video = makeImageChip({ assetName: "clip.mp4", stagedName: "s2", media: "video", sizeBytes: 2 });
+    const mediaDoc = { title: "Nota", blocks: [{ id: "b1", type: "paragraph", children: [video] }] };
+    const payload = buildPayload(mediaDoc, {
+      meta: { version: 3 },
+      sourceVersion: 3,
+      limits: { ...limits(), maxDocJsonVersion: 9 },
+    });
+    expect(JSON.parse(payload.meta).version).toBe(4);
+    const current = limits();
+    const previous = current.maxDocJsonVersion;
+    try {
+      current.maxDocJsonVersion = 5;
+      expect(JSON.parse(serializeDocJson(mediaDoc)).version).toBe(4);
+    } finally {
+      current.maxDocJsonVersion = previous;
+    }
   });
 
   it("deduplicates staged and export assets across chips and their files", () => {

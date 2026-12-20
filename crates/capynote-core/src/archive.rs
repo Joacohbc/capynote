@@ -126,9 +126,29 @@ pub fn media_limit_bytes(name: &str) -> u64 {
     limit_for_extension(&ext).unwrap_or(MAX_ASSET_BYTES)
 }
 
-/// A bare file name: no separators, no `..`, not hidden.
+fn is_windows_reserved_stem(stem: &str) -> bool {
+    let upper = stem.trim_end_matches([' ', '.']).to_ascii_uppercase();
+    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || (upper.len() == 4
+            && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+}
+
+/// A bare file name that is safe on every platform notes travel between: no separators, not
+/// hidden, no Windows-forbidden or control characters, no reserved device names (with any
+/// extension, case-insensitive) and no trailing dot or space.
 pub fn is_plain_name(name: &str) -> bool {
-    !name.is_empty() && !name.starts_with('.') && !name.contains('/') && !name.contains('\\') && !name.contains('\0')
+    if name.is_empty() || name.starts_with('.') || name.ends_with([' ', '.']) {
+        return false;
+    }
+    if name
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '/' | '\\' | '\0' | ':' | '<' | '>' | '"' | '|' | '?' | '*'))
+    {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or(name);
+    !is_windows_reserved_stem(stem)
 }
 
 pub fn extension(name: &str) -> String {

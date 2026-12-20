@@ -8,8 +8,7 @@ import {
   removeChipNode,
   renderBlocks,
 } from "@/dom.js";
-import {
-} from "@/doc.js";
+import { normalizeLinkTarget } from "@/doc.js";
 import {
   AUTO_PAIRS,
   isOvertypeCloser,
@@ -37,7 +36,7 @@ const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", 
 export function createEditorController({
   root,
   token = "note",
-  readOnly = false,
+  readOnly: initialReadOnly = false,
   t,
   limits,
   thresholdWarnings,
@@ -53,10 +52,13 @@ export function createEditorController({
   onChipActivate = () => {},
   onPreview = () => {},
   onSave = () => {},
+  openUrl = () => {},
+  exportSelection = null,
   isBigImages = () => false,
 }) {
   const view = root.ownerDocument.defaultView ?? globalThis;
   const undoStack = createUndoStack();
+  let readOnly = initialReadOnly;
   function execCommand(command, showUi = false, value = null) {
     const doc = root.ownerDocument;
     return typeof doc.execCommand === "function" ? doc.execCommand(command, showUi, value) : false;
@@ -74,6 +76,7 @@ export function createEditorController({
   let tableActive = false;
   let tableWrap = "wrap";
   let stopped = false;
+  let loadedOnce = false;
   let resizeObserver = null;
   let resizeFrame = 0;
   const observedWidths = new WeakMap();
@@ -152,9 +155,11 @@ export function createEditorController({
     decorateTables();
   }
 
-  function load(doc) {
+  function load(doc, { recordUndo = loadedOnce } = {}) {
+    if (recordUndo) record("load");
+    else undoStack.clear();
+    loadedOnce = true;
     show(doc?.blocks ?? []);
-    undoStack.clear();
     syncUndoFlags();
     refreshState();
     return getDoc(doc?.title ?? "");
@@ -221,12 +226,16 @@ export function createEditorController({
   clipboard = createClipboardTools({
     root,
     view,
+    token,
+    isReadOnly: () => readOnly,
     t,
     thresholdWarnings,
     confirmThresholds: (warnings) => confirmThresholds(warnings),
     record: (kind) => record(kind),
     changed: (label) => changed(label),
     onNotice,
+    totalTextChars,
+    execCommand,
     images,
     blockTools,
     selection,
@@ -234,6 +243,7 @@ export function createEditorController({
     decorate,
     isPaste,
     readClipboardImage,
+    exportSelection,
   });
 
   function decorateTables() {
@@ -412,19 +422,29 @@ export function createEditorController({
   }
 
   function applyLink() {
-    const url = linkBar?.url.trim();
+    const raw = linkBar?.url.trim();
     linkBar = null;
     if (!savedRange) return;
     root.focus();
     const sel = view.getSelection();
     sel.removeAllRanges();
     sel.addRange(savedRange);
-    if (!url || url === "https://") {
+    if (!raw || raw === "https://") {
+      emitState();
+      return;
+    }
+    const url = normalizeLinkTarget(raw);
+    const anchor = savedRange.startContainer.parentElement?.closest("a");
+    if (!url) {
+      if (anchor && root.contains(anchor)) {
+        record("format");
+        unwrap(anchor);
+        changed("Link");
+      }
       emitState();
       return;
     }
     record("format");
-    const anchor = savedRange.startContainer.parentElement?.closest("a");
     if (anchor && root.contains(anchor)) anchor.setAttribute("href", url);
     else if (savedRange.collapsed) {
       const a = root.ownerDocument.createElement("a");
@@ -575,6 +595,12 @@ export function createEditorController({
 
   // ---- input pipeline ----
 
+  function inCode() {
+    const sel = selection();
+    const el = sel?.anchorNode?.nodeType === 1 ? sel.anchorNode : sel?.anchorNode?.parentElement;
+    return Boolean(el?.closest("pre, code"));
+  }
+
   function onBeforeInput(e) {
     const kind = e.inputType;
     if (kind === "historyUndo") {
@@ -723,7 +749,17 @@ export function createEditorController({
 
   function onClick(e) {
     const anchor = e.target.closest?.("a[href]");
-    if (anchor && (e.ctrlKey || e.metaKey)) e.preventDefault();
+    if (!anchor || !root.contains(anchor)) return;
+    e.preventDefault();
+    const shouldOpen = readOnly || e.ctrlKey || e.metaKey;
+    if (!shouldOpen) return;
+    const url = normalizeLinkTarget(anchor.getAttribute("href"));
+    if (!url) return;
+    try {
+      Promise.resolve(openUrl(url)).catch((error) => onNotice(String(error)));
+    } catch (error) {
+      onNotice(String(error));
+    }
   }
 
   function refreshState() {
@@ -851,6 +887,7 @@ export function createEditorController({
     decorateTables,
     pickImages: () => images.pickImages(),
     stageFiles: (files) => images.stageFiles(files),
+    insertFiles: (files) => images.stageFiles(Array.isArray(files) ? files : (files ? [files] : [])),
     selectChip,
     setChipCaption,
     commitCaption,
@@ -873,6 +910,7 @@ export function createEditorController({
     onDrop: (e) => clipboard.onDrop(e),
     start,
     destroy,
+    setReadOnly: (value) => { readOnly = Boolean(value); },
     isStopped,
     applyReadOnlyCursor,
     setTableChipState,

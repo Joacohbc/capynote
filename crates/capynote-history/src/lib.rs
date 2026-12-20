@@ -18,13 +18,14 @@ mod trailers;
 #[cfg(test)]
 mod tests;
 
-pub use bundle::{history_needs, HistoryNeeds};
+pub use bundle::{history_needs, history_needs_with_budget, HistoryNeeds};
 pub use gix_hash::ObjectId;
 pub use gix_object::Kind as ObjectKind;
 pub use pack::ExportStats;
 pub use repo::{
-    checkpoint, export_bundle, export_bundle_with_stats, format_commit_message, import_bundle, jump,
-    status, trim, CheckpointAsset, CheckpointFiles, Commit, JumpedFiles, Repository, Status,
+    checkpoint, checkpoint_with_trailers, export_bundle, export_bundle_with_stats, format_commit_message,
+    import_bundle, jump, jump_with, status, trim, CheckpointAsset, CheckpointFiles, Commit, JumpedFiles,
+    Repository, Status,
 };
 pub use trailers::{format_trailers, format_message, parse_trailers, Trailer};
 
@@ -32,7 +33,13 @@ pub use trailers::{format_trailers, format_message, parse_trailers, Trailer};
 pub const MAX_COMMITS: usize = 80;
 /// Warning threshold for `history.bundle`, shared with `capynote-core`; history only warns.
 pub use capynote_core::MAX_HISTORY_BUNDLE_BYTES;
-/// Hard safety caps for the untrusted bundle reader.
+/// Warning thresholds for the bundle reader; only the host memory budget blocks (device safety).
 pub const MAX_HISTORY_OBJECTS: usize = 20_000;
 pub const MAX_HISTORY_UNCOMPRESSED_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_DELTA_DEPTH: usize = 50;
+
+/// Object metadata scales with the number of entries; derive a generous safety bound from the
+/// host memory budget instead of rejecting legitimate notes with a fixed object count.
+pub(crate) fn max_objects_for_budget(budget: u64) -> usize {
+    usize::try_from(budget / 16).unwrap_or(usize::MAX).max(1024)
+}

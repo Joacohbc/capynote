@@ -23,9 +23,18 @@ export function createImageTools({
   const imageUrls = new Map();
 
   function extensionOf(path) {
-    const name = String(path ?? "").split("/").pop() ?? "";
+    const name = String(path ?? "").split(/[\\/]/).pop() ?? "";
     const dot = name.lastIndexOf(".");
     return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+  }
+
+  function nameOf(file) {
+    if (typeof file?.name === "string" && file.name.trim()) return file.name;
+    if (typeof file?.path === "string" && file.path.trim()) {
+      const base = file.path.split(/[\\/]/).pop();
+      if (base) return base;
+    }
+    return "clipboard.png";
   }
 
   async function urlFor(staged) {
@@ -119,7 +128,7 @@ export function createImageTools({
     if (isReadOnly()) return;
     const staged = [];
     for (const file of files ?? []) {
-      const sourceName = file?.name || "clipboard.png";
+      const sourceName = nameOf(file);
       const ext = extensionOf(sourceName);
       if (!isAllowedMediaExt(ext)) {
         onNotice(t("{name}: formato no soportado", { name: sourceName.split("/").pop() }));

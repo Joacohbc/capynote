@@ -290,6 +290,7 @@ dependencies = [
  "dirs",
  "fs4",
  "gix-hash",
+ "libc",
  "serde",
  "serde_json",
  "sysinfo",
@@ -298,6 +299,7 @@ dependencies = [
  "tauri-plugin-clipboard-manager",
  "tauri-plugin-dialog",
  "trash",
+ "zip",
 ]
 
 [[package]]

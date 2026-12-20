@@ -1,11 +1,16 @@
 // Desktop webview entry point: mounts the shared editor with DesktopHost and the editor's i18n.
-import { t as editorT } from "capynote-editor";
+import { getLang, t as editorT } from "capynote-editor";
 import { createDesktopHost } from "./desktopHost.js";
-import { createDesktopApp } from "./app.js";
+import { applySystemLang, createDesktopApp } from "./app.js";
+
+applySystemLang();
 
 const target = document.getElementById("app");
 if (target) {
-  const host = createDesktopHost({ translate: (text, params) => editorT(text, params) });
+  const host = createDesktopHost({
+    translate: (text, params) => editorT(text, params),
+    lang: getLang(),
+  });
   const app = createDesktopApp({ host, target });
   void app.start();
 }

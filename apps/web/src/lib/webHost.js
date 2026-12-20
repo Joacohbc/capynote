@@ -1,7 +1,7 @@
 // WebHost: NoteHost implementation for the static web app. It moves bytes and blobs only; the
 // format always runs in WASM and the web build never has git history.
 import { checkArchiveSize, limits as wasmLimits } from "capynote-core-wasm";
-import { t } from "capynote-editor";
+import { getLang, t } from "capynote-editor";
 import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.js";
 import {
   openWithFsa,
@@ -12,6 +12,15 @@ import {
 } from "@/lib/fsAccess.js";
 import { extensionFromMime, stagedNameFor } from "@/lib/names.js";
 import { openWebStorage } from "@/lib/storage.js";
+
+function isAllowedUrl(url) {
+  try {
+    const parsed = new URL(String(url));
+    return ["http:", "https:", "mailto:"].includes(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
 
 function isBlob(value) {
   return Boolean(value)
@@ -118,13 +127,14 @@ export function createWebHost({
           bytes,
         };
       },
-      async saveFile({ path, bytes }) {
+      async saveFile({ path, bytes, suggestedName }) {
         if (ioMode === "fsa") {
-          const target = await saveWithFsa(env, fileHandle, { path, bytes });
+          const target = await saveWithFsa(env, fileHandle, { path, bytes, suggestedName });
+          if (!target || target.cancelled) return { cancelled: true };
           fileHandle = target;
-          return { path: target.name || path };
+          return { path: target.name || path || suggestedName };
         }
-        return saveWithDownload(env, { path, bytes });
+        return saveWithDownload(env, { path: path ?? suggestedName, bytes });
       },
       async stageAsset({ name, bytes, blob }) {
         const data = toBlob(env, { bytes, blob });
@@ -181,9 +191,20 @@ export function createWebHost({
         readImage: clipboardReadImage,
       },
       t: (text, params) => t(text, params),
+      lang: getLang(),
       notice,
       confirm: systemConfirm,
+      openUrl(url) {
+        if (!isAllowedUrl(url)) return;
+        const open = env.open ?? env.window?.open ?? globalThis.open;
+        if (typeof open !== "function") return;
+        const view = open.call(env.window ?? env, url, "_blank", "noopener");
+        if (view) {
+          try { view.opener = null; } catch {}
+        }
+      },
     },
+    lang: getLang(),
     // NoteEditor also accepts top-level aliases for hosts that expose the contract at the root.
     t: (text, params) => t(text, params),
     notice,

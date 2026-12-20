@@ -29,3 +29,9 @@ tauri = { version = "=2.13.0", features = ["image-png"] }
 tauri-plugin-clipboard-manager = "=2.5.0"
 tauri-plugin-dialog = "=2.9.0"
 trash = "=5.4.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+zip.workspace = true

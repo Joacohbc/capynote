@@ -3,8 +3,10 @@
 Editor de notas `.capynote`: texto con formato, tablas, imágenes, video, audio e historial de versiones en un solo archivo. Una sola base de código para:
 
 - **Escritorio:** Linux, macOS y Windows (Tauri v2), un archivo portable por sistema, con escritura atómica, historial nativo, menú de macOS y asociación `.capynote`.
-- **Web sin servidor:** sitio estático o un único `capynote.html` que se abre con doble clic.
+- **Web sin servidor:** sitio estático o un único `capynote.html` que se abre con doble clic; «Guardar como» pide un archivo nuevo con su nombre sugerido en vez de pisar el actual.
 - **capy:** el mismo editor como panel de notas.
+
+En los enlaces, el editor solo acepta `http:`, `https:` y `mailto:` (el resto se muestra como texto): en modo edición se abren con Ctrl/Cmd+clic y en solo lectura con un clic normal. El pegado de HTML se procesa en un documento inerte y nunca ejecuta manejadores del origen pegado.
 
 > **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4), app web con `capynote.html` en `apps/web` (S5), app de escritorio Tauri v2 en `apps/desktop` (S6) y workflows de CI, releases, Pages y bench en `.github/workflows/` y `bench/` (S7). El plan está en [`.docs/roadmap.md`](.docs/roadmap.md), el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md) y las releases en [`.docs/releases.md`](.docs/releases.md).
 
@@ -51,7 +53,7 @@ cd apps/desktop && pnpm tauri build --bundles appimage
 # El paquete queda en target/release/bundle/appimage/capynote_0.1.0_amd64.AppImage
 ```
 
-Abrir una nota desde la línea de comandos o por asociación (`capynote nota.capynote`), con `Cmd+N`/`Cmd+O`/`Cmd+S`/`Cmd+Shift+S` en macOS y `Ctrl` en Linux/Windows (`Nueva nota`, `Abrir…`, `Guardar`, `Guardar como…` también están en el menú nativo de macOS). La interfaz avisa cuando un adjunto de video o audio puede no reproducirse según el webview de la plataforma. La CSP permite `'wasm-unsafe-eval'` para cargar el formato desde WASM sin orígenes externos.
+Abrir una nota desde la línea de comandos o por asociación (`capynote nota.capynote`), con `Cmd+N`/`Cmd+O`/`Cmd+S`/`Cmd+Shift+S` en macOS y `Ctrl` en Linux/Windows (`Nueva nota`, `Abrir…`, `Guardar`, `Guardar como…` también están en el menú nativo de macOS). Antes de descartar cambios sin guardar al crear una nota, abrir otra o cerrar la ventana, la app muestra una confirmación con botón rojo; los borradores se guardan solos y se recuperan al reabrir la misma ruta. El idioma de la interfaz sale del locale del sistema. La interfaz avisa cuando un adjunto de video o audio puede no reproducirse según el webview de la plataforma. La CSP permite `'wasm-unsafe-eval'` para cargar el formato desde WASM sin orígenes externos.
 
 ## CI, releases y bench
 

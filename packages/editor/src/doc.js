@@ -93,6 +93,25 @@ export function thresholdWarnings(before = {}, after = {}) {
 
 const MEDIA_WORD = { image: "Image", video: "Video", audio: "Audio" };
 
+/** Media chips (video/audio) are a v4 feature and stay stamped as v4 even if v5 is opened later. */
+export const MEDIA_DOC_VERSION = 4;
+
+const ALLOWED_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
+
+/** Link target allowlist: only http(s) and mailto survive; anything else is dropped and its text kept. */
+export function normalizeLinkTarget(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  return ALLOWED_LINK_PROTOCOLS.has(parsed.protocol) ? trimmed : null;
+}
+
 export const hasMedia = (blocks) => listImageChips(blocks).some((c) => (c.image.media ?? "image") !== "image");
 export const CHIP_CHAR = "\uFFFC";
 
@@ -198,7 +217,7 @@ function cloneChip(node, freshId = false) {
 }
 
 export function normalizeMarks(marks) {
-  const link = typeof marks?.link === "string" && marks.link.trim() ? marks.link.trim() : null;
+  const link = normalizeLinkTarget(marks?.link);
   return {
     bold: Boolean(marks?.bold),
     italic: Boolean(marks?.italic),
@@ -894,7 +913,7 @@ export function serializeDocJson(doc) {
     };
   });
   const limits = coreLimits();
-  const version = hasMedia(doc?.blocks ?? []) ? limits.maxDocJsonVersion : limits.formatVersion;
+  const version = hasMedia(doc?.blocks ?? []) ? MEDIA_DOC_VERSION : limits.formatVersion;
   return JSON.stringify({ version, title: doc?.title || "Untitled Note", blocks }, null, 2);
 }
 

@@ -21,6 +21,9 @@
     onChipActivate = () => {},
     onPreview = () => {},
     onSave = () => {},
+    openUrl = () => {},
+    exportSelection = null,
+    onDestroying = null,
     bigImages = false,
   } = $props();
 
@@ -48,6 +51,8 @@
       onChipActivate,
       onPreview,
       onSave,
+      openUrl,
+      exportSelection,
       isBigImages: () => bigImages,
     });
     controller.start();
@@ -61,17 +66,26 @@
   $effect(() => {
     if (!controller || !doc || doc === loadedDoc) return;
     loadedDoc = doc;
-    controller.load(doc);
+    controller.load(doc, { recordUndo: true });
     onStateChange(controller.getState());
   });
 
+  $effect(() => {
+    controller?.setReadOnly(readOnly);
+  });
+
   onDestroy(() => {
+    if (controller && typeof onDestroying === "function") {
+      try {
+        onDestroying(controller.getDoc(""));
+      } catch {}
+    }
     controller?.destroy();
     controller = null;
   });
 
-  export function loadDocument(nextDoc) {
-    controller?.load(nextDoc);
+  export function loadDocument(nextDoc, options = { recordUndo: true }) {
+    controller?.load(nextDoc, options);
   }
 
   export function getDoc(...args) { return controller?.getDoc(...args); }
@@ -97,6 +111,7 @@
   export function focusColumnResize() { return controller?.focusColumnResize(); }
   export function pickImages() { return controller?.pickImages(); }
   export function stageFiles(...args) { return controller?.stageFiles(...args); }
+  export function insertFiles(files) { return controller?.insertFiles(files); }
   export function selectChip(...args) { controller?.selectChip(...args); }
   export function setChipCaption(...args) { controller?.setChipCaption(...args); }
   export function commitCaption() { controller?.commitCaption(); }

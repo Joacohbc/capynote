@@ -869,11 +869,48 @@ fn tree_shape_requires_root_files_and_rejects_duplicate_assets() {
 #[test]
 fn is_plain_name_rejects_separators_and_hidden_names() {
     assert!(archive::is_plain_name("01-a.png"));
-    assert!(!archive::is_plain_name(""));
-    assert!(!archive::is_plain_name(".hidden"));
-    assert!(!archive::is_plain_name("a/b"));
-    assert!(!archive::is_plain_name("a\\b"));
-    assert!(!archive::is_plain_name("a\0b"));
+    assert!(archive::is_plain_name("console.png"));
+    assert!(archive::is_plain_name("auxiliar.txt"));
+    assert!(archive::is_plain_name("com10.txt"));
+    assert!(archive::is_plain_name("lpt0.png"));
+    assert!(archive::is_plain_name("file..name.png"));
+    for bad in [
+        "",
+        ".hidden",
+        "a/b",
+        "a\\b",
+        "a\0b",
+        "a:b",
+        "stream:ads",
+        "a\nb",
+        "a\rb",
+        "a\tb",
+        "a\x7fb",
+        "a\u{85}b",
+        "a<b",
+        "a>b",
+        "a\"b",
+        "a|b",
+        "a?b",
+        "a*b",
+        "trailing.",
+        "trailing ",
+    ] {
+        assert!(!archive::is_plain_name(bad), "{bad:?}");
+    }
+}
+
+#[test]
+fn is_plain_name_rejects_windows_reserved_device_names_on_every_platform() {
+    for bad in [
+        "CON", "prn", "AUX", "nul", "con.txt", "Prn.tar.gz", "aux.png", "NUL.", "COM1", "com1.png", "COM9.txt",
+        "LPT1", "lpt9.tar", "COM1.", "LPT9 ",
+    ] {
+        assert!(!archive::is_plain_name(bad), "{bad:?}");
+    }
+    for bad in ["CON ", "NUL..png"] {
+        assert!(!archive::is_plain_name(bad), "{bad:?}");
+    }
 }
 
 #[test]

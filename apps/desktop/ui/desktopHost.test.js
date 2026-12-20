@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDesktopHost, mediaNotice, mediaSupport } from "./desktopHost.js";
+import { createDesktopHost, draftTokenFor, mediaNotice, mediaSupport } from "./desktopHost.js";
 
 function bytesOf(value) {
   if (value instanceof Uint8Array) return Array.from(value);
@@ -8,7 +8,8 @@ function bytesOf(value) {
 }
 
 function makeHost(overrides = {}) {
-  let preparedPath = "/notas/una.capynote";
+  const { openPath = "/notas/una.capynote", ...hostOptions } = overrides;
+  let preparedPath = openPath;
   const invoke = vi.fn(async (cmd, args, options) => {
     switch (cmd) {
       case "document_new":
@@ -16,8 +17,8 @@ function makeHost(overrides = {}) {
       case "document_open":
         return {
           token: "doc-open",
-          path: "/notas/una.capynote",
-          name: "una.capynote",
+          path: openPath,
+          name: openPath.split("/").pop(),
           sizeBytes: 4,
           version: { mtimeMs: 10, hash: "a".repeat(40) },
           historyError: null,
@@ -30,7 +31,7 @@ function makeHost(overrides = {}) {
       case "document_save_bytes":
         return { path: preparedPath, version: { mtimeMs: 11, hash: "b".repeat(40) } };
       case "file_pick_open":
-        return "/notas/una.capynote";
+        return openPath;
       case "file_pick_save":
         return "/notas/nueva.capynote";
       case "stage_asset":
@@ -62,7 +63,7 @@ function makeHost(overrides = {}) {
     }
   });
   const listen = vi.fn(async () => () => {});
-  const host = createDesktopHost({ invoke, listen, platform: "windows", ...overrides });
+  const host = createDesktopHost({ invoke, listen, platform: "windows", ...hostOptions });
   return { host, invoke, listen };
 }
 
@@ -119,7 +120,7 @@ describe("DesktopHost contract", () => {
     expect(saved.path).toBe("/notas/nueva.capynote");
     const cancelledInvoke = vi.fn(async (cmd) => (cmd === "file_pick_save" ? null : undefined));
     const cancelled = createDesktopHost({ invoke: cancelledInvoke, listen: vi.fn(), platform: "windows" });
-    expect(await cancelled.saveFile({ bytes: new Uint8Array([1]) })).toBeNull();
+    expect(await cancelled.saveFile({ bytes: new Uint8Array([1]) })).toEqual({ cancelled: true });
   });
 
   it("stages and reads assets as raw binary with an escaped name header", async () => {
@@ -181,13 +182,36 @@ describe("DesktopHost contract", () => {
     expect(await empty.history.export()).toBeNull();
   });
 
-  it("saves and loads drafts through the active session", async () => {
+  it("saves and loads drafts through a stable token per file path, not the session pid token", async () => {
     const { host, invoke } = makeHost();
-    await host.draft.save("{\"doc\":1}");
-    expect(invoke).toHaveBeenCalledWith("draft_save", { token: "doc-1", draft: "{\"doc\":1}" });
-    expect(await host.draft.load()).toBe("{\"doc\":1}");
+    await host.openFile("/notas/una.capynote");
+    const token = draftTokenFor("/notas/una.capynote");
+    expect(token).toMatch(/^draft-[0-9a-f]{16}$/);
+    await host.drafts.write("{\"doc\":1}");
+    expect(invoke).toHaveBeenCalledWith("draft_save", { token, draft: "{\"doc\":1}" });
+    expect(await host.drafts.read()).toBe("{\"doc\":1}");
+    expect(invoke).toHaveBeenCalledWith("draft_read", { token });
     await host.draft.save(null);
-    expect(invoke).toHaveBeenCalledWith("draft_save", { token: "doc-1", draft: null });
+    expect(invoke).toHaveBeenCalledWith("draft_save", { token, draft: null });
+
+    const second = makeHost();
+    await second.host.openFile("/notas/una.capynote");
+    await second.host.drafts.write("x");
+    expect(second.invoke).toHaveBeenCalledWith("draft_save", { token, draft: "x" });
+    expect(token).not.toContain(String(process.pid));
+
+    const other = makeHost({ openPath: "/notas/otra.capynote" });
+    await other.host.openFile("/notas/otra.capynote");
+    await other.host.drafts.write("y");
+    const otherToken = draftTokenFor("/notas/otra.capynote");
+    expect(otherToken).not.toBe(token);
+    expect(other.invoke).toHaveBeenCalledWith("draft_save", { token: otherToken, draft: "y" });
+  });
+
+  it("opens URLs through the host open_url command", async () => {
+    const { host, invoke } = makeHost();
+    await host.system.openUrl("https://example.com");
+    expect(invoke).toHaveBeenCalledWith("open_url", { url: "https://example.com" });
   });
 
   it("subscribes to open-file and menu-action events and drains pending paths", async () => {

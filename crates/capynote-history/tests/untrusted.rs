@@ -44,6 +44,71 @@ fn raw_pack(entries: &[(Header, u64, Vec<u8>)]) -> Vec<u8> {
     finish_pack(Vec::new(), entries)
 }
 
+fn pack_with_compressed(entries: &[(Header, u64, Vec<u8>)]) -> Vec<u8> {
+    let mut pack = Vec::new();
+    pack.extend_from_slice(b"PACK");
+    pack.extend_from_slice(&2u32.to_be_bytes());
+    pack.extend_from_slice(&(entries.len() as u32).to_be_bytes());
+    for (header, declared_size, compressed) in entries {
+        header.write_to(*declared_size, &mut pack).unwrap();
+        pack.extend_from_slice(compressed);
+    }
+    let mut hasher = gix_hash::hasher(HashKind::Sha1);
+    hasher.update(&pack);
+    let trailer = hasher.try_finalize().unwrap();
+    pack.extend_from_slice(trailer.as_slice());
+    pack
+}
+
+fn delta_varint(mut value: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let mut byte = (value & 0x7f) as u8;
+        value >>= 7;
+        if value != 0 {
+            byte |= 0x80;
+        }
+        out.push(byte);
+        if value == 0 {
+            return out;
+        }
+    }
+}
+
+fn literal_delta(base_len: usize, result: &[u8]) -> Vec<u8> {
+    let mut delta = delta_varint(base_len);
+    delta.extend(delta_varint(result.len()));
+    for chunk in result.chunks(127) {
+        delta.push(chunk.len() as u8);
+        delta.extend_from_slice(chunk);
+    }
+    delta
+}
+
+fn valid_history_entries() -> (Vec<(Header, u64, Vec<u8>)>, ObjectId) {
+    let note = b"uno\n".to_vec();
+    let doc = br#"{"version":3,"title":"T","blocks":[]}"#.to_vec();
+    let meta = br#"{"title":"T","version":3}"#.to_vec();
+    let note_oid = object_id(ObjectKind::Blob, &note);
+    let doc_oid = object_id(ObjectKind::Blob, &doc);
+    let meta_oid = object_id(ObjectKind::Blob, &meta);
+    let tree = tree_bytes(&[("note.md", note_oid), ("doc.json", doc_oid), ("meta.json", meta_oid)]);
+    let tree_oid = object_id(ObjectKind::Tree, &tree);
+    let commit = commit_bytes(&tree_oid, None, "history");
+    let commit_oid = object_id(ObjectKind::Commit, &commit);
+    let mut entries = Vec::new();
+    for (kind, bytes) in [
+        (ObjectKind::Blob, note),
+        (ObjectKind::Blob, doc),
+        (ObjectKind::Blob, meta),
+        (ObjectKind::Tree, tree),
+        (ObjectKind::Commit, commit),
+    ] {
+        entries.push((header_for(kind), bytes.len() as u64, bytes));
+    }
+    (entries, commit_oid)
+}
+
 fn base_pack(objects: &[(ObjectKind, Vec<u8>)]) -> Vec<u8> {
     let entries: Vec<(Header, u64, Vec<u8>)> = objects
         .iter()
@@ -280,6 +345,130 @@ fn wrong_tree_shape_sort_order_and_duplicates_are_rejected() {
     let bundle = bundle_with_pack(commit_oid, commit_oid, &pack);
     let error = import_bundle(&bundle, u64::MAX).unwrap_err();
     assert!(error.contains("duplicada") || error.contains("historial inválido"), "{error}");
+}
+
+#[test]
+fn malformed_pack_entries_under_a_valid_trailer_never_panic() {
+    let missing = ObjectId::from_hex(b"1111111111111111111111111111111111111111").unwrap();
+
+    // Truncated compressed entry with a recomputed, valid pack trailer.
+    let full = deflate(b"hello");
+    let truncated = pack_with_compressed(&[(Header::Blob, 5, full[..1].to_vec())]);
+    let truncated_bundle = bundle_with_pack(missing, missing, &truncated);
+    let caught = std::panic::catch_unwind(|| import_bundle(&truncated_bundle, u64::MAX));
+    let error = caught.expect("import_bundle panicked on a truncated entry").unwrap_err();
+    assert!(error.contains("historial"), "{error}");
+
+    // Malformed delta instructions (reserved command 0) with a valid trailer.
+    let base_oid = object_id(ObjectKind::Blob, b"hello");
+    let bad_delta = vec![5, 5, 0];
+    let malformed = raw_pack(&[
+        (Header::Blob, 5, b"hello".to_vec()),
+        (Header::RefDelta { base_id: base_oid }, bad_delta.len() as u64, bad_delta),
+    ]);
+    let malformed_bundle = bundle_with_pack(missing, missing, &malformed);
+    let caught = std::panic::catch_unwind(|| import_bundle(&malformed_bundle, u64::MAX));
+    let error = caught.expect("import_bundle panicked on a malformed delta").unwrap_err();
+    assert!(error.contains("historial") || error.contains("delta"), "{error}");
+}
+
+#[test]
+fn fan_out_delta_bundle_decodes_fast_without_rewalking_chains() {
+    let (mut entries, commit_oid) = valid_history_entries();
+    let base = vec![b'a'; 32];
+    let base_oid = object_id(ObjectKind::Blob, &base);
+    entries.push((Header::Blob, base.len() as u64, base.clone()));
+    let mut previous = base;
+    let mut previous_oid = base_oid;
+    for step in 0..40usize {
+        let result = format!("chain-{step:03}-abcdefghijklmnopqrst").into_bytes();
+        let delta = literal_delta(previous.len(), &result);
+        entries.push((
+            Header::RefDelta { base_id: previous_oid },
+            delta.len() as u64,
+            delta,
+        ));
+        previous = result;
+        previous_oid = object_id(ObjectKind::Blob, &previous);
+    }
+    let chain_tip_oid = previous_oid;
+    for leaf in 0..10_000u32 {
+        let result = format!("leaf-{leaf:010}-xx").into_bytes();
+        let delta = literal_delta(previous.len(), &result);
+        entries.push((
+            Header::RefDelta { base_id: chain_tip_oid },
+            delta.len() as u64,
+            delta,
+        ));
+    }
+    let pack = raw_pack(&entries);
+    let bundle = bundle_with_pack(commit_oid, commit_oid, &pack);
+    let started = Instant::now();
+    let repo = import_bundle(&bundle, u64::MAX).unwrap();
+    assert_eq!(status(&repo).total, 1);
+    assert!(
+        started.elapsed().as_secs() < 5,
+        "fan-out delta bundle took {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn fan_out_delta_work_exceeding_the_host_budget_is_rejected_in_spanish() {
+    let (mut entries, commit_oid) = valid_history_entries();
+    let base = vec![b'a'; 2048];
+    let base_oid = object_id(ObjectKind::Blob, &base);
+    entries.push((Header::Blob, base.len() as u64, base.clone()));
+    let mut previous = base;
+    let mut previous_oid = base_oid;
+    for step in 0..40usize {
+        let mut result = previous.clone();
+        result[..6].copy_from_slice(format!("{step:06}").as_bytes());
+        let delta = literal_delta(previous.len(), &result);
+        entries.push((
+            Header::RefDelta { base_id: previous_oid },
+            delta.len() as u64,
+            delta,
+        ));
+        previous = result;
+        previous_oid = object_id(ObjectKind::Blob, &previous);
+    }
+    let chain_tip_oid = previous_oid;
+    for leaf in 0..2_000u32 {
+        let result = leaf.to_be_bytes().to_vec();
+        let delta = literal_delta(previous.len(), &result);
+        entries.push((
+            Header::RefDelta { base_id: chain_tip_oid },
+            delta.len() as u64,
+            delta,
+        ));
+    }
+    let pack = raw_pack(&entries);
+    let bundle = bundle_with_pack(commit_oid, commit_oid, &pack);
+    let needs = history_needs(&bundle).unwrap();
+    let budget = needs.bytes + needs.payload_bytes + needs.compressed_bytes;
+    let started = Instant::now();
+    let error = import_bundle(&bundle, budget).unwrap_err();
+    assert!(error.contains("historial"), "{error}");
+    assert!(error.contains("memoria") || error.contains("trabajo"), "{error}");
+    assert!(started.elapsed().as_secs() < 5);
+}
+
+#[test]
+fn more_than_twenty_thousand_objects_warn_but_import_when_the_host_budget_allows() {
+    let (mut entries, commit_oid) = valid_history_entries();
+    for index in 0..20_001u32 {
+        let blob = format!("obj-{index:06}");
+        entries.push((Header::Blob, blob.len() as u64, blob.into_bytes()));
+    }
+    let pack = raw_pack(&entries);
+    let bundle = bundle_with_pack(commit_oid, commit_oid, &pack);
+    let needs = history_needs(&bundle).unwrap();
+    assert!(needs.objects > 20_000);
+    assert!(needs.warnings.iter().any(|warning| warning.contains("20 000")), "{:?}", needs.warnings);
+    let budget = needs.bytes + needs.payload_bytes + needs.compressed_bytes;
+    let repo = import_bundle(&bundle, budget).unwrap();
+    assert_eq!(status(&repo).total, 1);
 }
 
 #[test]

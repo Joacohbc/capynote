@@ -29,14 +29,15 @@
     packInputOf,
   } from "@/payload.js";
   import { inspectRequest, thresholdRequest } from "@/warnings.js";
-  import { t as packageT } from "@/i18n.js";
+  import { getLang, t as packageT } from "@/i18n.js";
 
-  let { host, core = defaultCore, clock = () => Date.now() } = $props();
+  let { host, core = defaultCore, clock = () => Date.now(), onDirtyChange = () => {} } = $props();
 
   const tr = (text, params = null) => {
     const translate = host?.system?.t ?? host?.t;
     return typeof translate === "function" ? translate(text, params) : packageT(text, params);
   };
+  const hostLang = $derived(host?.lang ?? host?.system?.lang ?? getLang());
 
   let limits = $state(null);
   let loading = $state(true);
@@ -78,6 +79,8 @@
   let bundle = null;
   let lastAction = "Editar";
   let changeTimer = null;
+  let draftTimer = null;
+  let draftPending = false;
   let disposed = false;
 
   const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.capynote$/i, ""));
@@ -140,20 +143,127 @@
   }
 
   function currentDoc() {
-    return editorRef?.getDoc(title, fileStem || "Untitled Note") ?? {
-      title: title.trim() || fileStem || "Untitled Note",
+    const fallback = fileStem || tr("sin-titulo");
+    return editorRef?.getDoc(title, fallback) ?? {
+      title: title.trim() || fallback,
       blocks: [],
     };
   }
 
   function setDirty(value) {
-    dirty = value;
+    const next = Boolean(value);
+    if (dirty === next) return;
+    dirty = next;
+    try {
+      onDirtyChange(next);
+    } catch {}
+  }
+
+  function draftsHook() {
+    if (host?.drafts && (typeof host.drafts.write === "function" || typeof host.drafts.read === "function")) {
+      return host.drafts;
+    }
+    const legacy = host?.system?.draft;
+    if (legacy) {
+      return {
+        write: (snapshot) => legacy.save?.(snapshot),
+        read: () => legacy.load?.(),
+      };
+    }
+    return null;
+  }
+
+  function draftSnapshot(docOverride = null) {
+    if (!limits) return null;
+    const doc = docOverride ?? (editorRef ? currentDoc() : null);
+    if (!doc) return null;
+    return JSON.stringify({
+      version: 1,
+      title: title.trim(),
+      docJson: serializeDocJson(doc),
+      meta: JSON.stringify(meta ?? {}),
+      sourceVersion,
+    });
+  }
+
+  function flushDraftOnDestroying(doc) {
+    if (!draftPending) return;
+    const fallback = fileStem || tr("sin-titulo");
+    const snapshot = draftSnapshot({ ...doc, title: title.trim() || fallback });
+    if (snapshot) void writeDraftNow(snapshot);
+  }
+
+  function clearDraftTimer() {
+    clearTimeout(draftTimer);
+    draftTimer = null;
+  }
+
+  async function writeDraftNow(snapshot = draftSnapshot()) {
+    clearDraftTimer();
+    const drafts = draftsHook();
+    if (!drafts?.write) return;
+    draftPending = false;
+    try {
+      await drafts.write(snapshot);
+    } catch {}
+  }
+
+  function scheduleDraft() {
+    const drafts = draftsHook();
+    if (!drafts?.write || readOnly) return;
+    draftPending = true;
+    clearDraftTimer();
+    draftTimer = setTimeout(() => { void writeDraftNow(); }, 700);
+  }
+
+  function flushPendingDraft() {
+    if (!draftPending) return;
+    void writeDraftNow();
+  }
+
+  async function restoreDraft() {
+    const drafts = draftsHook();
+    if (!drafts?.read || readOnly || !assetStore) return false;
+    let raw;
+    try {
+      raw = await drafts.read();
+    } catch {
+      return false;
+    }
+    if (!raw || typeof raw !== "string") return false;
+    let snapshot;
+    try {
+      snapshot = JSON.parse(raw);
+    } catch {
+      return false;
+    }
+    if (!snapshot || typeof snapshot !== "object" || typeof snapshot.docJson !== "string") return false;
+    let doc;
+    try {
+      doc = hydrateDocJson(snapshot.docJson, assetStore.lookup());
+    } catch {
+      return false;
+    }
+    if (typeof snapshot.meta === "string") {
+      const parsed = parseMetaJson(snapshot.meta);
+      if (Object.keys(parsed).length) meta = parsed;
+    }
+    if (snapshot.sourceVersion != null && Number.isFinite(Number(snapshot.sourceVersion))) {
+      sourceVersion = Number(snapshot.sourceVersion);
+    }
+    title = typeof snapshot.title === "string" ? snapshot.title : (doc.title !== "Untitled Note" ? doc.title : title);
+    documentDoc = { title: doc.title, blocks: doc.blocks };
+    await tick();
+    checkpointJson = serializeDocJson(currentDoc());
+    setDirty(serializeDocJson(currentDoc()) !== savedJson);
+    return true;
   }
 
   function onEdit(label) {
     if (readOnly) return;
     lastAction = label;
     setDirty(true);
+    scheduleDraft();
     clearTimeout(changeTimer);
     changeTimer = setTimeout(() => { flush().catch(() => {}); }, 700);
   }
@@ -171,17 +281,12 @@
     const doc = currentDoc();
     const json = serializeDocJson(doc);
     setDirty(json !== savedJson);
-    if (!historyAvailable || historyError || json === checkpointJson) return;
-    checkpointJson = json;
+    if (!historyAvailable || json === checkpointJson) return;
     const request = checkpointRequestOf(doc, { meta, sourceVersion, limits, message: lastAction, clockMs: clock() });
-    const assets = [];
-    for (const asset of request.assets) {
-      assets.push({
-        name: asset.exportName,
-        stagedName: assetStore.stagedNameFor(asset.stagedName),
-        bytes: await assetStore.bytesOf(asset.stagedName),
-      });
-    }
+    const assets = request.assets.map((asset) => ({
+      name: asset.exportName,
+      stagedName: assetStore.stagedNameFor(asset.stagedName),
+    }));
     try {
       const next = await host.history.checkpoint({
         markdown: request.markdown,
@@ -191,6 +296,7 @@
         clockMs: request.clockMs,
         assets,
       });
+      checkpointJson = json;
       historyError = "";
       historyStatus = normalizeHistoryStatus(next);
     } catch (err) {
@@ -331,21 +437,54 @@
       const doc = contents?.docJson
         ? hydrateDocJson(contents.docJson, lookup)
         : { title: contents?.title ?? "", blocks: parseMarkdownToBlocks(contents?.markdown ?? "", lookup) };
-      if (contents?.meta) meta = parseMetaJson(contents.meta);
       if (contents?.sourceVersion) sourceVersion = Number(contents.sourceVersion);
       title = contents?.title || (doc.title !== "Untitled Note" ? doc.title : "") || fileStem;
+      readOnly = Boolean(contents?.readOnlyReason)
+        || Number(contents?.sourceVersion) > limits.maxDocVersion
+        || isReadOnlyVersion(contents?.docJson, contents?.meta);
       documentDoc = { title: doc.title, blocks: doc.blocks };
       await tick();
       checkpointJson = serializeDocJson(currentDoc());
-      await refreshHistory();
+      if (!readOnly) await refreshHistory();
       setDirty(true);
+      scheduleDraft();
     } catch (err) {
       notice(tr("historial: {error}", { error: String(err) }));
     }
   }
 
-  async function saveNote({ asNew = false } = {}) {
-    if (saving || loading || error || readOnly || !editorRef || !limits) return;
+  function defaultFilenameFor(doc) {
+    const hook = host?.system?.defaultFilename ?? host?.defaultFilename;
+    if (typeof hook === "function") {
+      const custom = hook(doc?.title ?? "", tr);
+      if (typeof custom === "string" && custom.trim()) return custom.trim();
+    } else if (typeof hook === "string" && hook.trim()) {
+      return hook.trim();
+    }
+    const rawTitle = title.trim() || fileStem || String(doc?.title ?? "").trim();
+    if (rawTitle && rawTitle !== tr("sin-titulo")) return `${slugifyTitle(rawTitle)}.capynote`;
+    return tr("sin-titulo.capynote");
+  }
+
+  function openUrl(url) {
+    const open = host?.system?.openUrl ?? host?.openUrl;
+    if (typeof open !== "function") return;
+    return open(url);
+  }
+
+  function exportSelection(markdown, assets) {
+    const hook = host?.system?.exportSelection ?? host?.exportSelection;
+    if (typeof hook !== "function") return markdown;
+    const next = hook(markdown, assets);
+    return typeof next === "string" ? next : markdown;
+  }
+
+  async function performSave({ asNew = false } = {}) {
+    if (saving) throw new Error(tr("ya se está guardando"));
+    if (loading) throw new Error(tr("la nota todavía se está cargando"));
+    if (error) throw new Error(error);
+    if (readOnly) throw new Error(tr("la nota está en solo lectura"));
+    if (!editorRef || !limits) throw new Error(tr("la nota no está lista para guardar"));
     saving = true;
     try {
       clearTimeout(changeTimer);
@@ -357,14 +496,17 @@
         try {
           const exported = await host.history.export();
           if (exported) bundleToPack = exported instanceof Uint8Array ? exported : new Uint8Array(exported);
-        } catch {}
+        } catch (err) {
+          throw new Error(tr("historial: {error}", { error: err?.message ?? String(err) }));
+        }
       }
       const packed = core.pack(input, assetData, bundleToPack);
-      const slug = `${slugifyTitle(doc.title)}.capynote`;
+      const slug = defaultFilenameFor(doc);
       const target = asNew ? slug : (filePath ?? slug);
       const saved = asNew
         ? await host.bytes.saveFile({ bytes: packed, suggestedName: slug })
         : await host.bytes.saveFile({ path: target, bytes: packed });
+      if (saved?.cancelled || saved === null) return { cancelled: true };
       const wasUntitled = !filePath || asNew;
       if (saved?.path) filePath = saved.path;
       else if (!filePath || asNew) filePath = target;
@@ -372,11 +514,36 @@
       savedJson = payload.docJson;
       checkpointJson = payload.docJson;
       setDirty(false);
-      if (wasUntitled) notice(tr("Nota guardada en {path}", { path: filePath }));
-    } catch (err) {
-      notice(tr("No se pudo guardar: {error}", { error: String(err) }));
+      draftPending = false;
+      clearDraftTimer();
+      const drafts = draftsHook();
+      if (drafts?.write) {
+        try { await drafts.write(null); } catch {}
+      }
+      const savedHistory = saved?.history ?? saved?.historyStatus;
+      if (savedHistory) historyStatus = normalizeHistoryStatus(savedHistory);
+      else if (historyAvailable) await refreshHistory();
+      if (wasUntitled) notice(tr("Nota guardada en {path}", { path: saved?.path ?? filePath }));
+      return { ...saved, path: saved?.path ?? filePath, cancelled: false };
     } finally {
       saving = false;
+    }
+  }
+
+  export async function saveNow(options = {}) {
+    try {
+      return await performSave(options);
+    } catch (err) {
+      notice(tr("No se pudo guardar: {error}", { error: err?.message ?? String(err) }));
+      throw err;
+    }
+  }
+
+  async function saveNote(options = {}) {
+    try {
+      return await saveNow(options);
+    } catch {
+      return null;
     }
   }
 
@@ -386,6 +553,14 @@
 
   export function saveAs() {
     return saveNote({ asNew: true });
+  }
+
+  export function insertFiles(files) {
+    return editorRef?.insertFiles(files);
+  }
+
+  export function isDirty() {
+    return dirty;
   }
 
   async function runAction(action) {
@@ -434,6 +609,7 @@
         await tick();
         savedJson = serializeDocJson(currentDoc());
         checkpointJson = savedJson;
+        await restoreDraft();
         editorRef?.focusFirstBlock();
         return;
       }
@@ -466,7 +642,10 @@
       await tick();
       savedJson = serializeDocJson(currentDoc());
       checkpointJson = savedJson;
-      if (!readOnly) await refreshHistory();
+      if (!readOnly) {
+        await restoreDraft();
+        await refreshHistory();
+      }
     } catch (err) {
       error = tr("No se pudo abrir la nota: {error}", { error: String(err) });
       loading = false;
@@ -474,13 +653,27 @@
     }
   }
 
+  function onVisibilityChange() {
+    flushPendingDraft();
+  }
+
+  function onBeforeUnload() {
+    flushPendingDraft();
+  }
+
   onMount(() => {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("beforeunload", onBeforeUnload);
     load().catch(() => {});
   });
 
   onDestroy(() => {
     disposed = true;
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    window.removeEventListener("beforeunload", onBeforeUnload);
+    flushPendingDraft();
     clearTimeout(changeTimer);
+    clearDraftTimer();
     if (pendingResolver) {
       const resolve = pendingResolver;
       pendingResolver = null;
@@ -555,7 +748,7 @@
   />
 
   {#if showHistory && historyAvailable}
-    <HistoryPanel history={historyStatus} error={historyError} t={tr} onJump={jump} />
+    <HistoryPanel history={historyStatus} error={historyError} t={tr} lang={hostLang} onJump={jump} />
   {/if}
 
   {#if showAttachments}
@@ -623,6 +816,9 @@
       {onChipActivate}
       onPreview={(next) => { preview = next; }}
       onSave={() => saveNote()}
+      {openUrl}
+      {exportSelection}
+      onDestroying={flushDraftOnDestroying}
       {bigImages}
     />
   {:else if loading}

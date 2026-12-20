@@ -183,11 +183,27 @@ fn checkpoint_export_reuses_imported_compressed_bytes_and_only_deflates_new_obje
 }
 
 #[test]
-fn trailers_are_parsed_in_status_and_trim_follows_capy_subject_only() {
+fn multi_line_messages_clean_like_capy_and_trailers_only_come_from_structured_input() {
     let mut repo = Repository::new();
-    checkpoint(&mut repo, &files("uno", &[]), "Edit\n\nAsset: chip-7", 1_700_000_000_000).unwrap();
+    checkpoint(&mut repo, &files("uno", &[]), "Subject\n\nAsset: chip-7", 1_700_000_000_000).unwrap();
     let state = status(&repo);
-    assert_eq!(state.commits[0].message, "Edit");
+    assert_eq!(state.commits[0].message, "SubjectAsset: chip-7");
+    assert!(state.commits[0].trailers.is_empty());
+
+    let mut structured = Repository::new();
+    checkpoint_with_trailers(
+        &mut structured,
+        &files("uno", &[]),
+        "Editar imagen #3",
+        &[Trailer {
+            key: "Asset".into(),
+            value: "chip-7".into(),
+        }],
+        1_700_000_000_000,
+    )
+    .unwrap();
+    let state = status(&structured);
+    assert_eq!(state.commits[0].message, "Editar imagen #3");
     assert_eq!(
         state.commits[0].trailers,
         vec![Trailer {
@@ -195,22 +211,51 @@ fn trailers_are_parsed_in_status_and_trim_follows_capy_subject_only() {
             value: "chip-7".into()
         }]
     );
+}
 
+#[test]
+fn trim_keeps_the_full_message_including_trailers() {
     let mut repo = Repository::new();
     for index in 0..6 {
-        let message = if index == 4 {
-            "Editar imagen #3\n\nAsset: chip-7".to_string()
+        if index == 4 {
+            checkpoint_with_trailers(
+                &mut repo,
+                &files("v4", &[]),
+                "Editar imagen #3",
+                &[Trailer {
+                    key: "Asset".into(),
+                    value: "chip-7".into(),
+                }],
+                1_700_000_000_000 + index * 1000,
+            )
+            .unwrap();
         } else {
-            format!("edit {index}")
-        };
-        checkpoint(&mut repo, &files(&format!("v{index}"), &[]), &message, 1_700_000_000_000 + index * 1000).unwrap();
+            checkpoint(
+                &mut repo,
+                &files(&format!("v{index}"), &[]),
+                &format!("edit {index}"),
+                1_700_000_000_000 + index * 1000,
+            )
+            .unwrap();
+        }
     }
     trim(&mut repo, 3).unwrap();
     let state = status(&repo);
     assert_eq!(state.total, 3);
     assert_eq!(state.commits[0].message, "edit 5");
     assert_eq!(state.commits[1].message, "Editar imagen #3");
-    assert!(state.commits[1].trailers.is_empty(), "capy trim keeps the subject only");
+    assert_eq!(
+        state.commits[1].trailers,
+        vec![Trailer {
+            key: "Asset".into(),
+            value: "chip-7".into()
+        }]
+    );
+    let raw = repo
+        .object(&super::objects::parse_hex_oid(&state.commits[1].id).unwrap())
+        .unwrap();
+    let parsed = parse_commit(raw.1).unwrap();
+    assert_eq!(parsed.message, "Editar imagen #3\n\nAsset: chip-7\n");
     let imported = import_bundle(&export_bundle(&repo).unwrap().unwrap(), u64::MAX).unwrap();
     assert_eq!(status(&imported), state);
 }

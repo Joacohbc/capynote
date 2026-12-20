@@ -5,11 +5,12 @@
 //! Export reuses the compressed bytes kept from imported entries for unchanged objects.
 
 use crate::objects::{object_oid, CompressedEntry, ObjectStore, StoredObject};
-use crate::{MAX_DELTA_DEPTH, MAX_HISTORY_UNCOMPRESSED_BYTES};
+use crate::MAX_DELTA_DEPTH;
 use gix_hash::ObjectId;
 use gix_object::Kind as ObjectKind;
 use gix_pack::data::entry::Header;
 use gix_zlib::{Compression, Decompress, FlushDecompress, Inflate, Status};
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 const PACK_HEADER_BYTES: usize = 12;
@@ -34,6 +35,7 @@ pub(crate) struct PackScan {
     pub objects: usize,
     pub bytes: u64,
     pub payload_bytes: u64,
+    pub compressed_bytes: u64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -159,6 +161,9 @@ pub(crate) fn scan_pack(
         return Err("historial inválido: el pack tiene demasiados objetos".to_string());
     }
     let data_end = pack.len() - HASH_BYTES;
+    if count > data_end.saturating_sub(PACK_HEADER_BYTES) {
+        return Err(pack_truncated());
+    }
     let mut hasher = gix_hash::hasher(gix_hash::Kind::Sha1);
     hasher.update(&pack[..data_end]);
     let actual = hasher
@@ -170,12 +175,13 @@ pub(crate) fn scan_pack(
 
     let mut entries = Vec::new();
     entries
-        .try_reserve_exact(count)
+        .try_reserve_exact(count.min(4096))
         .map_err(|_| "memoria insuficiente para el historial".to_string())?;
     let mut state = Decompress::new();
     let mut position = PACK_HEADER_BYTES;
     let mut total_payload = 0u64;
     let mut total_result = 0u64;
+    let mut total_compressed = 0u64;
     for _ in 0..count {
         if position >= data_end {
             return Err(pack_truncated());
@@ -230,6 +236,14 @@ pub(crate) fn scan_pack(
         }
         let header_size = u16::try_from(data_entry.header_size())
             .map_err(|_| "historial inválido: entrada de pack malformada".to_string())?;
+        total_compressed = total_compressed
+            .checked_add(consumed as u64)
+            .ok_or_else(|| "historial inválido: tamaño comprimido inválido".to_string())?;
+        if entries.len() == entries.capacity() {
+            entries
+                .try_reserve(entries.capacity().max(1024))
+                .map_err(|_| "memoria insuficiente para el historial".to_string())?;
+        }
         entries.push(ScannedEntry {
             offset: entry_start,
             data_offset,
@@ -249,6 +263,7 @@ pub(crate) fn scan_pack(
         objects: count,
         bytes: total_result,
         payload_bytes: total_payload,
+        compressed_bytes: total_compressed,
     })
 }
 
@@ -300,11 +315,7 @@ pub(crate) fn decode_pack(
         });
     }
 
-    let alloc_limit = usize::try_from(
-        memory_budget.min(MAX_HISTORY_UNCOMPRESSED_BYTES.saturating_mul(2)),
-    )
-    .unwrap_or(usize::MAX)
-    .max(1);
+    let alloc_limit = usize::try_from(memory_budget).unwrap_or(usize::MAX).max(1);
     let file = gix_pack::data::File::from_data(
         pack,
         std::path::PathBuf::from("bundle.pack"),
@@ -339,12 +350,15 @@ pub(crate) fn decode_pack(
     }
 
     let mut objects: ObjectStore = HashMap::new();
-    let mut by_id_entry: HashMap<[u8; 20], gix_pack::data::Entry> = HashMap::new();
     let mut resolved_meta: Vec<Option<(ObjectId, usize)>> = vec![None; count];
     let mut inflate = Inflate::default();
     let mut cache = gix_pack::cache::Never;
     let mut processed = 0usize;
     let mut finished = vec![false; count];
+    // Cumulative delta work (bytes produced into working buffers) is bounded by the host
+    // memory budget so a fan-out of delta entries cannot multiply CPU work without limit.
+    let work_limit = memory_budget.saturating_mul(4);
+    let mut delta_work = 0u64;
 
     while let Some(index) = ready.pop_front() {
         if finished[index] {
@@ -355,31 +369,72 @@ pub(crate) fn decode_pack(
         if depth > MAX_DELTA_DEPTH {
             return Err("historial inválido: cadena de deltas demasiado profunda".into());
         }
-        let entry = data_entries
+        let mut entry = data_entries
             .get(index)
             .cloned()
             .ok_or_else(|| "historial inválido: entrada de pack inválida".to_string())?;
         let header = scan.entries[index].header;
-        let mut out = Vec::new();
-        let resolve = |id: &gix_hash::oid, _out: &mut Vec<u8>| {
-            let raw: Option<[u8; HASH_BYTES]> = id.as_bytes().try_into().ok();
-            Ok(raw
-                .and_then(|raw| by_id_entry.get(&raw))
-                .cloned()
-                .map(gix_pack::data::decode::entry::ResolvedBase::InPack))
+        if let Header::OfsDelta { base_distance } = header {
+            let base_offset =
+                Header::verified_base_pack_offset(scan.entries[index].offset as u64, base_distance)
+                    .ok_or_else(|| "historial inválido: delta OFS con base inválida".to_string())?;
+            let base_index = *offsets
+                .get(&(base_offset as usize))
+                .ok_or_else(|| "historial inválido: delta OFS con base inexistente".to_string())?;
+            let (base_oid, _) = resolved_meta[base_index]
+                .ok_or_else(|| "historial inválido: delta OFS sin base resuelta".to_string())?;
+            // Every base is decoded before its dependents (BFS order), so resolve it from the
+            // already-decoded object store instead of re-walking the pack chain each time.
+            entry.header = Header::RefDelta { base_id: base_oid };
+        }
+        let copied_base = Cell::new(0u64);
+        let (out, outcome) = {
+            let resolve = |id: &gix_hash::oid, out: &mut Vec<u8>| {
+                if !header.is_delta() {
+                    return Ok(None);
+                }
+                let oid = ObjectId::from(id);
+                let Some(base) = objects.get(&oid) else {
+                    return Ok(None);
+                };
+                out.clear();
+                out.extend_from_slice(&base.data);
+                copied_base.set(base.data.len() as u64);
+                Ok(Some(gix_pack::data::decode::entry::ResolvedBase::OutOfPack {
+                    kind: base.kind,
+                    end: base.data.len(),
+                }))
+            };
+            let mut out = Vec::new();
+            let decoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                file.decode_entry(entry.clone(), &mut out, &mut inflate, &resolve, &mut cache)
+            }));
+            let outcome = match decoded {
+                Ok(result) => result.map_err(|error| map_decode_error(&error, header))?,
+                Err(_) => return Err("historial inválido: entrada de pack malformada".into()),
+            };
+            (out, outcome)
         };
-        let outcome = file
-            .decode_entry(entry.clone(), &mut out, &mut inflate, &resolve, &mut cache)
-            .map_err(|error| map_decode_error(&error, header))?;
         if outcome.num_deltas as usize > MAX_DELTA_DEPTH {
             return Err("historial inválido: cadena de deltas demasiado profunda".into());
         }
         if out.len() as u64 != scan.entries[index].result_size {
             return Err("historial inválido: el objeto no coincide con su tamaño declarado".into());
         }
+        let work = if header.is_delta() {
+            (out.len() as u64)
+                .saturating_add(copied_base.get())
+                .saturating_add(scan.entries[index].payload_size)
+        } else {
+            out.len() as u64
+        };
+        delta_work = delta_work.saturating_add(work);
+        if delta_work > work_limit {
+            return Err("historial insuficiente: demasiado trabajo de deltas para la memoria disponible".into());
+        }
         let oid = object_oid(outcome.kind, &out)?;
         let oid_bytes = id_raw_from_oid(&oid)?;
-        if by_id_entry.contains_key(&oid_bytes) {
+        if objects.contains_key(&oid) {
             return Err("historial inválido: objetos duplicados en el pack".to_string());
         }
         let start = scan.entries[index].data_offset;
@@ -422,7 +477,6 @@ pub(crate) fn decode_pack(
                 compressed: Some(compressed),
             },
         );
-        by_id_entry.insert(oid_bytes, entry);
         resolved_meta[index] = Some((oid, depth));
 
         let mut wake = Vec::new();

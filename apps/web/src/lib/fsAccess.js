@@ -30,24 +30,26 @@ export async function openWithFsa(env) {
   }
 }
 
-export async function saveWithFsa(env, handle, { path, bytes }) {
-  let target = handle;
+export async function saveWithFsa(env, handle, { path, bytes, suggestedName } = {}) {
+  const explicitAsNew = typeof suggestedName === "string" && suggestedName.trim().length > 0;
+  let target = explicitAsNew ? null : handle;
   if (!target) {
     try {
       target = await env.showSaveFilePicker({
-        suggestedName: downloadName(path),
+        suggestedName: downloadName(explicitAsNew ? suggestedName : path),
         types: notePickerTypes(),
       });
     } catch (error) {
-      if (isAbort(error)) throw new Error(t("se canceló el guardado"));
+      if (isAbort(error)) return { cancelled: true };
       throw error;
     }
   }
+  if (!target) return { cancelled: true };
   if (typeof target.queryPermission === "function") {
     const current = await target.queryPermission({ mode: "readwrite" });
     if (current !== "granted") {
       const requested = await target.requestPermission?.({ mode: "readwrite" });
-      if (requested !== "granted") throw new Error(t("se canceló el guardado"));
+      if (requested !== "granted") return { cancelled: true };
     }
   }
   const writable = await target.createWritable();

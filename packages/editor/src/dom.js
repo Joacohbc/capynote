@@ -1,7 +1,7 @@
 // doc.json v3 ↔ the editor's DOM (.docs/notes.md). The editor is a contenteditable whose children are
 // one element per block; `blocksFromDom` also reads foreign HTML (pastes), flattening lists.
 
-import { CHIP_CHAR, chipExtraFields, isChip, makeBlockId, makeImageChip, normalizeRuns, fitImageDimensions } from "@/doc.js";
+import { CHIP_CHAR, chipExtraFields, isChip, makeBlockId, makeImageChip, normalizeLinkTarget, normalizeRuns, fitImageDimensions } from "@/doc.js";
 import { normalizeColumnWidths } from "@/tableWidths.js";
 import { applyTableColumnWidths, applyTableCellWrap } from "@/tableDom.js";
 
@@ -97,10 +97,12 @@ export function appendRuns(parent, runs, token) {
       if (line) node.append(doc.createElement("br"));
       if (piece) node.append(doc.createTextNode(piece));
     });
+    const link = run.link ? normalizeLinkTarget(run.link) : null;
     for (const [mark, tag] of MARK_TAGS.slice().reverse()) {
       if (!run[mark]) continue;
+      if (mark === "link" && !link) continue;
       const wrap = doc.createElement(tag);
-      if (mark === "link") wrap.href = run.link;
+      if (mark === "link") wrap.href = link;
       wrap.append(node);
       node = wrap;
     }
@@ -159,7 +161,10 @@ function marksFor(el, marks) {
   else if (tag === "U" || tag === "INS") next.underline = true;
   else if (tag === "S" || tag === "STRIKE" || tag === "DEL") next.strike = true;
   else if (tag === "CODE" || tag === "KBD" || tag === "TT" || tag === "SAMP") next.code = true;
-  else if (tag === "A" && el.getAttribute("href")) next.link = el.getAttribute("href");
+  else if (tag === "A") {
+    const href = normalizeLinkTarget(el.getAttribute("href"));
+    if (href) next.link = href;
+  }
   return next;
 }
 

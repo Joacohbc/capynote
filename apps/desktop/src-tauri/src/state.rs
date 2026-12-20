@@ -2,15 +2,18 @@
 //! types so the open/save/staging/history flows can be unit-tested with injected disk, memory
 //! and clock probes.
 
-use crate::atomic::{atomic_write, check_expected_version, version_from_metadata, FileVersion};
+use crate::atomic::{
+    atomic_write_expected, atomic_write_private, check_expected_version, version_from_metadata, FileVersion,
+};
 use crate::resources::{
-    default_data_root, draft_file, ensure_free_memory_with, ensure_free_space_with,
-    history_memory_budget_with, normalize_note_save_path, session_assets_dir, session_dir,
-    validate_absolute_path, validate_plain_name, validate_token, MemoryFn, SpaceFn,
+    check_free_memory_against, default_data_root, draft_file, ensure_free_inodes_with,
+    ensure_free_memory_with, ensure_free_space_with, history_memory_budget_with, normalize_note_save_path,
+    session_assets_dir, session_dir, validate_absolute_path, validate_plain_name, validate_token, InodeFn,
+    MemoryFn, SpaceFn,
 };
 use capynote_history::{self as history, CheckpointAsset, CheckpointFiles, Repository, Status};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,6 +22,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 type SpaceProbe = Arc<dyn Fn(&Path) -> Result<(u64, u64), String> + Send + Sync>;
 type MemoryProbe = Arc<dyn Fn() -> Result<(u64, u64), String> + Send + Sync>;
+type InodeProbe = Arc<dyn Fn(&Path) -> Result<(u64, u64), String> + Send + Sync>;
 type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
 static NEXT_STAGED: AtomicU64 = AtomicU64::new(1);
@@ -49,9 +53,11 @@ pub struct AppState {
     root: PathBuf,
     sessions: Mutex<HashMap<String, Session>>,
     pending_open: Mutex<Vec<String>>,
+    picked_paths: Mutex<HashSet<PathBuf>>,
     next_token: AtomicU64,
     space: SpaceProbe,
     memory: MemoryProbe,
+    inodes: InodeProbe,
     clock: Clock,
 }
 
@@ -154,15 +160,41 @@ impl AppState {
             root,
             sessions: Mutex::new(HashMap::new()),
             pending_open: Mutex::new(Vec::new()),
+            picked_paths: Mutex::new(HashSet::new()),
             next_token: AtomicU64::new(1),
             space: Arc::new(space),
             memory: Arc::new(memory),
+            inodes: Arc::new(crate::resources::filesystem_inodes),
             clock: Arc::new(clock),
         }
     }
 
+    #[cfg(test)]
+    pub fn with_inode_probe<I>(mut self, inodes: I) -> Self
+    where
+        I: Fn(&Path) -> Result<(u64, u64), String> + Send + Sync + 'static,
+    {
+        self.inodes = Arc::new(inodes);
+        self
+    }
+
     pub fn data_root(&self) -> &Path {
         &self.root
+    }
+
+    /// Remembers a path returned by the native file dialog so `read_picked_file` can consume it
+    /// once; arbitrary paths supplied by the webview are never readable.
+    pub fn register_picked_path(&self, path: PathBuf) {
+        if let Ok(mut picked) = self.picked_paths.lock() {
+            picked.insert(path);
+        }
+    }
+
+    pub fn take_picked_path(&self, path: &Path) -> bool {
+        self.picked_paths
+            .lock()
+            .map(|mut picked| picked.remove(path))
+            .unwrap_or(false)
     }
 
     pub fn push_pending_open(&self, path: String) {
@@ -193,16 +225,30 @@ impl AppState {
         ensure_free_memory_with(needed, probe)
     }
 
+    fn ensure_inodes(&self, path: &Path, needed: u64) -> Result<(), String> {
+        let probe: InodeFn<'_> = self.inodes.as_ref();
+        ensure_free_inodes_with(path, needed, probe)
+    }
+
     fn history_memory_budget(&self, needed: u64) -> Result<u64, String> {
         let probe: MemoryFn<'_> = self.memory.as_ref();
         history_memory_budget_with(needed, probe)
     }
 
-    fn import_history(&self, bundle: &[u8]) -> Result<Repository, String> {
-        let needs = history::history_needs(bundle)?;
-        let needed = needs.bytes.saturating_add(needs.payload_bytes);
-        let budget = self.history_memory_budget(needed)?;
-        history::import_bundle(bundle, budget)
+    fn import_history(&self, bundle: &[u8], keep_original: bool) -> Result<Repository, String> {
+        let available_budget = self.history_memory_budget(0)?;
+        let needs = history::history_needs_with_budget(bundle, available_budget)?;
+        let kept_compressed = needs.compressed_bytes;
+        let original_clone = if keep_original { bundle.len() as u64 } else { 0 };
+        let needed = needs
+            .bytes
+            .saturating_add(needs.payload_bytes)
+            .saturating_add(kept_compressed)
+            .saturating_add(original_clone);
+        if needed > available_budget {
+            return Err("el historial no entra en la memoria disponible".to_string());
+        }
+        history::import_bundle(bundle, available_budget.saturating_sub(original_clone))
     }
 
     pub fn new_document(&self) -> Result<NewDocument, String> {
@@ -227,6 +273,13 @@ impl AppState {
 
     pub fn open_document(&self, path: &str) -> Result<OpenedDocument, String> {
         let requested = validate_absolute_path(path)?;
+        let is_note = requested
+            .extension()
+            .map(|extension| extension.to_string_lossy().eq_ignore_ascii_case("capynote"))
+            .unwrap_or(false);
+        if !is_note {
+            return Err("la nota debe tener extensión .capynote".into());
+        }
         let canonical = fs::canonicalize(&requested)
             .map_err(|error| format!("no se puede abrir {}: {error}", requested.display()))?;
         let before = fs::metadata(&canonical)
@@ -234,6 +287,10 @@ impl AppState {
         if !before.is_file() {
             return Err(format!("no es un archivo: {}", canonical.display()));
         }
+        let memory_probe: MemoryFn<'_> = self.memory.as_ref();
+        let (memory_total, memory_available) = memory_probe()?;
+        // Check the file size against the free memory budget before reading it into a Vec.
+        check_free_memory_against(memory_total, memory_available, before.len())?;
         let bytes = fs::read(&canonical)
             .map_err(|error| format!("no se puede leer {}: {error}", canonical.display()))?;
         let after = fs::metadata(&canonical)
@@ -246,7 +303,7 @@ impl AppState {
         let token = self.next_token();
         let staging_dir = session_dir(&self.root, &token)?;
         let assets_dir = session_assets_dir(&self.root, &token)?;
-        self.ensure_memory(needed_memory)?;
+        check_free_memory_against(memory_total, memory_available, needed_memory)?;
         self.ensure_space(&assets_dir, needed_disk)?;
 
         let result = (|| -> Result<(OpenedDocument, Session), String> {
@@ -254,9 +311,9 @@ impl AppState {
                 .map_err(|error| format!("no se pudo crear la carpeta de trabajo: {error}"))?;
             let opened = capynote_core::open(&bytes)?;
             for asset in &opened.assets {
-                validate_plain_name(&asset.asset_name)?;
+                let target = joined_in_dir(&assets_dir, &asset.asset_name)?;
                 let data = capynote_core::asset_bytes(&bytes, asset.entry_index)?;
-                atomic_write(&assets_dir.join(&asset.asset_name), &data)?;
+                atomic_write_private(&target, &data)?;
             }
             let mut repo = Some(Repository::new());
             let mut history_error = None;
@@ -264,7 +321,7 @@ impl AppState {
             if let Some(bundle_info) = &opened.history_bundle {
                 let bundle = capynote_core::bundle_bytes(&bytes, bundle_info.entry_index)?;
                 original_bundle = Some(bundle.clone());
-                match self.import_history(&bundle) {
+                match self.import_history(&bundle, true) {
                     Ok(imported) => repo = Some(imported),
                     Err(error) => {
                         repo = None;
@@ -386,6 +443,13 @@ impl AppState {
             return Err("la nota está vacía".into());
         }
         check_expected_version(&pending.target, pending.expected.as_ref())?;
+        if let Ok(metadata) = fs::metadata(&pending.target) {
+            if metadata.is_file() {
+                let on_disk = fs::read(&pending.target)
+                    .map_err(|error| format!("no se puede leer la nota actual: {error}"))?;
+                capynote_core::check_version(capynote_core::source_version(&on_disk))?;
+            }
+        }
         let needed_disk = capynote_core::needed_bytes_to_open(bytes)?;
         let source_version = capynote_core::source_version(bytes);
         capynote_core::check_version(source_version)?;
@@ -396,7 +460,7 @@ impl AppState {
             .parent()
             .ok_or_else(|| "ruta inválida".to_string())?;
         self.ensure_space(parent, needed_disk)?;
-        atomic_write(&pending.target, bytes)?;
+        atomic_write_expected(&pending.target, bytes, pending.expected.as_ref())?;
         let metadata = fs::metadata(&pending.target)
             .map_err(|error| format!("no se puede leer la nota guardada: {error}"))?;
         let version = version_from_metadata(bytes, &metadata)?;
@@ -430,6 +494,27 @@ impl AppState {
         Ok(())
     }
 
+    /// Moves a staged attachment or draft to the system trash; files outside the app's staging and
+    /// drafts directories are never accepted.
+    pub fn trash_data_file(&self, path: &str) -> Result<(), String> {
+        let target = validate_absolute_path(path)?;
+        let metadata = fs::symlink_metadata(&target)
+            .map_err(|error| format!("no se puede leer {}: {error}", target.display()))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err(format!("no es un archivo válido: {}", target.display()));
+        }
+        let canonical = fs::canonicalize(&target)
+            .map_err(|error| format!("no se puede leer {}: {error}", target.display()))?;
+        let root = fs::canonicalize(&self.root)
+            .map_err(|error| format!("no se puede leer la carpeta de datos: {error}"))?;
+        let in_staging = canonical.starts_with(root.join("staging"));
+        let in_drafts = canonical.starts_with(root.join("drafts"));
+        if !in_staging && !in_drafts {
+            return Err("solo se pueden enviar a la papelera archivos del staging o borradores".into());
+        }
+        trash::delete(&canonical).map_err(|error| format!("no se pudo mover a la papelera: {error}"))
+    }
+
     pub fn stage_asset(
         &self,
         token: &str,
@@ -454,7 +539,8 @@ impl AppState {
             .map_err(|error| format!("no se pudo crear la carpeta de adjuntos: {error}"))?;
         self.ensure_space(&assets, bytes.len() as u64)?;
         let staged_name = unique_staged_name(&assets, name);
-        atomic_write(&assets.join(&staged_name), bytes)?;
+        let target = joined_in_dir(&assets, &staged_name)?;
+        atomic_write_private(&target, bytes)?;
         Ok(StagedAsset {
             staged_name,
             size_bytes: bytes.len() as u64,
@@ -472,7 +558,7 @@ impl AppState {
                 return Err("la nota no está abierta".into());
             }
         }
-        let path = session_assets_dir(&self.root, token)?.join(name);
+        let path = joined_in_dir(&session_assets_dir(&self.root, token)?, name)?;
         let metadata =
             fs::symlink_metadata(&path).map_err(|_| format!("no existe el adjunto: {name}"))?;
         if metadata.file_type().is_symlink() || !metadata.is_file() {
@@ -493,8 +579,7 @@ impl AppState {
         }
         let assets = session_assets_dir(&self.root, token)?;
         for name in names {
-            validate_plain_name(name)?;
-            let path = assets.join(name);
+            let path = joined_in_dir(&assets, name)?;
             match fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -510,7 +595,7 @@ impl AppState {
         match draft {
             Some(text) => {
                 self.ensure_space(&self.root.join("drafts"), text.len() as u64)?;
-                atomic_write(&file, text.as_bytes())
+                atomic_write_private(&file, text.as_bytes())
             }
             None => match fs::remove_file(&file) {
                 Ok(()) => Ok(()),
@@ -568,8 +653,7 @@ impl AppState {
         for asset in &input.assets {
             validate_plain_name(&asset.name)?;
             let staged = asset.staged_name.as_deref().unwrap_or(&asset.name);
-            validate_plain_name(staged)?;
-            let path = assets_dir.join(staged);
+            let path = joined_in_dir(&assets_dir, staged)?;
             let metadata = fs::symlink_metadata(&path)
                 .map_err(|_| format!("no existe el adjunto preparado: {}", asset.name))?;
             if metadata.file_type().is_symlink() || !metadata.is_file() {
@@ -612,36 +696,38 @@ impl AppState {
             .repo
             .as_mut()
             .ok_or_else(|| "el historial no está disponible".to_string())?;
-        let files = history::jump(repo, id)?;
         let assets_dir = session_assets_dir(&self.root, token)?;
-        let total_assets: u64 = files.assets.iter().fold(0u64, |total, asset| {
-            total.saturating_add(asset.bytes.len() as u64)
-        });
-        self.ensure_space(&assets_dir, total_assets)?;
-        if assets_dir.exists() {
-            fs::remove_dir_all(&assets_dir)
-                .map_err(|error| format!("no se pudo limpiar la carpeta de adjuntos: {error}"))?;
-        }
-        fs::create_dir_all(&assets_dir)
-            .map_err(|error| format!("no se pudo crear la carpeta de adjuntos: {error}"))?;
-        let mut assets = Vec::with_capacity(files.assets.len());
-        for asset in &files.assets {
-            validate_plain_name(&asset.name)?;
-            atomic_write(&assets_dir.join(&asset.name), &asset.bytes)?;
-            assets.push(StagedAssetRef {
-                name: asset.name.clone(),
-                staged_name: asset.name.clone(),
-                size_bytes: asset.bytes.len() as u64,
+        let session_dir = session_dir(&self.root, token)?;
+        let mut jumped: Option<JumpedDocument> = None;
+        history::jump_with(repo, id, |files| {
+            for asset in &files.assets {
+                validate_plain_name(&asset.name)?;
+            }
+            let total_assets = files.assets.iter().try_fold(0u64, |total, asset| {
+                total
+                    .checked_add(asset.bytes.len() as u64)
+                    .ok_or_else(|| "el checkpoint es demasiado grande".to_string())
+            })?;
+            // Assets are cloned out of the repository by jump, so include their bytes together
+            // with the restored texts in the device-safety memory check.
+            let text_bytes = (files.markdown.len() as u64)
+                .saturating_add(files.doc_json.as_ref().map_or(0, |text| text.len() as u64))
+                .saturating_add(files.meta.len() as u64);
+            self.ensure_memory(text_bytes.saturating_add(total_assets))?;
+            self.ensure_space(&session_dir, total_assets)?;
+            self.ensure_inodes(&session_dir, files.assets.len() as u64 + 2)?;
+            let refs = swap_staged_assets(&session_dir, &assets_dir, &files.assets)?;
+            jumped = Some(JumpedDocument {
+                markdown: files.markdown.clone(),
+                doc_json: files.doc_json.clone(),
+                meta: files.meta.clone(),
+                title: files.title.clone(),
+                source_version: files.source_version,
+                assets: refs,
             });
-        }
-        Ok(JumpedDocument {
-            markdown: files.markdown,
-            doc_json: files.doc_json,
-            meta: files.meta,
-            title: files.title,
-            source_version: files.source_version,
-            assets,
-        })
+            Ok(())
+        })?;
+        jumped.ok_or_else(|| "el checkpoint no está en el historial".to_string())
     }
 
     pub fn history_export(&self, token: &str) -> Result<Vec<u8>, String> {
@@ -675,10 +761,96 @@ fn unique_staged_name(dir: &Path, name: &str) -> String {
     }
 }
 
+/// Joins a validated plain attachment name to its staging directory and asserts the result stays
+/// directly inside that directory.
+fn joined_in_dir(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    validate_plain_name(name)?;
+    let path = dir.join(name);
+    if path.parent() != Some(dir) {
+        return Err(format!("nombre de adjunto inválido: {name}"));
+    }
+    Ok(path)
+}
+
+fn swap_staged_assets(
+    session_dir: &Path,
+    assets_dir: &Path,
+    checkpoint_assets: &[CheckpointAsset],
+) -> Result<Vec<StagedAssetRef>, String> {
+    let sequence = NEXT_STAGED.fetch_add(1, Ordering::Relaxed);
+    let temp_dir = session_dir.join(format!("assets.new.{sequence:08x}"));
+    let backup_dir = session_dir.join(format!("assets.old.{sequence:08x}"));
+    fs::create_dir_all(&temp_dir)
+        .map_err(|error| format!("no se pudo crear la carpeta de adjuntos: {error}"))?;
+    let result = (|| -> Result<Vec<StagedAssetRef>, String> {
+        let replaced: HashSet<&str> = checkpoint_assets.iter().map(|asset| asset.name.as_str()).collect();
+        if assets_dir.exists() {
+            for entry in fs::read_dir(assets_dir)
+                .map_err(|error| format!("no se pudo leer la carpeta de adjuntos: {error}"))?
+            {
+                let entry = entry.map_err(|error| format!("no se pudo leer la carpeta de adjuntos: {error}"))?;
+                let path = entry.path();
+                let metadata = fs::symlink_metadata(&path)
+                    .map_err(|error| format!("no se pudo leer un adjunto preparado: {error}"))?;
+                if metadata.file_type().is_symlink() || !metadata.is_file() {
+                    continue;
+                }
+                let file_name = entry.file_name();
+                let name = file_name
+                    .to_str()
+                    .ok_or_else(|| "nombre de adjunto inválido".to_string())?;
+                if replaced.contains(name) {
+                    continue;
+                }
+                // Unsaved staged assets (pasted images) belong to the session: keep them across
+                // the swap with hard links (same filesystem) and fall back to a copy.
+                let target = joined_in_dir(&temp_dir, name)?;
+                if fs::hard_link(&path, &target).is_err() {
+                    fs::copy(&path, &target)
+                        .map_err(|error| format!("no se pudo conservar el adjunto {name}: {error}"))?;
+                }
+            }
+        }
+        let mut refs = Vec::with_capacity(checkpoint_assets.len());
+        for asset in checkpoint_assets {
+            let target = joined_in_dir(&temp_dir, &asset.name)?;
+            atomic_write_private(&target, &asset.bytes)?;
+            refs.push(StagedAssetRef {
+                name: asset.name.clone(),
+                staged_name: asset.name.clone(),
+                size_bytes: asset.bytes.len() as u64,
+            });
+        }
+        let had_old = assets_dir.exists();
+        if had_old {
+            fs::rename(assets_dir, &backup_dir)
+                .map_err(|error| format!("no se pudo apartar la carpeta de adjuntos: {error}"))?;
+            if let Err(error) = fs::rename(&temp_dir, assets_dir) {
+                let _ = fs::rename(&backup_dir, assets_dir);
+                return Err(format!("no se pudo reemplazar la carpeta de adjuntos: {error}"));
+            }
+        } else {
+            fs::rename(&temp_dir, assets_dir)
+                .map_err(|error| format!("no se pudo crear la carpeta de adjuntos: {error}"))?;
+        }
+        if had_old {
+            let _ = fs::remove_dir_all(&backup_dir);
+        }
+        Ok(refs)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&temp_dir);
+        if !assets_dir.exists() && backup_dir.exists() {
+            let _ = fs::rename(&backup_dir, assets_dir);
+        }
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicU64, AtomicUsize};
 
     fn fixture(name: &str) -> PathBuf {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1062,6 +1234,339 @@ mod tests {
             vec!["/a/una.capynote", "/a/dos.capynote"]
         );
         assert!(state.take_pending_open().is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn open_rejects_other_extensions_and_checks_size_before_reading() {
+        let root = temp_root("open-guard");
+        let state = permissive_state(&root);
+        let txt = copy_fixture("v3-text/expected.capynote", &root, "nota.txt");
+        let error = state.open_document(txt.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("extensión"), "{error}");
+
+        let big = root.join("grande.capynote");
+        let input = capynote_core::PackInput {
+            markdown: "# Big\n".into(),
+            doc_json: r#"{"version":3,"title":"Big","blocks":[]}"#.into(),
+            meta: "{}".into(),
+            title: "Big".into(),
+            assets: vec![capynote_core::PackAsset {
+                export_name: "01-big.bin".into(),
+                bytes: (0..2 * 1024 * 1024u32)
+                    .map(|index| (index.wrapping_mul(2_654_435_761) >> 24) as u8)
+                    .collect(),
+            }],
+            bundle: None,
+            source_version: 3,
+        };
+        fs::write(&big, capynote_core::pack(input, 1).unwrap()).unwrap();
+        let file_len = fs::metadata(&big).unwrap().len();
+        let total = 4 * 1024 * 1024 * 1024u64;
+        let margin = crate::resources::free_memory_margin(total);
+        let space = |_path: &Path| Ok((1024 * 1024 * 1024 * 1024u64, 1024 * 1024 * 1024 * 1024u64));
+        let memory = move || Ok((total, margin + file_len - 1));
+        let state = AppState::with_probes(root.clone(), space, memory, || 1);
+        let error = state.open_document(big.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("memoria"), "{error}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn save_refuses_to_overwrite_a_future_version_note_on_disk() {
+        let root = temp_root("save-future");
+        let path = root.join("futura.capynote");
+        let future_bytes = {
+            use std::io::Write as _;
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            let options = zip::write::SimpleFileOptions::default();
+            zip.start_file("meta.json", options).unwrap();
+            zip.write_all(br#"{"version":5,"title":"Futura"}"#).unwrap();
+            zip.start_file("doc.json", options).unwrap();
+            zip.write_all(br#"{"version":5,"title":"Futura","blocks":[]}"#).unwrap();
+            zip.start_file("note.md", options).unwrap();
+            zip.write_all(b"Futura\n").unwrap();
+            zip.finish().unwrap().into_inner()
+        };
+        fs::write(&path, &future_bytes).unwrap();
+        let state = permissive_state(&root);
+        let opened = state.open_document(path.to_str().unwrap()).unwrap();
+        state
+            .prepare_save(&opened.token, None, Some(opened.version.clone()))
+            .unwrap();
+        let replacement = fs::read(fixture("v3-text/expected.capynote")).unwrap();
+        let error = state.save_bytes(&opened.token, &replacement).unwrap_err();
+        assert!(error.contains("versión"), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), future_bytes);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn history_import_budget_counts_compressed_copies_and_the_original_clone() {
+        let root = temp_root("history-budget-copies");
+        let mut repo = Repository::new();
+        history::checkpoint(
+            &mut repo,
+            &CheckpointFiles {
+                markdown: "# H\n".into(),
+                doc_json: r#"{"version":3,"title":"H","blocks":[]}"#.into(),
+                title: "H".into(),
+                assets: vec![CheckpointAsset {
+                    name: "01-big.bin".into(),
+                    bytes: (0..256 * 1024u32)
+                        .map(|index| (index.wrapping_mul(2_654_435_761) >> 24) as u8)
+                        .collect(),
+                }],
+            },
+            "first",
+            1_700_000_000_000,
+        )
+        .unwrap();
+        let bundle = history::export_bundle(&repo).unwrap().unwrap();
+        let input = capynote_core::PackInput {
+            markdown: "# H\n".into(),
+            doc_json: r#"{"version":3,"title":"H","blocks":[]}"#.into(),
+            meta: "{}".into(),
+            title: "H".into(),
+            assets: vec![],
+            bundle: Some(bundle.clone()),
+            source_version: 3,
+        };
+        let note_path = root.join("historial.capynote");
+        fs::write(&note_path, capynote_core::pack(input, 1).unwrap()).unwrap();
+
+        let needs = history::history_needs_with_budget(&bundle, u64::MAX).unwrap();
+        let needed = needs
+            .bytes
+            .saturating_add(needs.payload_bytes)
+            .saturating_add(needs.compressed_bytes)
+            .saturating_add(bundle.len() as u64);
+        let total = 16 * 1024 * 1024 * 1024u64;
+        let margin = crate::resources::free_memory_margin(total);
+        let space = |_path: &Path| Ok((1024 * 1024 * 1024 * 1024u64, 1024 * 1024 * 1024 * 1024u64));
+
+        let short = move || Ok((total, margin + needed - 1));
+        let state = AppState::with_probes(root.clone(), space, short, || 1);
+        let opened = state.open_document(note_path.to_str().unwrap()).unwrap();
+        assert_eq!(
+            opened.history_error.as_deref(),
+            Some("el historial no entra en la memoria disponible")
+        );
+
+        let exact = move || Ok((total, margin + needed));
+        let state = AppState::with_probes(root.clone(), space, exact, || 1);
+        let opened = state.open_document(note_path.to_str().unwrap()).unwrap();
+        assert!(opened.history_error.is_none());
+        assert_eq!(state.history_status(&opened.token).unwrap().total, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn history_jump_checks_memory_and_inodes_before_moving_main_and_keeps_unsaved_assets() {
+        let root = temp_root("jump-guard");
+        let total = 16 * 1024 * 1024 * 1024u64;
+        let space = |_path: &Path| Ok((1024 * 1024 * 1024 * 1024u64, 1024 * 1024 * 1024 * 1024u64));
+        let available = Arc::new(AtomicU64::new(u64::MAX));
+        let available_probe = available.clone();
+        let memory = move || Ok((total, available_probe.load(Ordering::Relaxed)));
+        let state = AppState::with_probes(root.clone(), space, memory, || 1_700_000_000_000);
+        let doc = state.new_document().unwrap();
+        let big_asset = vec![b'x'; 100_000];
+        let staged = state.stage_asset(&doc.token, "01-foto.png", &big_asset).unwrap();
+        state
+            .history_checkpoint(
+                &doc.token,
+                CheckpointInput {
+                    message: "Primera".into(),
+                    clock_ms: Some(1_700_000_000_000),
+                    markdown: "# Uno\n".into(),
+                    doc_json: r#"{"version":3,"title":"Uno","blocks":[]}"#.into(),
+                    title: "Uno".into(),
+                    assets: vec![CheckpointAssetInput {
+                        name: "01-foto.png".into(),
+                        staged_name: Some(staged.staged_name.clone()),
+                    }],
+                },
+            )
+            .unwrap();
+        let first = state.history_status(&doc.token).unwrap().commits[0].id.clone();
+        let second = state
+            .history_checkpoint(
+                &doc.token,
+                CheckpointInput {
+                    message: "Segunda".into(),
+                    clock_ms: Some(1_700_000_002_000),
+                    markdown: "# Dos\n".into(),
+                    doc_json: r#"{"version":3,"title":"Dos","blocks":[]}"#.into(),
+                    title: "Dos".into(),
+                    assets: vec![],
+                },
+            )
+            .unwrap()
+            .commits[0]
+            .id
+            .clone();
+        let unsaved = state
+            .stage_asset(&doc.token, "pegada.png", b"pasted-bytes")
+            .unwrap();
+
+        // Text alone fits in this budget; counting the asset blob makes the jump fail.
+        available.store(
+            crate::resources::free_memory_margin(total) + 1024,
+            Ordering::Relaxed,
+        );
+        let error = state.history_jump(&doc.token, &first).unwrap_err();
+        assert!(error.contains("memoria"), "{error}");
+        assert_eq!(
+            state.history_status(&doc.token).unwrap().current.as_deref(),
+            Some(second.as_str())
+        );
+        assert_eq!(
+            state
+                .read_staged_asset(&doc.token, &unsaved.staged_name)
+                .unwrap(),
+            b"pasted-bytes"
+        );
+
+        // A successful jump keeps unsaved staged assets in the session.
+        available.store(u64::MAX, Ordering::Relaxed);
+        let jumped = state.history_jump(&doc.token, &first).unwrap();
+        assert_eq!(jumped.markdown, "# Uno\n");
+        assert_eq!(
+            state
+                .read_staged_asset(&doc.token, &unsaved.staged_name)
+                .unwrap(),
+            b"pasted-bytes"
+        );
+        assert_eq!(
+            state
+                .read_staged_asset(&doc.token, &jumped.assets[0].staged_name)
+                .unwrap(),
+            big_asset
+        );
+
+        let root_inodes = temp_root("jump-inodes");
+        let state = permissive_state(&root_inodes).with_inode_probe(|_| Ok((10_000, 0)));
+        let doc = state.new_document().unwrap();
+        state
+            .history_checkpoint(
+                &doc.token,
+                CheckpointInput {
+                    message: "Uno".into(),
+                    markdown: "# Uno\n".into(),
+                    doc_json: r#"{"version":3,"title":"Uno","blocks":[]}"#.into(),
+                    title: "Uno".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let first = state.history_status(&doc.token).unwrap().commits[0].id.clone();
+        let second = state
+            .history_checkpoint(
+                &doc.token,
+                CheckpointInput {
+                    message: "Dos".into(),
+                    markdown: "# Dos\n".into(),
+                    doc_json: r#"{"version":3,"title":"Dos","blocks":[]}"#.into(),
+                    title: "Dos".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .commits[0]
+            .id
+            .clone();
+        let error = state.history_jump(&doc.token, &first).unwrap_err();
+        assert!(error.contains("inodos"), "{error}");
+        assert_eq!(
+            state.history_status(&doc.token).unwrap().current.as_deref(),
+            Some(second.as_str())
+        );
+
+        let root_space = temp_root("jump-space");
+        let low_space = |_path: &Path| Ok((1024 * 1024 * 1024 * 1024u64, 512 * 1024 * 1024u64));
+        let memory = || Ok((16 * 1024 * 1024 * 1024u64, 12 * 1024 * 1024 * 1024u64));
+        let state = AppState::with_probes(root_space.clone(), low_space, memory, || 1);
+        let doc = state.new_document().unwrap();
+        state
+            .history_checkpoint(
+                &doc.token,
+                CheckpointInput {
+                    message: "Uno".into(),
+                    markdown: "# Uno\n".into(),
+                    doc_json: r#"{"version":3,"title":"Uno","blocks":[]}"#.into(),
+                    title: "Uno".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let first = state.history_status(&doc.token).unwrap().commits[0].id.clone();
+        let second = state
+            .history_checkpoint(
+                &doc.token,
+                CheckpointInput {
+                    message: "Dos".into(),
+                    markdown: "# Dos\n".into(),
+                    doc_json: r#"{"version":3,"title":"Dos","blocks":[]}"#.into(),
+                    title: "Dos".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .commits[0]
+            .id
+            .clone();
+        let error = state.history_jump(&doc.token, &first).unwrap_err();
+        assert!(error.contains("espacio libre"), "{error}");
+        assert_eq!(
+            state.history_status(&doc.token).unwrap().current.as_deref(),
+            Some(second.as_str())
+        );
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&root_inodes);
+        let _ = fs::remove_dir_all(&root_space);
+    }
+
+    #[test]
+    fn staging_drafts_are_private_and_trash_stays_in_data_dirs() {
+        let root = temp_root("private");
+        let state = permissive_state(&root);
+        let doc = state.new_document().unwrap();
+        let staged = state.stage_asset(&doc.token, "01-foto.png", b"png").unwrap();
+        let asset_path = session_assets_dir(&root, &doc.token).unwrap().join(&staged.staged_name);
+        state.draft_save(&doc.token, Some("{}")).unwrap();
+        let draft_path = draft_file(&root, &doc.token).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&asset_path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(fs::metadata(&draft_path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let outside = root.join("nota.capynote");
+        fs::write(&outside, b"ajena").unwrap();
+        let error = state.trash_data_file(outside.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("staging"), "{error}");
+        assert!(outside.exists());
+
+        let picked = root.join("elegida.png");
+        fs::write(&picked, b"x").unwrap();
+        assert!(!state.take_picked_path(&picked));
+        state.register_picked_path(picked.clone());
+        assert!(state.take_picked_path(&picked));
+        assert!(!state.take_picked_path(&picked));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn staged_paths_stay_inside_their_directory() {
+        let root = temp_root("joined");
+        let dir = root.join("assets");
+        fs::create_dir_all(&dir).unwrap();
+        let path = joined_in_dir(&dir, "01-foto.png").unwrap();
+        assert_eq!(path.parent(), Some(dir.as_path()));
+        for bad in ["../escape.png", "sub/x.png", "CON.txt", "a:b", "x.", "x ", "a\nb"] {
+            assert!(joined_in_dir(&dir, bad).is_err(), "{bad:?}");
+        }
         let _ = fs::remove_dir_all(&root);
     }
 }

@@ -5,7 +5,8 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import ChipView from "@/ChipView.svelte";
 import { defaultCore, initCore, open as coreOpen, bundleBytes } from "@/core.js";
-import { t } from "@/i18n.js";
+import { formatHistoryTime } from "@/history.js";
+import { setLang, t } from "@/i18n.js";
 import NoteEditor from "@/NoteEditor.svelte";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.js";
 
@@ -41,8 +42,15 @@ function mountEditor(host, props = {}) {
   const target = document.createElement("div");
   document.body.appendChild(target);
   const component = mount(NoteEditor, { target, props: { host, ...props } });
-  mounted.push({ component, target });
-  return { target, component };
+  const entry = { component, target };
+  mounted.push(entry);
+  const detach = () => {
+    const index = mounted.indexOf(entry);
+    if (index >= 0) mounted.splice(index, 1);
+    try { unmount(component); } catch {}
+    target.remove();
+  };
+  return { target, component, detach };
 }
 
 async function settle(ms = 20) {
@@ -364,4 +372,448 @@ function storedZip(entries) {
   eocd.writeUInt32LE(centralDir.length, 12);
   eocd.writeUInt32LE(offset, 16);
   return new Uint8Array(Buffer.concat([...localParts, centralDir, eocd]));
+}
+
+function textRun(text, extra = {}) {
+  return {
+    type: "text",
+    text,
+    bold: false,
+    italic: false,
+    underline: false,
+    strike: false,
+    code: false,
+    link: null,
+    ...extra,
+  };
+}
+
+function docZip({ version = 3, title = "Nota", blocks = [], meta = null } = {}) {
+  return storedZip([
+    ["meta.json", JSON.stringify(meta ?? { version, title })],
+    ["doc.json", JSON.stringify({ version, title, blocks })],
+    ["note.md", `# ${title}\n`],
+  ]);
+}
+
+function jumpHistory({ docJson, sourceVersion = 3, meta = { version: 3, title: "Restaurada" } } = {}) {
+  const history = createFakeHistory({
+    commits: [
+      { id: "c1", message: "Primera versión", time: 1700000000000, trailers: [] },
+      { id: "a1", message: "Versión", time: 1700000001000, trailers: [] },
+    ],
+    current: "a1",
+    total: 2,
+  });
+  history.jump = async (id) => {
+    history.calls.jump.push(id);
+    return {
+      markdown: "# Restaurada\n",
+      docJson: docJson ?? JSON.stringify({
+        version: 3,
+        title: "Restaurada",
+        blocks: [{ id: "r1", type: "paragraph", children: [textRun("Restaurada")] }],
+      }),
+      meta: JSON.stringify(meta),
+      title: "Restaurada",
+      sourceVersion,
+      assets: [],
+    };
+  };
+  return history;
+}
+
+describe("NoteEditor review fixes", () => {
+  afterEach(() => {
+    setLang("es");
+    delete globalThis.__cnPasteXss;
+  });
+
+  it("parses pasted HTML inertly and never fires <img onerror>", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    let fired = false;
+    globalThis.__cnPasteXss = () => { fired = true; };
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    paste.clipboardData = {
+      items: [],
+      files: [],
+      getData(type) {
+        if (type === "text/html") {
+          return '<img src="x" onerror="__cnPasteXss()"><a href="javascript:__cnPasteXss()">malo</a><p>texto seguro</p>';
+        }
+        if (type === "text/plain") return "texto seguro";
+        return "";
+      },
+    };
+    doc.dispatchEvent(paste);
+    await settle();
+    expect(fired).toBe(false);
+    expect(document.querySelector("[onerror]")).toBeNull();
+    expect(doc.querySelector("a")).toBeNull();
+    expect(doc.textContent).toContain("texto seguro");
+    expect(doc.textContent).toContain("malo");
+  });
+
+  it("normalizes links on hydrate and only opens allowed URLs on Ctrl/Cmd+click in edit mode", async () => {
+    const bytes = docZip({
+      version: 3,
+      blocks: [{
+        id: "b1",
+        type: "paragraph",
+        children: [
+          textRun("web", { link: "https://example.com" }),
+          textRun(" correo", { link: "mailto:a@b.com" }),
+          textRun(" malo", { link: "javascript:alert(1)" }),
+          textRun(" datos", { link: "data:text/html,hola" }),
+        ],
+      }],
+    });
+    const host = createMemoryHost({ file: { path: "links.capynote", bytes } });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    const link = await waitFor(() => doc.querySelector('a[href="https://example.com"]'), "https link");
+    expect(doc.querySelector('a[href^="javascript"], a[href^="data"]')).toBeNull();
+    expect(doc.textContent).toContain("malo");
+    expect(doc.textContent).toContain("datos");
+
+    const plain = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(true);
+    expect(host.calls.opened).toEqual([]);
+
+    const ctrl = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+    link.dispatchEvent(ctrl);
+    expect(ctrl.defaultPrevented).toBe(true);
+    expect(host.calls.opened).toEqual(["https://example.com"]);
+  });
+
+  it("opens allowlisted links on plain click in read-only mode", async () => {
+    const bytes = docZip({
+      version: 5,
+      blocks: [{
+        id: "b1",
+        type: "paragraph",
+        children: [textRun("web", { link: "https://example.com" })],
+      }],
+    });
+    const host = createMemoryHost({ file: { path: "futura.capynote", bytes } });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "read-only editor");
+    await waitFor(() => target.querySelector(".notice"), "read-only notice");
+    const link = await waitFor(() => doc.querySelector("a[href]"), "link");
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(host.calls.opened).toEqual(["https://example.com"]);
+  });
+
+  it("keeps session meta on jump, records a jump undo entry and re-evaluates read-only", async () => {
+    const bytes = docZip({
+      version: 3,
+      title: "Sesion",
+      meta: { version: 3, title: "Sesion", unknownSession: "conservar" },
+      blocks: [{ id: "b1", type: "paragraph", children: [textRun("Original")] }],
+    });
+    const host = createMemoryHost({
+      file: { path: "sesion.capynote", bytes },
+      features: { history: true },
+      history: jumpHistory(),
+    });
+    const { target, component } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.textContent.includes("Original"), "original text");
+    target.querySelector('button[title="Checkpoints guardados en la nota"]').click();
+    const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
+    panel.querySelector("button").click();
+    await waitFor(() => historyJumped(host), "jump");
+    await waitFor(() => target.querySelector(".doc").textContent.includes("Restaurada"), "jumped text");
+    const undo = target.querySelector('.actions-bar button[title="Deshacer (Ctrl+Z)"]');
+    expect(undo.disabled).toBe(false);
+    undo.click();
+    await settle();
+    expect(target.querySelector(".doc").textContent).toContain("Original");
+    target.querySelector('button[title="Checkpoints guardados en la nota"]').click();
+    const again = await waitFor(() => target.querySelector(".popover.history"), "history panel again");
+    again.querySelector("button").click();
+    await waitFor(() => host.history.calls.jump.length === 2, "second jump");
+    await waitFor(() => target.querySelector(".doc").textContent.includes("Restaurada"), "jumped again");
+    const saved = await component.saveNow();
+    expect(saved.cancelled).toBe(false);
+    const opened = coreOpen(host.savedBytes());
+    const savedMeta = JSON.parse(opened.meta);
+    expect(savedMeta.unknownSession).toBe("conservar");
+    expect("fromCheckpoint" in savedMeta).toBe(false);
+  });
+
+  it("re-evaluates read-only after jumping to a newer checkpoint", async () => {
+    const history = jumpHistory({
+      sourceVersion: 5,
+      docJson: JSON.stringify({
+        version: 5,
+        title: "Futura",
+        blocks: [{ id: "r1", type: "paragraph", children: [textRun("Restaurada")] }],
+      }),
+    });
+    const host = createMemoryHost({ file: fixtureFile("v3-text"), features: { history: true }, history });
+    const { target, component } = mountEditor(host);
+    await waitFor(() => target.querySelector(".doc"), "editor");
+    target.querySelector('button[title="Checkpoints guardados en la nota"]').click();
+    const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
+    panel.querySelector("button").click();
+    await waitFor(() => target.querySelector(".doc")?.getAttribute("contenteditable") === "false", "read-only editor");
+    expect(target.textContent).toContain("solo lectura");
+    expect(target.querySelector('button[title="Guardar (Ctrl+S)"]').disabled).toBe(true);
+    await expect(component.saveNow()).rejects.toThrow(/solo lectura/);
+  });
+
+  it("retries checkpointing after a failed checkpoint and clears historyError on success", async () => {
+    const history = createFakeHistory();
+    let fail = true;
+    history.checkpoint = async (request) => {
+      history.calls.checkpoint.push(request);
+      if (fail) throw new Error("fallo temporal");
+      history.state = {
+        ...history.state,
+        total: 2,
+        commits: [...history.state.commits, { id: "c2", message: request.message, time: request.clockMs, trailers: [] }],
+      };
+      return history.state;
+    };
+    const host = createMemoryHost({ file: fixtureFile("v3-text"), features: { history: true }, history });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    doc.querySelector("p").textContent = "Primero";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => history.calls.checkpoint.length === 1, "failed checkpoint");
+    expect(host.calls.notices.some((message) => message.includes("fallo temporal"))).toBe(true);
+
+    fail = false;
+    doc.querySelector("p").textContent = "Segundo";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => history.calls.checkpoint.length === 2, "retried checkpoint");
+    await settle();
+    target.querySelector('button[title="Checkpoints guardados en la nota"]').click();
+    const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
+    expect(panel.textContent).not.toContain("fallo temporal");
+    expect(panel.textContent).toContain("Primera versión");
+  });
+
+  it("checkpoints asset descriptors without fetching bytes or copying the archive into WASM", async () => {
+    let assetReads = 0;
+    const core = {
+      ...defaultCore,
+      async init() { return defaultCore.init(); },
+      assetBytes(...args) {
+        assetReads += 1;
+        return defaultCore.assetBytes(...args);
+      },
+    };
+    const history = createFakeHistory();
+    const host = createMemoryHost({ file: fixtureFile("v3-images"), features: { history: true }, history });
+    const { target } = mountEditor(host, { core });
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelectorAll(".nchip").length === 2, "image chips");
+    await settle(40);
+    const readsBefore = assetReads;
+    const hostReadsBefore = host.calls.reads.length;
+    doc.querySelector("p").append(document.createTextNode(" editado"));
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => history.calls.checkpoint.length === 1, "checkpoint");
+    const request = history.calls.checkpoint[0];
+    expect(request.assets).toHaveLength(2);
+    expect(request.assets.map((asset) => asset.name)).toEqual(["01-foto.png", "02-diagrama.jpg"]);
+    for (const asset of request.assets) {
+      expect(typeof asset.stagedName).toBe("string");
+      expect("bytes" in asset).toBe(false);
+    }
+    expect(assetReads).toBe(readsBefore);
+    expect(host.calls.reads.length).toBe(hostReadsBefore);
+  });
+
+  it("notifies onDirtyChange immediately for text, Enter, image insert and table edits", async () => {
+    for (const action of ["enter", "image", "table"]) {
+      const host = createMemoryHost({ file: fixtureFile("v3-text") });
+      if (action === "image") host.queuePick([{ name: "foto.png", bytes: new Uint8Array([1, 2, 3, 4]) }]);
+      const changes = [];
+      const { target, detach } = mountEditor(host, { onDirtyChange: (value) => changes.push(value) });
+      const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+      await waitFor(() => doc.querySelector("p"), "paragraph");
+      expect(changes).toEqual([]);
+      if (action === "enter") {
+        const p = doc.querySelector("p");
+        const range = document.createRange();
+        range.setStart(p.firstChild, p.firstChild.length);
+        range.collapse(true);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        doc.focus();
+        doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      } else if (action === "image") {
+        target.querySelector('button[title="Insertar imagen (también pegar o arrastrar)"]').click();
+      } else {
+        target.querySelector('button[title="Insertar tabla"]').click();
+      }
+      await waitFor(() => changes.includes(true), `${action} dirty callback`);
+      detach();
+    }
+  });
+
+  it("saveNow returns {cancelled:true}, rejects read-only saves and never silently saves after export errors", async () => {
+    const cancelHost = createMemoryHost({ file: fixtureFile("v3-text"), cancelSave: true });
+    const cancelled = mountEditor(cancelHost, {});
+    await waitFor(() => cancelled.target.querySelector(".doc"), "editor");
+    await expect(cancelled.component.saveNow()).resolves.toEqual({ cancelled: true });
+    expect(cancelHost.calls.saves).toHaveLength(0);
+
+    const v5 = storedZip([
+      ["meta.json", JSON.stringify({ version: 5, title: "Futura" })],
+      ["doc.json", JSON.stringify({ version: 5, title: "Futura", blocks: [] })],
+      ["note.md", "# Futura\n"],
+    ]);
+    const roHost = createMemoryHost({ file: { path: "futura.capynote", bytes: v5 } });
+    const ro = mountEditor(roHost, {});
+    await waitFor(() => ro.target.querySelector(".doc"), "read-only editor");
+    await expect(ro.component.saveNow()).rejects.toThrow(/solo lectura/);
+    expect(roHost.calls.saves).toHaveLength(0);
+
+    const history = createFakeHistory();
+    history.export = async () => { throw new Error("export roto"); };
+    const exportHost = createMemoryHost({ file: fixtureFile("v3-history"), features: { history: true }, history });
+    const exported = mountEditor(exportHost, {});
+    await waitFor(() => exported.target.querySelector(".doc"), "history editor");
+    await expect(exported.component.saveNow()).rejects.toThrow(/export roto/);
+    expect(exportHost.calls.saves).toHaveLength(0);
+    expect(exportHost.calls.notices.some((message) => message.includes("export roto"))).toBe(true);
+  });
+
+  it("debounces drafts, flushes them on visibility/unload/destroy independent of history and restores read()", async () => {
+    const history = createFakeHistory();
+    history.checkpoint = async (request) => {
+      history.calls.checkpoint.push(request);
+      throw new Error("historial caído");
+    };
+    const host = createMemoryHost({ file: fixtureFile("v3-text"), features: { history: true }, history });
+    const { target, detach } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    doc.querySelector("p").textContent = "Borrador uno";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    expect(host.calls.drafts).toHaveLength(0);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(host.calls.drafts.length).toBeGreaterThanOrEqual(1);
+    expect(host.calls.drafts.at(-1)).toContain("Borrador uno");
+
+    doc.querySelector("p").textContent = "Borrador dos";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    window.dispatchEvent(new Event("beforeunload"));
+    await settle();
+    expect(host.calls.drafts.at(-1)).toContain("Borrador dos");
+
+    const beforeDestroy = host.calls.drafts.length;
+    doc.querySelector("p").textContent = "Borrador tres";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    detach();
+    await settle();
+    expect(host.calls.drafts.length).toBe(beforeDestroy + 1);
+    expect(host.calls.drafts.at(-1)).toContain("Borrador tres");
+
+    const restoredHost = createMemoryHost({
+      file: fixtureFile("v3-text"),
+      draft: JSON.stringify({
+        version: 1,
+        title: "",
+        docJson: JSON.stringify({ version: 3, title: "Untitled Note", blocks: [{ id: "d1", type: "paragraph", children: [textRun("Recuperado")] }] }),
+        meta: "{}",
+        sourceVersion: 3,
+      }),
+    });
+    const restored = mountEditor(restoredHost, {});
+    const restoredDoc = await waitFor(() => restored.target.querySelector(".doc"), "restored editor");
+    await waitFor(() => restoredDoc.textContent.includes("Recuperado"), "restored draft text");
+    expect(restoredHost.calls.draftReads).toBeGreaterThanOrEqual(1);
+  });
+
+  it("uses host.lang for history timestamps and the host t/defaultFilename for untitled saves", async () => {
+    setLang("es");
+    const history = createFakeHistory({
+      commits: [{ id: "c1", message: "Primera versión", time: 1700000000000, trailers: [] }],
+      current: "c1",
+      total: 1,
+    });
+    const host = createMemoryHost({ file: fixtureFile("v3-history"), features: { history: true }, history, lang: "en" });
+    const { target } = mountEditor(host);
+    await waitFor(() => target.querySelector(".doc"), "editor");
+    target.querySelector('button[title="Checkpoints guardados en la nota"]').click();
+    const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
+    expect(panel.textContent).toContain(formatHistoryTime(1700000000000, "en"));
+    expect(panel.textContent).not.toContain(formatHistoryTime(1700000000000, "es"));
+
+    const tHost = createMemoryHost({
+      t: (text, params) => {
+        if (text === "sin-titulo.capynote") return "borrador.capynote";
+        return t(text, params);
+      },
+    });
+    const savedT = mountEditor(tHost, {});
+    await waitFor(() => savedT.target.querySelector(".doc"), "blank editor");
+    await savedT.component.saveNow();
+    expect(tHost.calls.saves[0].path).toBe("borrador.capynote");
+
+    const hookHost = createMemoryHost({ defaultFilename: () => "elegida.capynote" });
+    const savedHook = mountEditor(hookHost, {});
+    await waitFor(() => savedHook.target.querySelector(".doc"), "blank hook editor");
+    await savedHook.component.saveNow();
+    expect(hookHost.calls.saves[0].path).toBe("elegida.capynote");
+  });
+
+  it("lets host.system.exportSelection rewrite copied markdown with the selected asset plan", async () => {
+    const seen = [];
+    const host = createMemoryHost({
+      file: fixtureFile("v3-images"),
+      exportSelection: (markdown, assets) => {
+        seen.push({ markdown, assets });
+        return markdown.replace("assets/01-foto.png", "capy://foto");
+      },
+    });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelectorAll(".nchip").length === 2, "chips");
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(doc.querySelector("p"));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const clipboard = { data: {}, setData(type, value) { this.data[type] = value; } };
+    const copy = new Event("copy", { bubbles: true, cancelable: true });
+    copy.clipboardData = clipboard;
+    doc.dispatchEvent(copy);
+    await settle();
+    expect(seen).toHaveLength(1);
+    expect(seen[0].markdown).toContain("assets/01-foto.png");
+    expect(seen[0].assets.map((asset) => asset.exportName)).toEqual(["01-foto.png", "02-diagrama.jpg"]);
+    expect(clipboard.data["text/plain"]).toContain("capy://foto");
+  });
+
+  it("insertFiles accepts a file array or a host drop descriptor {path,name,bytes}", async () => {
+    const host = createMemoryHost();
+    const changes = [];
+    const { target, component } = mountEditor(host, { onDirtyChange: (value) => changes.push(value) });
+    await waitFor(() => target.querySelector(".doc"), "editor");
+    await component.insertFiles([{ path: "/tmp/foto.png", name: "foto.png", bytes: new Uint8Array([1, 2, 3, 4]) }]);
+    await waitFor(() => target.querySelectorAll(".nchip").length === 1, "first chip");
+    await component.insertFiles({ path: "/tmp/voz.opus", bytes: new Uint8Array([5, 6, 7, 8]) });
+    await waitFor(() => target.querySelectorAll(".nchip").length === 2, "second chip");
+    expect(host.calls.staged.map((call) => call.name)).toEqual(["foto.png", "voz.opus"]);
+    expect(changes).toContain(true);
+  });
+});
+
+function historyJumped(host) {
+  return host.history.calls.jump.length > 0;
 }

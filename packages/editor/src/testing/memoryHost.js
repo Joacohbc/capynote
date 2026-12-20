@@ -1,5 +1,5 @@
 // In-memory NoteHost for component and host-boundary tests. It only moves bytes and records calls.
-import { t as packageT } from "@/i18n.js";
+import { getLang, t as packageT } from "@/i18n.js";
 
 export function createFakeHistory(initial = {}) {
   const state = {
@@ -65,6 +65,26 @@ export function createMemoryHost(options = {}) {
     notices: [],
     confirms: [],
     written: [],
+    opened: [],
+    drafts: [],
+    draftReads: 0,
+  };
+  const draftWrites = [];
+  let draftValue = options.draft ?? null;
+  const drafts = options.drafts ?? {
+    writes: draftWrites,
+    async write(snapshot) {
+      draftWrites.push(snapshot);
+      calls.drafts.push(snapshot);
+      draftValue = snapshot;
+    },
+    async read() {
+      calls.draftReads += 1;
+      return draftValue;
+    },
+    peek() {
+      return draftValue;
+    },
   };
   const features = {
     history: false,
@@ -99,11 +119,13 @@ export function createMemoryHost(options = {}) {
         calls.open += 1;
         return currentFile ? { path: currentFile.path, bytes: currentFile.bytes } : null;
       },
-      async saveFile({ path, bytes }) {
-        const saved = { path, bytes };
+      async saveFile({ path, bytes, suggestedName }) {
+        if (options.cancelSave) return { cancelled: true };
+        const savedPath = path ?? suggestedName ?? "nota.capynote";
+        const saved = { path: savedPath, bytes };
         calls.saves.push(saved);
-        currentFile = { path, bytes };
-        return { path };
+        currentFile = { path: savedPath, bytes };
+        return { path: savedPath };
       },
       async stageAsset({ name, bytes, blob }) {
         const data = blob ? new Uint8Array(await blob.arrayBuffer()) : toBytes(bytes);
@@ -139,6 +161,7 @@ export function createMemoryHost(options = {}) {
         },
       },
       t: options.t ?? packageT,
+      lang: options.lang ?? getLang(),
       notice(message) {
         calls.notices.push(String(message));
       },
@@ -147,10 +170,18 @@ export function createMemoryHost(options = {}) {
         if (confirmHandler) return confirmHandler(request);
         return confirmResult;
       },
+      async openUrl(url) {
+        calls.opened.push(url);
+      },
     },
+    lang: options.lang ?? getLang(),
+    drafts,
     features,
     actions: options.actions ?? [],
   };
+  if (typeof options.drafts === "object" && !host.drafts) host.drafts = options.drafts;
+  if (options.defaultFilename) host.system.defaultFilename = options.defaultFilename;
+  if (options.exportSelection) host.system.exportSelection = options.exportSelection;
   if (options.history || features.history) {
     host.history = options.history ?? createFakeHistory();
   }

@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flushSync, tick } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { initCore, setLang, t as editorT } from "capynote-editor";
-import { createDesktopApp } from "./app.js";
-import { createDesktopHost } from "./desktopHost.js";
+import { getLang, initCore, setLang, t as editorT } from "capynote-editor";
+import { applySystemLang, createDesktopApp } from "./app.js";
+import { createDesktopHost, draftTokenFor } from "./desktopHost.js";
 
 const rootDir = join(import.meta.dirname, "../../..");
 const fixturesDir = join(rootDir, "crates/capynote-core/tests/fixtures");
@@ -146,6 +146,7 @@ function mountApp(host, props = {}) {
 
 describe("desktop UI", () => {
   beforeAll(() => setLang("es"));
+  afterEach(() => setLang("es"));
 
   it("opens a note passed on argv through the pending-open command", async () => {
     const { host, invoke, state } = makeDesktop({
@@ -238,5 +239,90 @@ describe("desktop UI", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true }));
     await waitFor(() => state.openedPath !== "/notas/argv.capynote", "open dialog");
     expect(state.openedPath).toBe("/notas/elegida.capynote");
+  });
+
+  it("asks with a red discard confirm before new/open/OS open-file and window close", async () => {
+    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target } = mountApp(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await waitFor(() => doc.querySelector("p"), "note paragraph");
+    doc.querySelector("p").textContent = "Cambio sin guardar";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+
+    const clean = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", ctrlKey: true, bubbles: true }));
+    const dialog = await waitFor(() => target.querySelector(".desktop-confirm"), "discard dialog");
+    expect(dialog.querySelector("button.danger").textContent).toBe("Descartar");
+    dialog.querySelector("button:not(.danger)").click();
+    await settle();
+    expect(target.querySelector("input.title").value).toBe("Notas de prueba");
+    expect(invoke.mock.calls.some(([cmd]) => cmd === "document_close")).toBe(false);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", ctrlKey: true, bubbles: true }));
+    const second = await waitFor(() => target.querySelector(".desktop-confirm"), "second discard dialog");
+    second.querySelector("button.danger").click();
+    await waitFor(() => target.querySelector("input.title")?.value === "", "new blank note");
+    await waitFor(() => invoke.mock.calls.some(([cmd]) => cmd === "document_close"), "close command");
+
+    const dirtyAgain = await waitFor(() => target.querySelector(".doc"), "blank editor");
+    dirtyAgain.dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => state.handlers.has("open-file"), "open-file listener");
+    state.handlers.get("open-file")({ payload: "/notas/evento.capynote" });
+    const third = await waitFor(() => target.querySelector(".desktop-confirm"), "OS open-file discard dialog");
+    third.querySelector("button:not(.danger)").click();
+    await settle();
+    expect(state.openedPath).toBe("/notas/argv.capynote");
+
+    const beforeClose = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(beforeClose);
+    expect(beforeClose.defaultPrevented).toBe(true);
+    void clean;
+  });
+
+  it("prompts on Ctrl+O before opening the dialog and discards only when confirmed", async () => {
+    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target } = mountApp(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await waitFor(() => doc.querySelector("p"), "note paragraph");
+    doc.querySelector("p").textContent = "Cambio";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", ctrlKey: true, bubbles: true }));
+    const dialog = await waitFor(() => target.querySelector(".desktop-confirm"), "open discard dialog");
+    dialog.querySelector("button:not(.danger)").click();
+    await settle();
+    expect(invoke.mock.calls.some(([cmd]) => cmd === "file_pick_open")).toBe(false);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", ctrlKey: true, bubbles: true }));
+    const confirmed = await waitFor(() => target.querySelector(".desktop-confirm"), "second open discard dialog");
+    confirmed.querySelector("button.danger").click();
+    await waitFor(() => state.openedPath === "/notas/elegida.capynote", "picked note opened");
+  });
+
+  it("wires drafts to draft_save with a stable token per file path", async () => {
+    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target } = mountApp(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await waitFor(() => doc.querySelector("p"), "note paragraph");
+    doc.querySelector("p").textContent = "Borrador de escritorio";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    const call = await waitFor(
+      () => invoke.mock.calls.find(([cmd]) => cmd === "draft_save"),
+      "draft_save command",
+    );
+    const token = draftTokenFor("/notas/argv.capynote");
+    expect(call[1].token).toBe(token);
+    expect(call[1].token).not.toContain(String(process.pid));
+    expect(call[1].draft).toContain("Borrador de escritorio");
+  });
+
+  it("sets the editor language from the system locale", () => {
+    expect(applySystemLang({ language: "es-AR" })).toBe("es");
+    expect(getLang()).toBe("es");
+    expect(applySystemLang({ language: "en-US" })).toBe("en");
+    expect(getLang()).toBe("en");
   });
 });

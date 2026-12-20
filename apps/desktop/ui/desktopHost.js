@@ -59,11 +59,33 @@ function isAbsolutePath(path) {
   return typeof path === "string" && (/^([A-Za-z]:[\\/]|[\\/])/.test(path));
 }
 
+function isAllowedUrl(url) {
+  try {
+    const parsed = new URL(String(url));
+    return ["http:", "https:", "mailto:"].includes(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
 function extensionOf(name) {
   const base = String(name ?? "").split(/[\\/]/).pop() ?? "";
   const dot = base.lastIndexOf(".");
   if (dot <= 0 || dot === base.length - 1) return "";
   return base.slice(dot + 1).toLowerCase();
+}
+
+/** Stable draft file token per note path; valid `[A-Za-z0-9_-]` characters and never a pid. */
+export function draftTokenFor(path) {
+  const key = path ? String(path) : "untitled";
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < key.length; i += 1) {
+    const code = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ code, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ code, 0x85ebca6b) >>> 0;
+  }
+  return `draft-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
 
 /** Support level for a media file name from a `codec_table` response, or null for other files. */
@@ -109,6 +131,7 @@ export function createDesktopHost({
   listen = tauriListen,
   translate = defaultTranslate,
   platform = detectPlatform(),
+  lang = "es",
 } = {}) {
   let session = { token: null, path: null, version: null };
   let cachedCodecs = null;
@@ -175,7 +198,7 @@ export function createDesktopHost({
     if (!target || !isAbsolutePath(target)) {
       const suggestion = suggestedName ?? (typeof target === "string" ? target : null);
       const picked = await pickFile({ mode: "save", suggestedName: suggestion });
-      if (!picked) return null;
+      if (!picked) return { cancelled: true };
       target = picked.path;
     }
     const token = await ensureToken();
@@ -275,13 +298,17 @@ export function createDesktopHost({
 
   const draft = {
     async save(text) {
-      const token = await ensureToken();
+      const token = draftTokenFor(session.path);
       await invoke("draft_save", { token, draft: text == null ? null : String(text) });
     },
     async load() {
-      const token = await ensureToken();
+      const token = draftTokenFor(session.path);
       return invoke("draft_read", { token });
     },
+  };
+  const drafts = {
+    write: (snapshot) => draft.save(snapshot),
+    read: () => draft.load(),
   };
 
   const history = {
@@ -358,15 +385,21 @@ export function createDesktopHost({
       writeImage: (imageBytes) => clipboard.writeImage(imageBytes),
     },
     t: translate,
+    lang,
     notice: () => {},
     async confirm() {
       return true;
+    },
+    async openUrl(url) {
+      if (!isAllowedUrl(url)) return;
+      await invoke("open_url", { url });
     },
   };
 
   const host = {
     name: "desktop",
     platform,
+    lang,
     modKey: platform === "macos" ? "Meta" : "Control",
     features: { history: true, clipboardImage: true, drafts: true, codecTable: true },
     supports: { history: true, clipboardImage: true, pickFile: true },
@@ -388,6 +421,7 @@ export function createDesktopHost({
     trashFile,
     takePendingOpen,
     draft,
+    drafts,
     history,
     clipboard,
     bytes,

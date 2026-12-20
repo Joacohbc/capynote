@@ -33,3 +33,57 @@ body,
 .app-editor > .note-editor {
   height: 100%;
 }
+
+.desktop-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--cn-bg) 70%, transparent);
+}
+
+.desktop-confirm {
+  width: min(92vw, 420px);
+  padding: 16px;
+  background: var(--cn-bg-raised);
+  border: 1px solid var(--cn-line);
+  border-radius: var(--cn-radius-card);
+  box-shadow: var(--cn-shadow-pop);
+  color: var(--cn-fg);
+  font: var(--cn-font-size-ui) var(--cn-font-ui);
+}
+
+.desktop-confirm p {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+
+.desktop-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.desktop-confirm-actions button {
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 12px;
+  border-radius: var(--cn-radius-ctl);
+  border: 1px solid var(--cn-line);
+  background: none;
+  color: var(--cn-fg-muted);
+  cursor: pointer;
+}
+
+.desktop-confirm-actions button:hover {
+  background: var(--cn-bg-hover);
+  color: var(--cn-fg);
+}
+
+.desktop-confirm-actions button.danger {
+  background: var(--cn-danger);
+  border-color: var(--cn-danger);
+  color: var(--cn-bg);
+  font-weight: 600;
+}

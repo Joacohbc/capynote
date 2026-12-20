@@ -2,7 +2,7 @@
 
 use crate::objects::{oid_hex, parse_hex_oid};
 use crate::pack::scan_pack;
-use crate::{MAX_HISTORY_OBJECTS, MAX_HISTORY_UNCOMPRESSED_BYTES};
+use crate::{max_objects_for_budget, MAX_HISTORY_OBJECTS, MAX_HISTORY_UNCOMPRESSED_BYTES};
 use gix_hash::ObjectId;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -10,7 +10,7 @@ use std::collections::HashSet;
 const BUNDLE_V2_HEADER: &[u8] = b"# v2 git bundle";
 const MAX_BUNDLE_HEADER_BYTES: usize = 64 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryNeeds {
     pub objects: usize,
@@ -18,6 +18,11 @@ pub struct HistoryNeeds {
     pub bytes: u64,
     /// Total decompressed size of the pack entry payloads (base data and delta instructions).
     pub payload_bytes: u64,
+    /// Compressed bytes kept per imported entry for later export.
+    pub compressed_bytes: u64,
+    /// Non-blocking warnings; the fixed 20 000-object and 512 MiB thresholds only warn.
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 fn next_header_line<'a>(data: &'a [u8], position: &mut usize) -> Result<&'a [u8], String> {
@@ -98,19 +103,41 @@ pub(crate) fn parse_bundle_header(data: &[u8]) -> Result<(BundleRefs, &[u8]), St
     Ok((refs, pack))
 }
 
-/// Counts pack objects, decoded object bytes and inflated payload bytes without materializing them.
+/// Counts pack objects, decoded object bytes and inflated payload bytes without materializing them,
+/// without a host memory budget (used by tests and callers that size the bundle themselves).
 pub fn history_needs(bundle: &[u8]) -> Result<HistoryNeeds, String> {
+    history_needs_with_budget(bundle, u64::MAX)
+}
+
+/// Like [`history_needs`], but rejects declared sizes that exceed `memory_budget` before inflating
+/// or allocating. The fixed object-count and uncompressed thresholds are only warnings.
+pub fn history_needs_with_budget(bundle: &[u8], memory_budget: u64) -> Result<HistoryNeeds, String> {
     let (_, pack) = parse_bundle_header(bundle)?;
     let scan = scan_pack(
         pack,
-        MAX_HISTORY_UNCOMPRESSED_BYTES,
-        MAX_HISTORY_UNCOMPRESSED_BYTES,
-        MAX_HISTORY_OBJECTS,
+        memory_budget,
+        memory_budget,
+        max_objects_for_budget(memory_budget),
     )?;
+    let mut warnings = Vec::new();
+    if scan.objects > MAX_HISTORY_OBJECTS {
+        warnings.push(format!(
+            "El historial tiene más de 20 000 objetos ({}) y se conserva sin recortar.",
+            scan.objects
+        ));
+    }
+    if scan.bytes > MAX_HISTORY_UNCOMPRESSED_BYTES || scan.payload_bytes > MAX_HISTORY_UNCOMPRESSED_BYTES {
+        warnings.push(format!(
+            "El historial descomprimido supera el umbral de {} MB y se conserva sin recortar.",
+            MAX_HISTORY_UNCOMPRESSED_BYTES / (1024 * 1024)
+        ));
+    }
     Ok(HistoryNeeds {
         objects: scan.objects,
         bytes: scan.bytes,
         payload_bytes: scan.payload_bytes,
+        compressed_bytes: scan.compressed_bytes,
+        warnings,
     })
 }
 
