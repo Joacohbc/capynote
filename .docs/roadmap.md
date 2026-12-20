@@ -23,13 +23,11 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: C1 (y C2 en paralelo) → S1 → (S2 ∥ S3 ∥ S4) → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de S2 y N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: C2 (en paralelo) → S1 → (S2 ∥ S3 ∥ S4) → (S5 ∥ S6) → S7 → S8. N1 después de S4; N2 después de C1 y S4; N3 después de S2 y N2; N4 y N5 después de v1. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy
 
 - **C0 — PR pendiente.** Commit `74581ca` en capy (compatibilidad con un formato externo eliminada, golden test completo de `note.md`). Falta abrir el PR.
-- **C1 — Compatibilidad antes de todo.** Reglas 1, 2, 3 y 5 de [format.md §4](format.md#4-reglas-de-compatibilidad) y límites alineados entre `doc.js` y `archive.rs`, con tests en los dos lados. Así ningún capy instalado borra lo que agregue capynote. Se trabaja en una rama del checkout principal de capy (su devcontainer monta solo ese checkout).
-
 - **C2 — Tablas redimensionables.** En paralelo a C1.
   - Visor de Markdown de capy: arrastrar el borde de un encabezado cambia el ancho de la columna (`table-layout: fixed` + `<colgroup>`, cálculo de anchos en un módulo puro con tests); doble clic vuelve a automático; también en la tabla expandida. Botón «Ajustar texto / Cortar» (cortar = una línea con «…» y el texto completo al pasar el mouse). Setting `markdown.tableCells` (`"wrap"` \| `"truncate"`) para el modo por defecto; anchos en el estado del panel, nunca en el `.md`.
   - Notas: el bloque `table` guarda `colWidths` y `cellWrap` como campos propios (regla 2, sigue v3); `note.md` no cambia; deshacer los incluye. Llega a capynote con S4.
@@ -37,7 +35,7 @@ Orden de dependencias: C1 (y C2 en paralelo) → S1 → (S2 ∥ S3 ∥ S4) → (
 
 ### Migración
 
-- **S1 — `capynote-core`.** Zip, umbrales de aviso y reglas de compatibilidad, con golden tests a reloj fijo sobre los fixtures de capy, que deben salir byte-idénticos. (C1)
+- **S1 — `capynote-core`.** Zip, umbrales de aviso y reglas de compatibilidad, con golden tests a reloj fijo sobre los fixtures de capy, que deben salir byte-idénticos. Parte de capy `74fc330` (C1).
 - **S2 — Historial.** Spike y después el git mínimo: blob/tree/commit (SHA-1 + zlib con `miniz_oxide`), `main` y `refs/capy/tip`, trailers, recorte a 80 commits y tope de tamaño de `history.bundle` (aplasta primero las versiones intermedias de cada adjunto). Tests: un bundle propio pasa `git bundle verify` y `git clone`; un bundle de capy se importa. (S1)
 - **S3 — `capynote-wasm`.** `wasm-bindgen`, objetivo < 300 KB gzip, tests en vitest con un `.capynote` de ejemplo; el historial se suma cuando S2 esté listo. (S1)
 - **S4 — `packages/editor`.** Mover `doc/dom/editing.js` y partir `NotePanel.svelte` (1758 líneas) en editor, barra, historial y chips; `NoteHost` con `actions`; variables `--cn-*`; i18n `es`/`en`. Desde aquí se congela `app/src/notes` en capy salvo bugs, que se arreglan en los dos lados hasta S8. (S1, en paralelo a S3)
