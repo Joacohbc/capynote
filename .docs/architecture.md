@@ -1,0 +1,63 @@
+# Arquitectura
+
+> **Estado:** diseño acordado, sin código todavía. Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
+
+## 1. Vista general
+
+```mermaid
+flowchart LR
+  editor["packages/editor (Svelte 5)"] -->|NoteHost| host["Host: web, escritorio o capy"]
+  editor -->|"open, pack, limits, history"| wasm["crates/capynote-wasm"]
+  wasm --> core["crates/capynote-core"]
+  host -->|bytes| disk["Disco, OPFS o IPC de capy"]
+  capy["capy (capy-note)"] --> core
+```
+
+## 2. Módulos
+
+| Módulo | Responsabilidad | No hace |
+| --- | --- | --- |
+| `crates/capynote-core` | Zip en memoria, límites, validación, reglas de compatibilidad ([format.md §4](format.md#4-reglas-de-compatibilidad)) e historial git en Rust puro | Acceso a disco, red o APIs del SO; compila nativo y a `wasm32-unknown-unknown` |
+| `crates/capynote-wasm` | Expone el core al navegador con `wasm-bindgen`: `open`, `pack`, `validate`, `limits`, `history.*` | Lógica propia |
+| `packages/editor` | Editor Svelte 5: modelo del documento, `doc.json ↔ note.md`, DOM, edición, deshacer | Llamar a Tauri, al disco o a la red; solo habla con `NoteHost` |
+| `apps/web` | WebHost + build estático, PWA y `capynote.html` | — |
+| `apps/desktop` | DesktopHost Tauri v2 | Lógica del formato |
+
+## 3. NoteHost
+
+Única frontera entre el editor y el entorno. Cada host es delgado y solo mueve bytes.
+
+- **Bytes:** `openFile`, `saveFile`, `stageAsset`, `readAsset`, `pickFile`.
+- **Sistema:** `clipboard`, `t`.
+- **`actions`:** botones extra que el host agrega a la barra (capy agrega «Exportar prompt» y «Pegar en la terminal de un agente»).
+
+| Host | Archivos | Staging y borradores |
+| --- | --- | --- |
+| WebHost | File System Access en Chrome y Edge; `<input type=file>` + descarga en Firefox y Safari | OPFS / IndexedDB |
+| DesktopHost | Lectura y escritura atómica, diálogos nativos, asociación de `.capynote` | `dirs` (AppData, Application Support, XDG) |
+| CapyHost | `invoke` de capy (también en `capy-web`) | El staging de capy |
+
+## 4. Reglas transversales
+
+- **Lo que corre en cada tecla queda en JS.** WASM solo para abrir, guardar, empaquetar, validar e historial.
+- **Binarios sin copia ni base64:** `Uint8Array` entre JS y WASM; en web los adjuntos se cortan del `File` con `Blob.slice` y se muestran con `URL.createObjectURL`. WASM solo lee el índice del zip y `doc.json`.
+- **Carga diferida:** el WASM se carga al abrir la primera nota; Excalidraw y Mermaid, al usarlos.
+- **Offline:** ninguna petición de red después de cargar; CSP sin orígenes externos.
+- **Multiplataforma:** el core no usa `umask`, `/tmp`, `XDG_*`, permisos Unix ni separadores `/` fijos.
+
+## 5. Decisiones
+
+| # | Decisión | Por qué |
+| --- | --- | --- |
+| D1 | Repo propio `capynote`, público, MIT | El editor sirve fuera de capy (web y escritorio) y en Linux, macOS y Windows; capy es solo Linux. |
+| D2 | Modelo del documento y `doc.json ↔ note.md` en JS; zip, límites, compatibilidad e historial en Rust | El modelo corre en cada tecla y ya existe en JS (`doc.js`); reescribirlo en Rust costaría ≈1000 líneas y una frontera JS↔WASM por tecla. Rust da una sola implementación del archivo para web, escritorio y capy. |
+| D3 | El formato corre siempre en WASM, también en escritorio | Un solo camino de código; el host solo mueve bytes. |
+| D4 | Editor y entorno separados por `NoteHost` | El mismo editor sirve en web, escritorio y capy sin `if` por plataforma. |
+| D5 | Funciones nuevas como chips de imagen con archivos asociados ([format.md §4](format.md#4-reglas-de-compatibilidad)) | Una versión vieja muestra la imagen y no borra nada; un tipo de bloque nuevo se descartaría al abrir. |
+| D6 | Historial con un git mínimo en Rust puro; `history.bundle` sigue siendo un `git bundle` v2 real | Sin CLI `git` no hay historial en web ni en Windows sin git. El bundle real mantiene `git clone` y `git bundle verify`. Se evalúa `gix-pack`/`gix-object` en un spike antes de escribir el propio. |
+| D7 | Zip + deflate; se descartó zstd | Los adjuntos ya vienen comprimidos y van `stored`, el texto pesa pocos KB, las herramientas `unzip` habituales no abren zstd y `tar.zst` pierde el índice que permite leer un adjunto sin descomprimir todo. |
+| D8 | Un archivo portable por sistema (`.exe`, `.AppImage`, `.app`) más `capynote.html` | No hay un ejecutable único con WebView para los tres sistemas; el HTML con todo incluido es el archivo único que corre en cualquier navegador. |
+| D9 | capy consume core y editor como dependencia git con tag, sin npm | El único consumidor es capy; un tag fija Rust y JS a la vez. |
+| D10 | Diagramas con `@excalidraw/excalidraw` compilado, cargado a demanda y sin red | Es la única forma de que se vea y funcione como Excalidraw; React queda aislado en su chunk y el editor de texto no cambia de velocidad. |
+| D11 | Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([skill `cn-orchestrate`](../.agents/skills/cn-orchestrate/SKILL.md)) | Implementación barata y revisión fuerte: Opus prepara, audita y corrige; DeepSeek escribe. |
+| D12 | Builds de macOS y Windows sin firmar en v1 | Firmar cuesta una cuenta de Apple y un certificado; se documenta cómo abrirlos. |

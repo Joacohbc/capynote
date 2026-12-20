@@ -1,0 +1,1 @@
+../../.agents/agents/format-auditor.md

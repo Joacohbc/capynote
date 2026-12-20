@@ -1,0 +1,9 @@
+target/
+node_modules/
+dist/
+pkg/
+.docs/wayfinder/
+*.tmp
+.DS_Store
+devcontainer.config.json
+.dc_*/

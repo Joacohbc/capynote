@@ -1,0 +1,1 @@
+../../.agents/agents/doc-editor.md
