@@ -11,6 +11,7 @@ import initWasm, {
   sourceVersion as wasmSourceVersion,
   thresholdWarnings as wasmThresholdWarnings,
 } from "./pkg/capynote_core_wasm.js";
+import { checkArchiveSize, checkPackInputs } from "./budget.js";
 
 export async function init(moduleOrPath) {
   if (typeof moduleOrPath === "undefined") return initWasm();
@@ -18,14 +19,17 @@ export async function init(moduleOrPath) {
 }
 
 export function open(bytes) {
+  checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmOpen(bytes);
 }
 
 export function assetBytes(bytes, index) {
+  checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmAssetBytes(bytes, index);
 }
 
 export function bundleBytes(bytes, index) {
+  checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmBundleBytes(bytes, index);
 }
 
@@ -53,5 +57,10 @@ export function pack(input, assets = [], bundle) {
   if (typeof markdown !== "string" || typeof docJson !== "string" || typeof meta !== "string") {
     throw new Error("datos de pack inválidos: markdown, docJson y meta deben ser texto");
   }
-  return wasmPack(markdown, docJson, meta, JSON.stringify(metadata), assets, bundle);
+  const metadataJson = JSON.stringify(metadata);
+  checkPackInputs(
+    { markdown, docJson, meta, metadataJson, assets, bundle },
+    wasmLimits(),
+  );
+  return wasmPack(markdown, docJson, meta, metadataJson, assets, bundle);
 }

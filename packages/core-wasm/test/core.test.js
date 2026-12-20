@@ -243,6 +243,7 @@ describe("limits and thresholds", () => {
     expect(value.alreadyCompressedExts).toContain("mp4");
     expect(value.maxImages).toBe(value.maxAssets);
     expect(value.wasmMemoryBudget).toBe(3 * 1024 * 1024 * 1024);
+    expect(value.wasmMaxBufferBytes).toBe(1024 * 1024 * 1024);
   });
 
   it("returns only warnings that cross a threshold", () => {

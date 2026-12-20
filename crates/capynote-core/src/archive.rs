@@ -1200,13 +1200,25 @@ fn unique_pack_assets(input: &PackInput) -> Result<Vec<&PackAsset>, String> {
 /// Packs an archive in memory. Same entry order, compression, timestamps and options as capy's
 /// `write_zip`, so the same input and clock produce identical bytes.
 pub fn pack(input: PackInput, now_ms: u64) -> Result<Vec<u8>, String> {
+    pack_with_capacity(input, now_ms, None)
+}
+
+/// Same as [`pack`], reserving `output_capacity` bytes up front so wasm avoids doubling the
+/// output buffer. Reservation failure becomes a Spanish error instead of a trap.
+pub fn pack_with_capacity(input: PackInput, now_ms: u64, output_capacity: Option<usize>) -> Result<Vec<u8>, String> {
     ensure_writable(&input)?;
     let assets = unique_pack_assets(&input)?;
     check_version(input.source_version)?;
     let meta = merged_meta(&input.meta, &input.title, now_ms)?;
+    let mut output = Vec::new();
+    if let Some(capacity) = output_capacity {
+        output
+            .try_reserve_exact(capacity)
+            .map_err(|_| "no hay memoria suficiente para empaquetar la nota".to_string())?;
+    }
     let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut zip = ZipWriter::new(Cursor::new(output));
     let err = |e: zip::result::ZipError| e.to_string();
     let io = |e: std::io::Error| e.to_string();
 

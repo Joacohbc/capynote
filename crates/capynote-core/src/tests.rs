@@ -209,6 +209,16 @@ fn pack_uses_capy_entry_order_and_compression() {
 }
 
 #[test]
+fn pack_with_capacity_matches_pack_and_maps_reservation_failure() {
+    let input = base_input();
+    let expected = archive::pack(input.clone(), 1700000000000).unwrap();
+    let hinted = archive::pack_with_capacity(input.clone(), 1700000000000, Some(expected.len())).unwrap();
+    assert_eq!(hinted, expected);
+    let err = archive::pack_with_capacity(input, 1, Some(usize::MAX)).unwrap_err();
+    assert!(err.contains("memoria"), "{err}");
+}
+
+#[test]
 fn pack_does_not_reject_content_over_warning_thresholds() {
     let mut input = base_input();
     let blocks: Vec<serde_json::Value> =

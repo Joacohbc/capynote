@@ -1,17 +1,35 @@
 //! Pure Rust glue over `capynote-core`: request validation and response assembly that can be
 //! tested natively, without a JS engine.
 
-use crate::WASM_MEMORY_BUDGET;
 use capynote_core::{
-    inspect, limits, needed_bytes_to_open, needed_memory_to_open, pack, threshold_warnings,
-    Inspection, Limits, Opened, PackAsset, PackInput, ThresholdSnapshot, ThresholdWarning,
+    inspect, limits, needed_bytes_to_open, needed_memory_to_open, threshold_warnings, Inspection,
+    Limits, Opened, PackAsset, PackInput, ThresholdSnapshot, ThresholdWarning,
 };
 use serde::{Deserialize, Serialize};
 
 const BUDGET_ERROR: &str = "la nota no entra en la memoria del navegador";
+const MAX_BUFFER_ERROR: &str =
+    "la nota supera el tamaño máximo de un búfer y no entra en la memoria del navegador";
+
+#[derive(Clone, Copy, Debug)]
+pub struct Ceilings {
+    pub memory_budget: u64,
+    pub max_buffer_bytes: u64,
+}
+
+impl Ceilings {
+    pub const WASM: Self = Self {
+        memory_budget: crate::WASM_MEMORY_BUDGET,
+        max_buffer_bytes: crate::WASM_MAX_BUFFER_BYTES,
+    };
+}
 
 fn budget_error() -> String {
     BUDGET_ERROR.into()
+}
+
+fn max_buffer_error() -> String {
+    MAX_BUFFER_ERROR.into()
 }
 
 #[derive(Deserialize)]
@@ -35,44 +53,61 @@ struct PackMetadata {
     assets: Vec<PackAssetRequest>,
 }
 
-pub(crate) fn ensure_archive_budget(bytes: &[u8], budget: u64) -> Result<(), String> {
+pub(crate) fn ensure_archive_budget(bytes: &[u8], ceilings: Ceilings) -> Result<(), String> {
     if bytes.is_empty() {
         return Ok(());
     }
+    if bytes.len() as u64 > ceilings.max_buffer_bytes {
+        return Err(max_buffer_error());
+    }
     let needed = needed_bytes_to_open(bytes)?;
-    if needed > budget {
+    if needed > ceilings.memory_budget {
         return Err(budget_error());
     }
     Ok(())
 }
 
 /// Rejects a synthetic zip whose honest declared size exceeds the budget before materializing it.
-pub fn open_with_budget(bytes: &[u8], budget: u64) -> Result<Opened, String> {
-    ensure_archive_budget(bytes, budget)?;
+pub fn open_with_limits(bytes: &[u8], ceilings: Ceilings) -> Result<Opened, String> {
+    ensure_archive_budget(bytes, ceilings)?;
     capynote_core::open(bytes)
 }
 
-pub fn asset_bytes_with_budget(
+pub fn asset_bytes_with_limits(
     bytes: &[u8],
     entry_index: u32,
-    budget: u64,
+    ceilings: Ceilings,
 ) -> Result<Vec<u8>, String> {
-    ensure_archive_budget(bytes, budget)?;
+    ensure_archive_budget(bytes, ceilings)?;
     capynote_core::asset_bytes(bytes, entry_index as usize)
 }
 
-fn estimated_pack_total(
+/// Checks the sizes of every pack input before the glue copies any `Uint8Array` into Rust, and
+/// returns the estimated output zip size for the capacity hint. The memory total counts inputs
+/// plus three times the output estimate: the reserved buffer and the peak of a reallocation that
+/// doubles it.
+pub fn preflight_pack_sizes(
     markdown_len: u64,
     doc_json_len: u64,
     meta_len: u64,
     metadata_len: u64,
-    assets: &[Vec<u8>],
-    bundle: Option<&[u8]>,
-) -> u64 {
-    let assets_bytes = assets.iter().fold(0u64, |total, bytes| {
-        total.saturating_add(bytes.len() as u64)
-    });
-    let bundle_bytes = bundle.map_or(0, |bytes| bytes.len() as u64);
+    asset_lengths: &[u64],
+    bundle_len: Option<u64>,
+    ceilings: Ceilings,
+) -> Result<u64, String> {
+    for &length in asset_lengths {
+        if length > ceilings.max_buffer_bytes {
+            return Err(max_buffer_error());
+        }
+    }
+    let bundle_bytes = match bundle_len {
+        Some(length) if length > ceilings.max_buffer_bytes => return Err(max_buffer_error()),
+        Some(length) => length,
+        None => 0,
+    };
+    let assets_bytes = asset_lengths
+        .iter()
+        .fold(0u64, |total, length| total.saturating_add(*length));
     let text_bytes = markdown_len
         .saturating_add(doc_json_len)
         .saturating_add(meta_len);
@@ -81,46 +116,34 @@ fn estimated_pack_total(
         .saturating_add(bundle_bytes)
         .saturating_add(metadata_len);
     let entries = 3u64
-        .saturating_add(assets.len() as u64)
-        .saturating_add(u64::from(bundle.is_some()));
+        .saturating_add(asset_lengths.len() as u64)
+        .saturating_add(u64::from(bundle_len.is_some()));
     let estimated_output = text_bytes
         .saturating_add(assets_bytes)
         .saturating_add(bundle_bytes)
         .saturating_add(metadata_len)
         .saturating_add(512)
         .saturating_add(entries.saturating_mul(128));
-    inputs.saturating_add(estimated_output)
+    if estimated_output > ceilings.max_buffer_bytes {
+        return Err(max_buffer_error());
+    }
+    let peak = inputs.saturating_add(estimated_output.saturating_mul(3));
+    if peak > ceilings.memory_budget {
+        return Err(budget_error());
+    }
+    Ok(estimated_output)
 }
 
 /// Assembles `PackInput` from the text arguments, the JSON metadata and the binary arguments.
 /// Binary fields never cross as JSON, base64 or number arrays.
-pub fn pack_from_parts(
+pub fn pack_from_parts_with_limits(
     markdown: String,
     doc_json: String,
     meta: String,
     metadata_json: &str,
     assets: Vec<Vec<u8>>,
     bundle: Option<Vec<u8>>,
-) -> Result<Vec<u8>, String> {
-    pack_from_parts_with_budget(
-        markdown,
-        doc_json,
-        meta,
-        metadata_json,
-        assets,
-        bundle,
-        WASM_MEMORY_BUDGET,
-    )
-}
-
-pub fn pack_from_parts_with_budget(
-    markdown: String,
-    doc_json: String,
-    meta: String,
-    metadata_json: &str,
-    assets: Vec<Vec<u8>>,
-    bundle: Option<Vec<u8>>,
-    budget: u64,
+    ceilings: Ceilings,
 ) -> Result<Vec<u8>, String> {
     let metadata: PackMetadata = serde_json::from_str(metadata_json)
         .map_err(|error| format!("datos de pack inválidos: {error}"))?;
@@ -137,17 +160,18 @@ pub fn pack_from_parts_with_budget(
             assets.len()
         ));
     }
-    let estimated = estimated_pack_total(
+    let asset_lengths: Vec<u64> = assets.iter().map(|bytes| bytes.len() as u64).collect();
+    let bundle_len = bundle.as_ref().map(|bytes| bytes.len() as u64);
+    let estimated_output = preflight_pack_sizes(
         markdown.len() as u64,
         doc_json.len() as u64,
         meta.len() as u64,
         metadata_json.len() as u64,
-        &assets,
-        bundle.as_deref(),
-    );
-    if estimated > budget {
-        return Err(budget_error());
-    }
+        &asset_lengths,
+        bundle_len,
+        ceilings,
+    )?;
+    let output_capacity = usize::try_from(estimated_output).map_err(|_| budget_error())?;
     let pack_assets = metadata
         .assets
         .into_iter()
@@ -166,7 +190,7 @@ pub fn pack_from_parts_with_budget(
         bundle,
         source_version,
     };
-    pack(input, clock_ms)
+    capynote_core::pack_with_capacity(input, clock_ms, Some(output_capacity))
 }
 
 /// Parses both threshold snapshots from JSON text and delegates the crossing rules to the core.
@@ -208,12 +232,14 @@ pub struct WasmLimits {
     #[serde(flatten)]
     pub limits: Limits,
     pub wasm_memory_budget: u64,
+    pub wasm_max_buffer_bytes: u64,
 }
 
-pub fn limits_with_budget(budget: u64) -> WasmLimits {
+pub fn limits_with_ceilings(ceilings: Ceilings) -> WasmLimits {
     WasmLimits {
         limits: limits(),
-        wasm_memory_budget: budget,
+        wasm_memory_budget: ceilings.memory_budget,
+        wasm_max_buffer_bytes: ceilings.max_buffer_bytes,
     }
 }
 
@@ -230,6 +256,64 @@ mod tests {
             "clockMs": 1700000000000_u64,
             "assets": []
         })
+    }
+
+    fn budget_ceilings(memory_budget: u64) -> Ceilings {
+        Ceilings {
+            memory_budget,
+            max_buffer_bytes: Ceilings::WASM.max_buffer_bytes,
+        }
+    }
+
+    fn pack_from_parts(
+        markdown: String,
+        doc_json: String,
+        meta: String,
+        metadata_json: &str,
+        assets: Vec<Vec<u8>>,
+        bundle: Option<Vec<u8>>,
+    ) -> Result<Vec<u8>, String> {
+        pack_from_parts_with_limits(
+            markdown,
+            doc_json,
+            meta,
+            metadata_json,
+            assets,
+            bundle,
+            Ceilings::WASM,
+        )
+    }
+
+    fn pack_from_parts_with_budget(
+        markdown: String,
+        doc_json: String,
+        meta: String,
+        metadata_json: &str,
+        assets: Vec<Vec<u8>>,
+        bundle: Option<Vec<u8>>,
+        budget: u64,
+    ) -> Result<Vec<u8>, String> {
+        pack_from_parts_with_limits(
+            markdown,
+            doc_json,
+            meta,
+            metadata_json,
+            assets,
+            bundle,
+            budget_ceilings(budget),
+        )
+    }
+
+    fn open_with_budget(bytes: &[u8], budget: u64) -> Result<Opened, String> {
+        open_with_limits(bytes, budget_ceilings(budget))
+    }
+
+    fn asset_bytes_with_budget(
+        bytes: &[u8],
+        entry_index: u32,
+        budget: u64,
+    ) -> Result<Vec<u8>, String> {
+        asset_bytes_with_limits(bytes, entry_index, budget_ceilings(budget))
     }
 
     fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
@@ -375,6 +459,40 @@ mod tests {
     }
 
     #[test]
+    fn preflight_pack_sizes_rejects_without_copying() {
+        let tight_budget = Ceilings {
+            memory_budget: 1024,
+            max_buffer_bytes: u64::MAX,
+        };
+        let error = preflight_pack_sizes(
+            1_000_000,
+            2_000_000,
+            3_000_000,
+            100,
+            &[10_000_000, 5_000_000],
+            Some(7_000_000),
+            tight_budget,
+        )
+        .unwrap_err();
+        assert_eq!(error, BUDGET_ERROR);
+
+        let small_buffer = Ceilings {
+            memory_budget: 10_000,
+            max_buffer_bytes: 100,
+        };
+        let error = preflight_pack_sizes(1, 1, 1, 1, &[101], Some(0), small_buffer).unwrap_err();
+        assert_eq!(error, MAX_BUFFER_ERROR);
+        let error = preflight_pack_sizes(1, 1, 1, 1, &[], Some(101), small_buffer).unwrap_err();
+        assert_eq!(error, MAX_BUFFER_ERROR);
+        let huge_budget = Ceilings {
+            memory_budget: u64::MAX,
+            max_buffer_bytes: 100,
+        };
+        let error = preflight_pack_sizes(100, 0, 0, 0, &[], None, huge_budget).unwrap_err();
+        assert_eq!(error, MAX_BUFFER_ERROR);
+    }
+
+    #[test]
     fn archive_budget_checks_declared_sizes_without_materializing() {
         let body = vec![b'a'; 2048];
         let bytes = stored_zip(&[
@@ -384,6 +502,16 @@ mod tests {
         let budget = (bytes.len() + 100) as u64;
         let error = open_with_budget(&bytes, budget).unwrap_err();
         assert_eq!(error, BUDGET_ERROR);
+
+        let error = open_with_limits(
+            &bytes,
+            Ceilings {
+                memory_budget: u64::MAX,
+                max_buffer_bytes: (bytes.len() - 1) as u64,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error, MAX_BUFFER_ERROR);
 
         let mut lying = stored_zip(&[("note.md", b"x")]);
         patch_zip_entry_sizes(&mut lying, "note.md", 1_000_000_000);
@@ -438,9 +566,14 @@ mod tests {
     }
 
     #[test]
-    fn limits_with_budget_exposes_core_limits_and_ceiling() {
-        let value = serde_json::to_value(limits_with_budget(1234)).unwrap();
+    fn limits_with_ceilings_exposes_core_limits_and_both_ceilings() {
+        let value = serde_json::to_value(limits_with_ceilings(Ceilings {
+            memory_budget: 1234,
+            max_buffer_bytes: 5678,
+        }))
+        .unwrap();
         assert_eq!(value["wasmMemoryBudget"], 1234);
+        assert_eq!(value["wasmMaxBufferBytes"], 5678);
         assert_eq!(value["maxDocVersion"], 4);
         assert_eq!(value["formatVersion"], 3);
         assert!(value["imageExts"].is_array());

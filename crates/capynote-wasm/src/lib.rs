@@ -1,9 +1,9 @@
 //! Thin `wasm-bindgen` bindings over `capynote-core`.
 //!
 //! These exports only convert between JS and Rust types; every format rule lives in the core.
-//! JavaScript wrappers in `packages/core-wasm/index.js` pass the pack text fields as separate
-//! strings and stringify only small metadata and threshold snapshots. Binaries always cross as
-//! `Uint8Array`.
+//! JavaScript wrappers in `packages/core-wasm/index.js` check the memory ceilings before calling
+//! into WASM, pass the pack text fields as separate strings and stringify only small metadata and
+//! threshold snapshots. Binaries always cross as `Uint8Array`.
 
 #![forbid(unsafe_code)]
 
@@ -19,6 +19,10 @@ pub use capynote_core as core;
 /// wasm32 has a 4 GiB address space; keep headroom so a huge note fails with a Spanish error
 /// instead of aborting the instance with `RuntimeError: unreachable`. Hosts read it via `limits()`.
 pub const WASM_MEMORY_BUDGET: u64 = 3 * 1024 * 1024 * 1024;
+
+/// wasm32 single allocations cannot exceed `isize::MAX` (2 GiB) and the output Vec doubles its
+/// capacity; reserve a 1 GiB ceiling for any one archive, asset, bundle or output buffer.
+pub const WASM_MAX_BUFFER_BYTES: u64 = 1024 * 1024 * 1024;
 
 fn js_error(message: impl AsRef<str>) -> JsValue {
     js_sys::Error::new(message.as_ref()).into()
@@ -46,7 +50,7 @@ fn json_to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 
 #[wasm_bindgen(js_name = open)]
 pub fn open_js(bytes: &[u8]) -> Result<JsValue, JsValue> {
-    let opened = glue::open_with_budget(bytes, WASM_MEMORY_BUDGET).map_err(js_error)?;
+    let opened = glue::open_with_limits(bytes, glue::Ceilings::WASM).map_err(js_error)?;
     let response: JsValue = Object::new().into();
     set_property(&response, "markdown", JsValue::from_str(&opened.markdown));
     set_property(&response, "docJson", optional_string(opened.doc_json));
@@ -85,12 +89,12 @@ pub fn open_js(bytes: &[u8]) -> Result<JsValue, JsValue> {
 
 #[wasm_bindgen(js_name = assetBytes)]
 pub fn asset_bytes_js(bytes: &[u8], entry_index: u32) -> Result<Vec<u8>, JsValue> {
-    glue::asset_bytes_with_budget(bytes, entry_index, WASM_MEMORY_BUDGET).map_err(js_error)
+    glue::asset_bytes_with_limits(bytes, entry_index, glue::Ceilings::WASM).map_err(js_error)
 }
 
 #[wasm_bindgen(js_name = bundleBytes)]
 pub fn bundle_bytes_js(bytes: &[u8], entry_index: u32) -> Result<Vec<u8>, JsValue> {
-    history::bundle_at(bytes, entry_index, WASM_MEMORY_BUDGET).map_err(js_error)
+    history::bundle_at(bytes, entry_index, glue::Ceilings::WASM).map_err(js_error)
 }
 
 #[wasm_bindgen(js_name = inspect)]
@@ -106,7 +110,7 @@ pub fn source_version_js(bytes: &[u8]) -> f64 {
 
 #[wasm_bindgen(js_name = limits)]
 pub fn limits_js() -> Result<JsValue, JsValue> {
-    json_to_js(&glue::limits_with_budget(WASM_MEMORY_BUDGET))
+    json_to_js(&glue::limits_with_ceilings(glue::Ceilings::WASM))
 }
 
 #[wasm_bindgen(js_name = thresholdWarnings)]
@@ -122,6 +126,13 @@ fn uint8_array(value: JsValue, message: &str) -> Result<Vec<u8>, JsValue> {
     Ok(array.to_vec())
 }
 
+fn uint8_array_length(value: &JsValue, message: &str) -> Result<u64, JsValue> {
+    value
+        .dyn_ref::<js_sys::Uint8Array>()
+        .map(|array| u64::from(array.length()))
+        .ok_or_else(|| js_error(message))
+}
+
 #[wasm_bindgen(js_name = pack)]
 pub fn pack_js(
     markdown: String,
@@ -131,28 +142,55 @@ pub fn pack_js(
     assets: Array,
     bundle: JsValue,
 ) -> Result<Vec<u8>, JsValue> {
-    let mut asset_bytes = Vec::with_capacity(assets.length() as usize);
+    let mut asset_lengths = Vec::with_capacity(assets.length() as usize);
+    for index in 0..assets.length() {
+        let value = assets.get(index);
+        asset_lengths.push(uint8_array_length(
+            &value,
+            "cada adjunto de pack debe ser un Uint8Array",
+        )?);
+    }
+    let bundle_length = if bundle.is_undefined() || bundle.is_null() {
+        None
+    } else {
+        Some(uint8_array_length(
+            &bundle,
+            "el historial de pack debe ser un Uint8Array",
+        )?)
+    };
+    glue::preflight_pack_sizes(
+        markdown.len() as u64,
+        doc_json.len() as u64,
+        meta.len() as u64,
+        metadata_json.len() as u64,
+        &asset_lengths,
+        bundle_length,
+        glue::Ceilings::WASM,
+    )
+    .map_err(js_error)?;
+
+    let mut asset_bytes = Vec::with_capacity(asset_lengths.len());
     for index in 0..assets.length() {
         asset_bytes.push(uint8_array(
             assets.get(index),
             "cada adjunto de pack debe ser un Uint8Array",
         )?);
     }
-    let bundle_bytes = if bundle.is_undefined() || bundle.is_null() {
-        None
-    } else {
-        Some(uint8_array(
+    let bundle_bytes = match bundle_length {
+        Some(_) => Some(uint8_array(
             bundle,
             "el historial de pack debe ser un Uint8Array",
-        )?)
+        )?),
+        None => None,
     };
-    glue::pack_from_parts(
+    glue::pack_from_parts_with_limits(
         markdown,
         doc_json,
         meta,
         metadata_json,
         asset_bytes,
         bundle_bytes,
+        glue::Ceilings::WASM,
     )
     .map_err(js_error)
 }

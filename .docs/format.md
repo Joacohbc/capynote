@@ -73,3 +73,4 @@ Son la condición para agregar funciones sin perder datos. Todo cambio del forma
 - Checkpoint tras 700 ms sin escribir y en cada acción estructural.
 - Al guardar se escribe `history.bundle`; al abrir se restaura. Si el bundle no se puede leer, se conserva intacto y el historial queda vacío.
 - En el núcleo el bundle se expone como entrada opaca por índice y tamaño, no se copia al abrir y se lee a demanda cuando el host lo restaura.
+- El build web de capynote no tiene historial: conserva `history.bundle` intacto byte a byte al guardar y no lo interpreta. El historial git solo existe en los hosts nativos (escritorio y capy).
