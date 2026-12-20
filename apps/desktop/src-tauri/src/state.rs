@@ -1026,6 +1026,44 @@ mod tests {
     }
 
     #[test]
+    fn checkpoint_asset_input_accepts_descriptors_without_bytes() {
+        let input: CheckpointInput = serde_json::from_value(serde_json::json!({
+            "message": "Editar",
+            "clockMs": 1_700_000_000_000u64,
+            "markdown": "Dos imágenes:\n",
+            "docJson": r#"{"version":3,"title":"Imágenes","blocks":[]}"#,
+            "title": "Imágenes",
+            "assets": [{ "name": "01-foto.png" }]
+        }))
+        .unwrap();
+        assert_eq!(input.assets.len(), 1);
+        assert_eq!(input.assets[0].name, "01-foto.png");
+        assert_eq!(input.assets[0].staged_name, None);
+
+        let root = temp_root("checkpoint-descriptor");
+        let state = permissive_state(&root);
+        let opened = state
+            .open_document(fixture("v3-images/expected.capynote").to_str().unwrap())
+            .unwrap();
+        let status = state.history_checkpoint(&opened.token, input).unwrap();
+        assert_eq!(status.total, 1);
+        let first = status.commits[0].id.clone();
+        let jumped = state.history_jump(&opened.token, &first).unwrap();
+        let photo = jumped
+            .assets
+            .iter()
+            .find(|asset| asset.name == "01-foto.png")
+            .unwrap();
+        assert_eq!(
+            state
+                .read_staged_asset(&opened.token, &photo.staged_name)
+                .unwrap(),
+            fs::read(fixture("v3-images/files/01-foto.png")).unwrap()
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn history_commands_work_with_fixture_bundle() {
         let root = temp_root("fixture-history");
         let state = permissive_state(&root);

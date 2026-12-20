@@ -49,7 +49,7 @@ async function waitFor(predicate, message = "condition") {
   throw new Error(`timed out waiting for ${message}`);
 }
 
-function makeDesktop({ fixture = "v3-text", pending = [], platform = "linux", codecTable = null, historyStatus = null } = {}) {
+function makeDesktop({ fixture = "v3-text", pending = [], platform = "linux", lang = "es", codecTable = null, historyStatus = null } = {}) {
   const state = {
     pending: [...pending],
     openedPath: null,
@@ -113,6 +113,8 @@ function makeDesktop({ fixture = "v3-text", pending = [], platform = "linux", co
         return { markdown: "# Uno\n", docJson: "{}", meta: "{}", title: "Uno", sourceVersion: 3, assets: [] };
       case "history_export":
         return new Uint8Array(0).buffer;
+      case "set_locale":
+        return undefined;
       case "codec_table":
         return state.codecTable;
       case "document_prepare_save":
@@ -131,7 +133,7 @@ function makeDesktop({ fixture = "v3-text", pending = [], platform = "linux", co
     state.handlers.set(event, handler);
     return () => state.handlers.delete(event);
   });
-  const host = createDesktopHost({ invoke, listen, platform, translate: editorT });
+  const host = createDesktopHost({ invoke, listen, platform, lang, translate: editorT });
   return { host, invoke, listen, state };
 }
 
@@ -324,5 +326,39 @@ describe("desktop UI", () => {
     expect(getLang()).toBe("es");
     expect(applySystemLang({ language: "en-US" })).toBe("en");
     expect(getLang()).toBe("en");
+  });
+
+  it("syncs set_locale with the UI language when the app starts", async () => {
+    const { host, invoke } = makeDesktop({ lang: "en", pending: ["/notas/argv.capynote"] });
+    mountApp(host);
+    await waitFor(
+      () => invoke.mock.calls.some(([cmd]) => cmd === "set_locale"),
+      "set_locale command",
+    );
+    expect(invoke).toHaveBeenCalledWith("set_locale", { locale: "en" });
+  });
+
+  it("sends checkpoint asset descriptors without bytes for unchanged assets", async () => {
+    const { host, invoke } = makeDesktop({
+      fixture: "v3-images",
+      pending: ["/notas/imagenes.capynote"],
+    });
+    const { target } = mountApp(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await waitFor(() => doc.querySelectorAll(".nchip").length === 2, "image chips");
+    await settle(40);
+    const paragraph = await waitFor(() => doc.querySelector("p"), "note paragraph");
+    paragraph.append(document.createTextNode(" editado"));
+    paragraph.dispatchEvent(new Event("input", { bubbles: true }));
+    const call = await waitFor(
+      () => invoke.mock.calls.find(([cmd]) => cmd === "history_checkpoint"),
+      "history_checkpoint command",
+    );
+    expect(call[1].assets).toEqual([
+      { name: "01-foto.png", stagedName: "01-foto.png" },
+      { name: "02-diagrama.jpg", stagedName: "02-diagrama.jpg" },
+    ]);
+    for (const asset of call[1].assets) expect("bytes" in asset).toBe(false);
+    expect(invoke.mock.calls.some(([cmd]) => cmd === "stage_asset")).toBe(false);
   });
 });

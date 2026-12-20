@@ -248,6 +248,11 @@ export function createDesktopApp({
   }
 
   async function start() {
+    try {
+      if (typeof host.setLocale === "function") await host.setLocale(host.lang ?? host.system?.lang);
+    } catch (error) {
+      notify(error?.message ?? error);
+    }
     let pending = [];
     try {
       pending = (await host.takePendingOpen?.()) ?? [];

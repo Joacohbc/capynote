@@ -39,7 +39,7 @@ Orden de dependencias: C2 (en paralelo) → S8. N1 ya no depende de S4 (puede ir
 
 - **N1 — Copiar imagen.** Botón en el chip, la vista previa y el visor. PNG (convierte con canvas si hace falta; si hay anotaciones, la versión aplanada). Web: `navigator.clipboard.write` con `ClipboardItem` solo en contexto seguro, si no el botón no aparece (tampoco en `capy-web` por IP sin HTTPS). Escritorio: `writeImage` de `tauri-plugin-clipboard-manager`. Se puede adelantar en capy. (S4)
 - **N2 — Anotar imágenes.** Svelte + `<canvas>` sin dependencias: flechas, rectángulos, texto, lápiz, pixelar, recortar, deshacer. El chip apunta al PNG aplanado; el original y las capas viajan como archivo asociado y campo del chip. Lo pesado en `OffscreenCanvas`/worker. Tests de capas, aplanado e ida y vuelta por una versión que no lo conoce. (C1, S4)
-- **N3 — Historial por adjunto.** Editar un adjunto crea su propio checkpoint («Editar imagen #3») con trailer `Asset: <chip id>` (el id, no `assets/NN-…`, que cambia al reordenar). Filtrar por adjunto y restaurar solo esa versión con un commit nuevo, sin mover el texto. Al agregar N3, el recorte tendrá que conservar los trailers. (N2)
+- **N3 — Historial por adjunto.** Editar un adjunto crea su propio checkpoint («Editar imagen #3») con trailer `Asset: <chip id>` (el id, no `assets/NN-…`, que cambia al reordenar). Filtrar por adjunto y restaurar solo esa versión con un commit nuevo, sin mover el texto. (N2)
 
 ### Funciones nuevas (después de v1)
 

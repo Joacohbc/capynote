@@ -177,13 +177,15 @@ Versiones resueltas en `Cargo.lock` y `pnpm-lock.yaml`. `apps/desktop/src-tauri`
 | `dirs` | 7.0.0 | MIT OR Apache-2.0 | Carpeta de datos por sistema operativo (`AppData`, `Application Support`, XDG) para staging y borradores |
 | `fs4` | 1.1.1 | MIT OR Apache-2.0 | Espacio total y disponible del disco (`statvfs` en Unix, `GetDiskFreeSpaceExW` en Windows) |
 | `sysinfo` | 0.40.5 | MIT | Memoria total y disponible con la feature `system` |
-| `trash` | 5.4.2 | MIT | Mover archivos de usuario a la papelera del sistema en Linux, macOS y Windows |
+| `trash` | 5.4.2 | MIT | Mover archivos de staging y borradores a la papelera del sistema en Linux, macOS y Windows |
+| `libc` | 0.2.192 | MIT OR Apache-2.0 | Solo Unix: `statvfs` directo para consultar inodos libres al saltar un checkpoint |
 | `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | `invoke` y `listen` que usa `apps/desktop/ui/desktopHost.js` |
 | `@tauri-apps/cli` | 2.13.1 | Apache-2.0 OR MIT | Comando `pnpm tauri build` y empaquetado de escritorio; sus binarios opcionales por plataforma comparten licencia |
 | `vitest` | 5.1.2 | MIT | Ya figura en S0; corre los tests de `DesktopHost` y de la UI |
 | `capynote-editor` | workspace | MIT | Paquete local del editor que monta la UI de escritorio (sin dependencia externa nueva) |
 | `capynote-core-wasm` | workspace | MIT | Paquete local del WASM del formato (sin dependencia externa nueva) |
 | `svelte`, `@sveltejs/vite-plugin-svelte`, `vite`, `happy-dom` | 5.59.2 / 7.3.2 / 8.4.0 / 15.11.7 | MIT | Versiones ya registradas en §2 que usa el build y los tests de `apps/desktop` |
+| `zip` (desarrollo) | 2.6.1 | MIT | Escribir notas con versión futura en tests de escritura atómica del crate de escritorio; ya figura para `capynote-core` en §3 |
 
 ### Transitivas principales del escritorio
 

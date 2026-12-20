@@ -232,8 +232,7 @@ pub async fn trash_file(state: SharedState<'_>, path: String) -> Result<(), Stri
     blocking(move || state.trash_data_file(&path)).await
 }
 
-/// Lets the UI pass its current locale for native chrome (the macOS menu). Dialog filters accept a
-/// `locale` argument directly on each pick command.
+/// Allows only already-normalized `http:`, `https:` and `mailto:` links without control characters.
 fn validate_open_url(url: &str) -> Result<(), String> {
     if url.is_empty() || url.chars().any(char::is_control) {
         return Err("URL inválida".into());
@@ -276,6 +275,8 @@ pub async fn open_url(url: String) -> Result<(), String> {
     .await
 }
 
+/// Lets the UI pass its current locale for native chrome (the macOS menu). Dialog filters accept a
+/// `locale` argument directly on each pick command.
 #[tauri::command]
 pub fn set_locale(app: tauri::AppHandle, locale: String) -> Result<(), String> {
     let selected = Locale::from_tag(&locale);

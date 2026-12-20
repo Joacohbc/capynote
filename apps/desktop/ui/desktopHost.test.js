@@ -91,7 +91,7 @@ describe("DesktopHost contract", () => {
 
     const picked = await host.openFile();
     expect(picked.name).toBe("una.capynote");
-    expect(invoke).toHaveBeenCalledWith("file_pick_open");
+    expect(invoke).toHaveBeenCalledWith("file_pick_open", { locale: "es" });
   });
 
   it("saves bytes as a raw body with the session token header and expected version", async () => {
@@ -116,7 +116,7 @@ describe("DesktopHost contract", () => {
     const { host, invoke } = makeHost();
     await host.newFile();
     const saved = await host.saveFile({ bytes: new Uint8Array([1]) });
-    expect(invoke).toHaveBeenCalledWith("file_pick_save", { suggestedName: null });
+    expect(invoke).toHaveBeenCalledWith("file_pick_save", { suggestedName: null, locale: "es" });
     expect(saved.path).toBe("/notas/nueva.capynote");
     const cancelledInvoke = vi.fn(async (cmd) => (cmd === "file_pick_save" ? null : undefined));
     const cancelled = createDesktopHost({ invoke: cancelledInvoke, listen: vi.fn(), platform: "windows" });
@@ -212,6 +212,19 @@ describe("DesktopHost contract", () => {
     const { host, invoke } = makeHost();
     await host.system.openUrl("https://example.com");
     expect(invoke).toHaveBeenCalledWith("open_url", { url: "https://example.com" });
+  });
+
+  it("passes the UI locale to dialog commands and syncs set_locale", async () => {
+    const { host, invoke } = makeHost({ lang: "en" });
+    expect(await host.setLocale()).toBe("en");
+    expect(invoke).toHaveBeenCalledWith("set_locale", { locale: "en" });
+    await host.openFile();
+    expect(invoke).toHaveBeenCalledWith("file_pick_open", { locale: "en" });
+    await host.newFile();
+    await host.saveFile({ bytes: new Uint8Array([1]) });
+    expect(invoke).toHaveBeenCalledWith("file_pick_save", { suggestedName: null, locale: "en" });
+    await host.pickMedia();
+    expect(invoke).toHaveBeenCalledWith("file_pick_media", { multiple: true, locale: "en" });
   });
 
   it("subscribes to open-file and menu-action events and drains pending paths", async () => {

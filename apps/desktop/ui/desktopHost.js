@@ -134,6 +134,7 @@ export function createDesktopHost({
   lang = "es",
 } = {}) {
   let session = { token: null, path: null, version: null };
+  let currentLang = lang;
   let cachedCodecs = null;
 
   async function ensureToken() {
@@ -146,10 +147,16 @@ export function createDesktopHost({
   async function pickFile({ mode = "open", suggestedName } = {}) {
     const path =
       mode === "save"
-        ? await invoke("file_pick_save", { suggestedName: suggestedName ?? null })
-        : await invoke("file_pick_open");
+        ? await invoke("file_pick_save", { suggestedName: suggestedName ?? null, locale: currentLang })
+        : await invoke("file_pick_open", { locale: currentLang });
     if (!path) return null;
     return { path, name: baseName(path) };
+  }
+
+  async function setLocale(next = currentLang) {
+    if (next != null && String(next).trim() !== "") currentLang = String(next);
+    await invoke("set_locale", { locale: currentLang });
+    return currentLang;
   }
 
   async function openFile(path) {
@@ -236,7 +243,7 @@ export function createDesktopHost({
 
   async function pickMedia(options = {}) {
     const multiple = options.multiple !== false;
-    const paths = await invoke("file_pick_media", { multiple });
+    const paths = await invoke("file_pick_media", { multiple, locale: currentLang });
     const files = [];
     for (const path of paths ?? []) {
       const bytes = toBytes(await invoke("read_picked_file", { path }));
@@ -385,7 +392,9 @@ export function createDesktopHost({
       writeImage: (imageBytes) => clipboard.writeImage(imageBytes),
     },
     t: translate,
-    lang,
+    get lang() {
+      return currentLang;
+    },
     notice: () => {},
     async confirm() {
       return true;
@@ -399,7 +408,10 @@ export function createDesktopHost({
   const host = {
     name: "desktop",
     platform,
-    lang,
+    get lang() {
+      return currentLang;
+    },
+    setLocale,
     modKey: platform === "macos" ? "Meta" : "Control",
     features: { history: true, clipboardImage: true, drafts: true, codecTable: true },
     supports: { history: true, clipboardImage: true, pickFile: true },
