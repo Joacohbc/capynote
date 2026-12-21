@@ -30,6 +30,10 @@ tauri-plugin-clipboard-manager = "=2.5.0"
 tauri-plugin-dialog = "=2.9.0"
 trash = "=5.4.2"
 
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
