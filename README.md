@@ -12,29 +12,19 @@ En los enlaces, el editor solo acepta `http:`, `https:` y `mailto:` (el resto se
 
 ## Instalación
 
-Linux `x86_64` mediante AppImage. El instalador solo requiere `sha256sum` y `curl` o `gh`; no necesita WebKitGTK porque el AppImage incluye sus bibliotecas. Para ejecutar AppImages hace falta FUSE 2 (`libfuse2`/`libfuse2t64` en `apt`, `fuse-libs` en `dnf`, `fuse2` en `pacman`): si falta, el instalador avisa y la app puede ejecutarse con `APPIMAGE_EXTRACT_AND_RUN=1`.
+- **Linux (`x86_64`)**:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh
+  ```
+  También puedes descargar el `.AppImage` o el `.deb` desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases). Para desinstalar, ejecuta `sh ~/.local/share/capynote/uninstall.sh` (añade `--stop --purge` para borrar también borradores y configuración).
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh
-```
+- **macOS (universal):** descarga el `.dmg` o el `.zip` desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases) y arrastra `capynote.app` a Aplicaciones. Si la app no está firmada, ábrela la primera vez con clic derecho → Abrir o ejecuta `xattr -dr com.apple.quarantine /Applications/capynote.app`.
 
-El instalador descarga `capynote-<versión>-linux-x86_64.AppImage` y su `.sha256` desde el último release de `Joacohbc/capynote`, verifica la suma, instala el AppImage en `~/.local/bin/capynote`, extrae los iconos a `~/.local/share/icons/hicolor/`, crea la entrada de menú y registra el tipo MIME `application/x-capynote` para `*.capynote`. Volver a ejecutarlo actualiza la instalación. Nunca ejecuta `sudo`: si faltan herramientas requeridas imprime el comando exacto de `apt`, `dnf` o `pacman`, y solo advierte por FUSE 2 y programas recomendados (`... | sh -s -- --check` solo comprueba dependencias).
+- **Windows:** descarga y ejecuta el instalador `.exe` desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases). Si SmartScreen lo bloquea, elige «Más información» → «Ejecutar de todas formas».
 
-También se pueden descargar directamente desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases): el `.AppImage` (con su `.sha256`) y el `.deb` para Linux `x86_64`, el instalador `.exe` de Windows, el `.dmg` o `.zip` universal para macOS y `capynote.html` para usar la app web sin servidor.
+- **Web (sin servidor):** descarga `capynote.html` desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases) y ábrelo directamente en el navegador.
 
-> Usa `CAPYNOTE_VERSION=vX.Y.Z` para una versión específica o `CAPYNOTE_BIN_DIR` para otro directorio. Las compilaciones de release buscan actualizaciones automáticamente; los builds locales no.
-
-Desinstalación:
-
-```bash
-# Quita el binario, la entrada de menú, los iconos y el MIME; conserva borradores y configuración
-sh ~/.local/share/capynote/uninstall.sh
-
-# Elimina también borradores, staging y configuración (detiene capynote si está abierto)
-sh ~/.local/share/capynote/uninstall.sh --stop --purge
-```
-
-El desinstalador acepta `--stop`, `--purge` y `--dry-run`; sin `--purge` no borra los borradores ni el staging de `~/.local/share/capynote/`.
+Opciones del instalador (`CAPYNOTE_VERSION`, `CAPYNOTE_BIN_DIR`, `--check`, FUSE 2) y actualizaciones automáticas en [`.docs/releases.md`](.docs/releases.md).
 
 ## Uso de la app web
 
