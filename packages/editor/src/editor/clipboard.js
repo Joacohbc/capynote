@@ -47,8 +47,7 @@ export function createClipboardTools({
       placeCaretRoot(last, last.childNodes.length);
       sel = view.getSelection();
     }
-    const range = sel.getRangeAt(0);
-    range.deleteContents();
+    const range = sel.isCollapsed ? sel.getRangeAt(0) : blockTools.collapseSelection(sel);
     const block = topOf(root, range.startContainer);
     if (block && block.tagName === "HR") placeCaretRoot(blockTools.ensureParagraphAfter(block), 0);
     const r = view.getSelection().getRangeAt(0);
@@ -84,9 +83,9 @@ export function createClipboardTools({
       const warnings = thresholdWarnings({ blocks: before }, { blocks: before + blocksToInsert.length });
       if (warnings.length && !(await confirmThresholds(warnings))) return false;
     }
-    const block = caretBlock(root, view) ?? root.lastElementChild;
     const sel = selection();
-    if (sel && !sel.isCollapsed) sel.getRangeAt(0).deleteContents();
+    if (sel && !sel.isCollapsed) blockTools.collapseSelection(sel);
+    const block = caretBlock(root, view) ?? root.lastElementChild;
     let after = block;
     if (block && block.tagName !== "TABLE" && block.tagName !== "HR" && selection()) {
       const range = view.getSelection().getRangeAt(0);
@@ -136,7 +135,6 @@ export function createClipboardTools({
   }
 
   let pasteSeen = false;
-  let allowNextInput = false;
 
   function onPasteKey() {
     pasteSeen = false;
@@ -222,7 +220,8 @@ export function createClipboardTools({
         if (folded && isPaste(folded)) placeCaretRoot(blockTools.ensureParagraphAfter(folded), 0);
       }
     } else {
-      execCommand("insertText", false, plain);
+      const pre = elementOf(startNode())?.closest("pre");
+      if (!pre || !blockTools.insertCodeText(pre, plain)) execCommand("insertText", false, plain);
     }
     images.loadImages();
     changed("Pegar");
@@ -260,6 +259,7 @@ export function createClipboardTools({
   }
 
   async function pastePlain() {
+    // eslint-disable-next-line no-undef -- readText is wired in T2
     const text = await (typeof readText === "function" ? readText().catch(() => "") : Promise.resolve(""));
     if (!text) return;
     const beforeChars = totalTextChars();
@@ -270,11 +270,13 @@ export function createClipboardTools({
     changed("Pegar");
   }
 
-  const inCode = () => {
+  const elementOf = (node) => (node?.nodeType === 1 ? node : node?.parentElement);
+  // Pasting lands at the range start, which differs from the anchor in a backward selection.
+  const startNode = () => {
     const sel = selection();
-    const el = sel?.anchorNode?.nodeType === 1 ? sel.anchorNode : sel?.anchorNode?.parentElement;
-    return Boolean(el?.closest("pre, code"));
+    return sel?.rangeCount ? sel.getRangeAt(0).startContainer : null;
   };
+  const inCode = () => Boolean(elementOf(startNode())?.closest("pre, code"));
 
   function onDrop(e) {
     if (isReadOnly()) return;

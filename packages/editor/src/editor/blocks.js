@@ -4,9 +4,11 @@ import {
   appendRuns,
   blockElement,
   blockTypeOf,
+  codeText,
   ensureCaretSlot,
   isEmptyBlock,
   LIST_TYPES,
+  rawCodeText,
   removeChipNode,
   renderBlock,
   runsOf,
@@ -16,12 +18,10 @@ import { detectInlineAutoformat, isEmptyAutoPair } from "@/editing.js";
 import {
   atBlockStart,
   caretBlock,
-  offsetIn,
   pointAt,
   selectedBlocks,
   textBeforeCaret,
   topOf,
-  unitsOf,
 } from "@/editor/selection.js";
 
 export function createBlockTools({
@@ -37,6 +37,9 @@ export function createBlockTools({
   selection,
   saveSelRoot,
   restoreSelRoot,
+  execCommand,
+  isPaste,
+  inCode,
 }) {
   const view = root.ownerDocument.defaultView ?? globalThis;
   const BLOCK_TRIGGERS = [
@@ -68,7 +71,7 @@ export function createBlockTools({
     if (el.dataset.id) next.dataset.id = el.dataset.id;
     if (el.dataset.extra) next.dataset.extra = el.dataset.extra;
     if (type === "codeblock") next.textContent = runsOf(el).map((r) => r.text ?? "").join("");
-    else if (el.tagName === "PRE") appendRuns(next, [{ type: "text", text: el.textContent }], token);
+    else if (el.tagName === "PRE") appendRuns(next, [{ type: "text", text: codeText(el) }], token);
     else next.append(...el.childNodes);
     ensureCaretSlot(next);
     el.replaceWith(next);
@@ -125,8 +128,72 @@ export function createBlockTools({
     return p;
   }
 
+  function codeCaret(pre, range) {
+    const doc = root.ownerDocument;
+    const beforeRange = doc.createRange();
+    beforeRange.setStart(pre, 0);
+    beforeRange.setEnd(range.startContainer, range.startOffset);
+    const afterRange = doc.createRange();
+    afterRange.setStart(range.endContainer, range.endOffset);
+    afterRange.setEnd(pre, pre.childNodes.length);
+    const rawBefore = rawCodeText(beforeRange.cloneContents());
+    const rawAfter = rawCodeText(afterRange.cloneContents());
+    const raw = rawBefore + rawAfter;
+    const logical = raw.endsWith("\n") ? raw.slice(0, -1) : raw;
+    const caret = Math.min(rawBefore.length, logical.length);
+    return { before: logical.slice(0, caret), after: logical.slice(caret) };
+  }
+
+  function writeCodeText(pre, text, caret) {
+    const raw = text.endsWith("\n") ? `${text}\n` : text;
+    pre.textContent = raw;
+    const node = pre.firstChild;
+    if (node) placeCaretRoot(node, Math.min(caret, node.data.length));
+    else placeCaretRoot(pre, 0);
+  }
+
+  /** Inserts literal text in a PRE by editing the DOM: engines disagree on newlines in execCommand. */
+  function insertCodeText(pre, text) {
+    const sel = selection();
+    if (!sel?.rangeCount) return false;
+    let range = sel.getRangeAt(0);
+    if (!pre.contains(range.startContainer)) return false;
+    if (!range.collapsed) range = collapseSelection(sel);
+    const { before, after } = codeCaret(pre, range);
+    writeCodeText(pre, before + text + after, before.length + text.length);
+    return true;
+  }
+
+  function collapseSelection(sel) {
+    const range = sel.getRangeAt(0);
+    // A cross-block deletion moves the range up to the root, so keep the original start.
+    const { startContainer, startOffset } = range;
+    range.deleteContents();
+    const caret = root.ownerDocument.createRange();
+    caret.setStart(startContainer, startOffset);
+    caret.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(caret);
+    return caret;
+  }
+
+  function atCodeExit(pre, range) {
+    const { before, after } = codeCaret(pre, range);
+    return after === "" && before.endsWith("\n");
+  }
+
+  async function exitCode(pre, range) {
+    const remaining = codeCaret(pre, range).before.replace(/\n$/, "");
+    writeCodeText(pre, remaining, remaining.length);
+    ensureCaretSlot(pre);
+    const p = await insertBlockAfter(pre, blockElement(root.ownerDocument, "paragraph"), { skipConfirm: true });
+    if (!p) return;
+    ensureCaretSlot(p);
+    placeCaretRoot(p, 0);
+  }
+
   async function enter(e) {
-    const block = caretBlock(root, view);
+    let block = caretBlock(root, view);
     if (!block) return;
     const sel = selection();
     const cell = sel.anchorNode.parentElement?.closest?.("td");
@@ -136,15 +203,12 @@ export function createBlockTools({
       changed("Salto");
       return;
     }
-    const type = blockTypeOf(block);
-    const emptyList = isEmptyBlock(block) && (LIST_TYPES.includes(type) || type === "quote" || type === "heading");
-    let addsBlock = false;
-    if (type === "codeblock") {
-      const atEnd = offsetIn(block, sel.anchorNode, sel.anchorOffset) >= unitsOf(block);
-      addsBlock = atEnd && block.textContent.endsWith("\n");
-    } else if (!emptyList) {
-      addsBlock = true;
-    }
+    const collapsed = sel.isCollapsed;
+    const leavesFormat = collapsed && isEmptyBlock(block)
+      && (LIST_TYPES.includes(blockTypeOf(block)) || ["quote", "heading"].includes(blockTypeOf(block)));
+    const addsBlock = blockTypeOf(block) === "codeblock"
+      ? collapsed && atCodeExit(block, sel.getRangeAt(0))
+      : !leavesFormat;
     if (addsBlock) {
       const before = root.children.length;
       const warnings = thresholdWarnings({ blocks: before }, { blocks: before + 1 });
@@ -152,33 +216,24 @@ export function createBlockTools({
     }
     const activeSel = selection() ?? sel;
     record("enter");
-    if (!activeSel.isCollapsed) activeSel.getRangeAt(0).deleteContents();
+    if (!activeSel.isCollapsed) {
+      const caret = collapseSelection(activeSel);
+      block = topOf(root, caret.startContainer) ?? block;
+    }
+    const range = activeSel.getRangeAt(0);
+    const type = blockTypeOf(block);
     if (type === "codeblock") {
-      const live = selection() ?? activeSel;
-      const text = block.textContent;
-      const atEnd = offsetIn(block, live.anchorNode, live.anchorOffset) >= unitsOf(block);
-      if (atEnd && text.endsWith("\n")) {
-        block.textContent = text.replace(/\n$/, "");
-        ensureCaretSlot(block);
-        const p = await insertBlockAfter(block, blockElement(root.ownerDocument, "paragraph"), { skipConfirm: true });
-        if (p) {
-          ensureCaretSlot(p);
-          placeCaretRoot(p, 0);
-        }
-      } else {
-        execCommand("insertText", false, "\n");
-      }
+      if (collapsed && atCodeExit(block, range)) await exitCode(block, range);
+      else insertCodeText(block, "\n");
       changed("Salto");
       return;
     }
-    if (emptyList) {
+    if (leavesFormat) {
       if (LIST_TYPES.includes(type) && Number(block.dataset.indent)) indent(-1);
       else placeCaretRoot(convert(block, "paragraph"), 0);
       changed("Formato");
       return;
     }
-    const live = selection() ?? activeSel;
-    const range = live.getRangeAt(0);
     const tail = root.ownerDocument.createRange();
     tail.setStart(range.startContainer, range.startOffset);
     tail.setEnd(block, block.childNodes.length);
@@ -405,6 +460,8 @@ export function createBlockTools({
     insertBlockAfter,
     ensureParagraphAfter,
     enter,
+    insertCodeText,
+    collapseSelection,
     backspace,
     forwardDelete,
     tab,

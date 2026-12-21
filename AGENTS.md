@@ -37,7 +37,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | --- | --- |
 | Frontend deps | `pnpm install` (root) |
 | Frontend tests | `pnpm test` (one file: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`) |
-| Frontend lint | `pnpm lint` |
+| Frontend lint | `pnpm lint` (ESLint `no-undef` over editor, web and desktop UI JS + imports test) |
 | Frontend build | `pnpm build` (includes `apps/web`: static PWA in `apps/web/dist/` and `apps/web/dist/capynote.html`; reports raw/gzip sizes) |
 | Web app dev | `pnpm --filter capynote-web dev` (forward port 5173 with `devcontainer-cli access forward 5173`) |
 | Web app build | `pnpm --filter capynote-web build` |

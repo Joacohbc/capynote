@@ -4,6 +4,7 @@ import {
   blockElement,
   blockTypeOf,
   blocksFromDom,
+  codeText,
   ensureCaretSlot,
   removeChipNode,
   renderBlocks,
@@ -61,7 +62,15 @@ export function createEditorController({
   let readOnly = initialReadOnly;
   function execCommand(command, showUi = false, value = null) {
     const doc = root.ownerDocument;
-    return typeof doc.execCommand === "function" ? doc.execCommand(command, showUi, value) : false;
+    if (typeof doc.execCommand !== "function") return false;
+    const own = command === "insertText" || command === "insertLineBreak";
+    const previous = ownCommand;
+    if (own) ownCommand = true;
+    try {
+      return doc.execCommand(command, showUi, value);
+    } finally {
+      if (own) ownCommand = previous;
+    }
   }
   function commandState(command) {
     const doc = root.ownerDocument;
@@ -72,6 +81,8 @@ export function createEditorController({
   let chipBar = null;
   let undoDepth = 0;
   let redoDepth = 0;
+  let ownCommand = false;
+  let pendingThreshold = false;
   let active = { type: "paragraph", level: 0, bold: false, italic: false, underline: false, strike: false, code: false, link: false };
   let tableActive = false;
   let tableWrap = "wrap";
@@ -221,6 +232,9 @@ export function createEditorController({
     selection,
     saveSelRoot,
     restoreSelRoot,
+    execCommand,
+    isPaste,
+    inCode,
   });
 
   clipboard = createClipboardTools({
@@ -272,7 +286,7 @@ export function createEditorController({
     }
     for (const pre of root.querySelectorAll("pre[data-extra]")) {
       if (!isPaste(pre)) continue;
-      const text = pre.textContent;
+      const text = codeText(pre);
       const lines = text.split("\n").length;
       pre.dataset.lines = String(lines);
       pre.dataset.pasteLabel = t("Texto pegado");
@@ -574,7 +588,7 @@ export function createEditorController({
         el,
         paste: true,
         n: index + 1,
-        name: el.textContent.split("\n")[0].slice(0, 80),
+        name: codeText(el).split("\n")[0].slice(0, 80),
         caption: "",
         lines: Number(el.dataset.lines) || 0,
       })),
@@ -602,6 +616,7 @@ export function createEditorController({
   }
 
   function onBeforeInput(e) {
+    if (ownCommand) return;
     const kind = e.inputType;
     if (kind === "historyUndo") {
       e.preventDefault();
@@ -617,19 +632,33 @@ export function createEditorController({
       e.preventDefault();
       return;
     }
-    if (kind === "insertText" && e.data && !allowNextInput) {
+    if (kind === "insertText" && pendingThreshold) {
+      e.preventDefault();
+      return;
+    }
+    if (kind === "insertText" && e.data) {
       const beforeChars = totalTextChars();
       const nextChars = beforeChars + e.data.length;
       if (nextChars > limits.maxTextChars) {
         const warnings = thresholdWarnings({ chars: beforeChars }, { chars: nextChars });
         if (warnings.length) {
           e.preventDefault();
-          allowNextInput = true;
-          confirmThresholds(warnings).then((ok) => {
-            if (ok) execCommand("insertText", false, e.data);
-            allowNextInput = false;
-            refreshState();
-          });
+          const saved = saveRange();
+          pendingThreshold = true;
+          void (async () => {
+            try {
+              const ok = await confirmThresholds(warnings);
+              if (!ok) return;
+              restoreRange(saved);
+              record("type");
+              execCommand("insertText", false, e.data);
+              changed("Escribir");
+            } catch {
+            } finally {
+              pendingThreshold = false;
+              refreshState();
+            }
+          })();
           return;
         }
       }
@@ -659,6 +688,10 @@ export function createEditorController({
 
   function onInput(e) {
     decorate();
+    if (ownCommand) {
+      refreshState();
+      return;
+    }
     if (e.inputType === "insertText" && e.data) blockTools.liveMarkdown(e.data);
     if (e.inputType?.startsWith("delete")) cleanStyleSpans();
     changed(e.inputType?.startsWith("delete") ? "Borrar" : "Escribir");
