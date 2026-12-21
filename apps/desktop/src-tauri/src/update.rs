@@ -1,11 +1,11 @@
 //! Self-update from the GitHub releases (.docs/releases.md). Only release builds made by CI
 //! (`CAPYNOTE_RELEASE` set at compile time) update themselves; a local `cargo build` never
-//! replaces its own binary. Downloads go through `curl`, the archive is checked with `sha256sum`
-//! and the binary is replaced by rename, so the running capynote keeps its old file until it
-//! restarts.
+//! replaces its own binary. Downloads go through `curl`, the AppImage is checked with `sha256sum`
+//! and is replaced by rename, so the running capynote keeps its old file until it restarts.
 
 use crate::state::CloseGuard;
 use serde::{Deserialize, Serialize};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -23,14 +23,27 @@ const LOCAL_BUILD_ERROR: &str = "esta compilación no se actualiza sola (compila
 const PLATFORM_ERROR: &str =
     "la auto-actualización solo está disponible en Linux; descarga el instalador desde GitHub";
 
-/// Path of the capynote binary as launched; after an update `/proc/self/exe` points at the
-/// replaced (deleted) file, so restarts use this one.
+/// Path of the capynote AppImage (or binary outside one) as launched; after an update
+/// `/proc/self/exe` points at the replaced (deleted) file, so restarts use this one.
 static LAUNCHED_AS: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn remember_exe() {
-    if let Ok(exe) = std::env::current_exe() {
+    let exe = resolve_exe_path(std::env::var_os("APPIMAGE"), std::env::current_exe());
+    if let Some(exe) = exe {
         let _ = LAUNCHED_AS.set(exe);
     }
+}
+
+/// Inside an AppImage `current_exe` points into the temporary mount; `APPIMAGE` is the AppImage
+/// file itself, which is what an update replaces and what a restart must run.
+fn resolve_exe_path(
+    appimage: Option<OsString>,
+    current: Result<PathBuf, std::io::Error>,
+) -> Option<PathBuf> {
+    appimage
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| current.ok())
 }
 
 fn exe() -> Result<PathBuf, String> {
@@ -167,13 +180,13 @@ fn replace(from: &Path, to: &Path) -> Result<(), String> {
     })
 }
 
-/// The desktop archive of `version` published by the release workflow.
+/// The desktop AppImage of `version` published by the release workflow.
 #[cfg_attr(
     not(all(target_os = "linux", target_arch = "x86_64")),
     allow(dead_code)
 )]
-fn desktop_archive(version: &str) -> String {
-    format!("capynote-{version}-linux-x86_64.tar.gz")
+fn desktop_appimage(version: &str) -> String {
+    format!("capynote-{version}-linux-x86_64.AppImage")
 }
 
 #[cfg_attr(
@@ -204,19 +217,19 @@ fn install_linux() -> Result<InstalledUpdate, String> {
 
     let release = latest_release()?;
     let version = release.tag_name.trim_start_matches('v').to_string();
-    let wanted = desktop_archive(&version);
-    let archive = release
+    let wanted = desktop_appimage(&version);
+    let appimage = release
         .assets
         .iter()
         .find(|asset| asset.name == wanted)
         .ok_or_else(|| "el release no tiene una compilación linux-x86_64".to_string())?;
-    let checksum_name = format!("{}.sha256", archive.name);
+    let checksum_name = format!("{}.sha256", appimage.name);
     let checksum = release
         .assets
         .iter()
         .find(|asset| asset.name == checksum_name)
         .ok_or_else(|| "el release no tiene suma de verificación".to_string())?;
-    if !is_trusted_github_url(&archive.browser_download_url)
+    if !is_trusted_github_url(&appimage.browser_download_url)
         || !is_trusted_github_url(&checksum.browser_download_url)
     {
         return Err("el release apunta a una URL de descarga no confiable".into());
@@ -227,8 +240,8 @@ fn install_linux() -> Result<InstalledUpdate, String> {
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let result = (|| {
         curl(
-            &archive.browser_download_url,
-            Some(&tmp.join(&archive.name)),
+            &appimage.browser_download_url,
+            Some(&tmp.join(&appimage.name)),
         )?;
         curl(
             &checksum.browser_download_url,
@@ -241,15 +254,11 @@ fn install_linux() -> Result<InstalledUpdate, String> {
                 .current_dir(&tmp),
             "suma de verificación",
         )?;
-        run(
-            Command::new("tar")
-                .arg("-xzf")
-                .arg(&archive.name)
-                .current_dir(&tmp),
-            "extracción con tar",
-        )?;
-        let src = tmp.join(archive.name.trim_end_matches(".tar.gz"));
-        replace(&src.join("capynote"), &exe_path)?;
+        use std::os::unix::fs::PermissionsExt;
+        let downloaded = tmp.join(&appimage.name);
+        std::fs::set_permissions(&downloaded, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("no se pudo hacer ejecutable {}: {e}", downloaded.display()))?;
+        replace(&downloaded, &exe_path)?;
         Ok(InstalledUpdate {
             version: version.clone(),
         })
@@ -295,6 +304,9 @@ pub fn app_restart(
 ) -> Result<(), String> {
     close_guard.allow();
     let mut cmd = Command::new(exe()?);
+    for var in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
+        cmd.env_remove(var);
+    }
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -348,25 +360,53 @@ mod tests {
     }
 
     #[test]
-    fn the_update_takes_the_desktop_archive() {
+    fn the_update_takes_the_desktop_appimage() {
         let names = [
             "capynote-web-0.2.0-linux-x86_64.tar.gz",
             "capynote-0.2.0-linux-x86_64.tar.gz",
+            "capynote-0.2.0-linux-x86_64.AppImage",
         ];
         assert_eq!(
-            desktop_archive("0.2.0"),
-            "capynote-0.2.0-linux-x86_64.tar.gz"
+            desktop_appimage("0.2.0"),
+            "capynote-0.2.0-linux-x86_64.AppImage"
         );
         assert_eq!(
-            names.iter().find(|n| **n == desktop_archive("0.2.0")),
-            Some(&"capynote-0.2.0-linux-x86_64.tar.gz")
+            names.iter().find(|n| **n == desktop_appimage("0.2.0")),
+            Some(&"capynote-0.2.0-linux-x86_64.AppImage")
+        );
+    }
+
+    #[test]
+    fn resolve_exe_path_prefers_appimage_over_current_exe() {
+        let appimage = PathBuf::from("/home/user/.local/bin/capynote");
+        let current = PathBuf::from("/tmp/.mount_capynote/usr/bin/capynote");
+        assert_eq!(
+            resolve_exe_path(Some(appimage.clone().into_os_string()), Ok(current)),
+            Some(appimage)
+        );
+    }
+
+    #[test]
+    fn resolve_exe_path_ignores_empty_appimage_and_falls_back() {
+        let current = PathBuf::from("/usr/bin/capynote");
+        assert_eq!(
+            resolve_exe_path(Some(OsString::new()), Ok(current.clone())),
+            Some(current.clone())
+        );
+        assert_eq!(resolve_exe_path(None, Ok(current.clone())), Some(current));
+        assert_eq!(
+            resolve_exe_path(
+                None,
+                Err(std::io::Error::new(std::io::ErrorKind::NotFound, "missing"))
+            ),
+            None
         );
     }
 
     #[test]
     fn only_trusts_github_release_urls() {
         for url in [
-            "https://github.com/Joacohbc/capynote/releases/download/v0.2.0/capynote-0.2.0-linux-x86_64.tar.gz",
+            "https://github.com/Joacohbc/capynote/releases/download/v0.2.0/capynote-0.2.0-linux-x86_64.AppImage",
             "https://api.github.com/repos/Joacohbc/capynote/releases/assets/1",
             "https://objects.githubusercontent.com/github-production-release-asset-2e65be/1",
             "https://release-assets.githubusercontent.com/git-lfs/1",
@@ -395,6 +435,22 @@ mod tests {
         replace(&from, &to).unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), b"new");
         assert!(!root.join(".capynote.new").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replace_preserves_executable_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = temp_dir("replace-mode");
+        let from = root.join("capynote.new");
+        let to = root.join("capynote");
+        std::fs::write(&from, b"new").unwrap();
+        std::fs::write(&to, b"old").unwrap();
+        std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o755)).unwrap();
+        replace(&from, &to).unwrap();
+        let mode = std::fs::metadata(&to).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755);
         let _ = std::fs::remove_dir_all(&root);
     }
 

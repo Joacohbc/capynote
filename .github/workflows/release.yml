@@ -129,21 +129,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p release-files
-          cp target/release/bundle/appimage/*.AppImage release-files/
-          cp target/release/bundle/deb/*.deb release-files/
           version="${GITHUB_REF_NAME#v}"
-          name="capynote-${version}-linux-x86_64"
-          rm -rf "$name"
-          mkdir -p "$name/icons"
-          cp target/release/capynote "$name/capynote"
-          cp README.md uninstall.sh "$name/"
-          cp apps/desktop/src-tauri/icons/32x32.png "$name/icons/32x32.png"
-          cp apps/desktop/src-tauri/icons/128x128.png "$name/icons/128x128.png"
-          cp apps/desktop/src-tauri/icons/128x128@2x.png "$name/icons/256x256.png"
-          cp apps/desktop/src-tauri/icons/icon.png "$name/icons/512x512.png"
-          tar -czf "release-files/${name}.tar.gz" "$name"
-          (cd release-files && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
-          rm -rf "$name"
+          cp target/release/bundle/appimage/*.AppImage "release-files/capynote-${version}-linux-x86_64.AppImage"
+          (cd release-files && sha256sum "capynote-${version}-linux-x86_64.AppImage" > "capynote-${version}-linux-x86_64.AppImage.sha256")
+          cp target/release/bundle/deb/*.deb release-files/
 
       - name: Collect release files (Windows)
         if: matrix.name == 'windows'

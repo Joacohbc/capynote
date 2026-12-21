@@ -12,13 +12,15 @@ En los enlaces, el editor solo acepta `http:`, `https:` y `mailto:` (el resto se
 
 ## Instalación
 
-Linux `x86_64`. Requiere `libwebkit2gtk-4.1` (incluido en Ubuntu 24.04 / Linux Mint 22), `tar`, `sha256sum` y `curl` o `gh`.
+Linux `x86_64` mediante AppImage. El instalador solo requiere `sha256sum` y `curl` o `gh`; no necesita WebKitGTK porque el AppImage incluye sus bibliotecas. Para ejecutar AppImages hace falta FUSE 2 (`libfuse2`/`libfuse2t64` en `apt`, `fuse-libs` en `dnf`, `fuse2` en `pacman`): si falta, el instalador avisa y la app puede ejecutarse con `APPIMAGE_EXTRACT_AND_RUN=1`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh
 ```
 
-El instalador descarga el último release de `Joacohbc/capynote`, verifica el `.sha256`, instala `capynote` en `~/.local/bin`, crea la entrada de menú y registra los iconos y el tipo MIME `application/x-capynote` para `*.capynote`. Volver a ejecutarlo actualiza la instalación. Nunca ejecuta `sudo`: si faltan dependencias imprime el comando exacto de `apt`, `dnf` o `pacman` (`... | sh -s -- --check` solo comprueba dependencias).
+El instalador descarga `capynote-<versión>-linux-x86_64.AppImage` y su `.sha256` desde el último release de `Joacohbc/capynote`, verifica la suma, instala el AppImage en `~/.local/bin/capynote`, extrae los iconos a `~/.local/share/icons/hicolor/`, crea la entrada de menú y registra el tipo MIME `application/x-capynote` para `*.capynote`. Volver a ejecutarlo actualiza la instalación. Nunca ejecuta `sudo`: si faltan herramientas requeridas imprime el comando exacto de `apt`, `dnf` o `pacman`, y solo advierte por FUSE 2 y programas recomendados (`... | sh -s -- --check` solo comprueba dependencias).
+
+También se pueden descargar directamente desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases): el `.AppImage` (con su `.sha256`) y el `.deb` para Linux `x86_64`, el instalador `.exe` de Windows, el `.dmg` o `.zip` universal para macOS y `capynote.html` para usar la app web sin servidor.
 
 > Usa `CAPYNOTE_VERSION=vX.Y.Z` para una versión específica o `CAPYNOTE_BIN_DIR` para otro directorio. Las compilaciones de release buscan actualizaciones automáticamente; los builds locales no.
 
@@ -81,7 +83,7 @@ Abrir una nota desde la línea de comandos o por asociación (`capynote nota.cap
 
 ## CI, releases y bench
 
-Los workflows de `.github/workflows/` validan Linux, macOS y Windows en CI y publican en tags semver `vX.Y.Z` los bundles de escritorio (`.AppImage`/`.deb`, `.exe` NSIS y `.dmg`/`.zip` universal sin firmar), el tarball de Linux con su `.sha256` y `capynote.html`; el release sella la versión de CI con `.github/scripts/set-version.sh` y habilita la auto-actualización del escritorio en Linux. También despliegan la app web en GitHub Pages y corren `pnpm bench` en cada PR. El repositorio es `Joacohbc/capynote`. Detalles de artefactos, `install.sh`/`uninstall.sh`, auto-update, cómo abrir builds sin firmar y umbrales de rendimiento en [`.docs/releases.md`](.docs/releases.md).
+Los workflows de `.github/workflows/` validan Linux, macOS y Windows en CI y publican en tags semver `vX.Y.Z` los bundles de escritorio (`.AppImage` con su `.sha256` y `.deb`, `.exe` NSIS y `.dmg`/`.zip` universal sin firmar) y `capynote.html`; el release sella la versión de CI con `.github/scripts/set-version.sh` y habilita la auto-actualización del escritorio en Linux. También despliegan la app web en GitHub Pages y corren `pnpm bench` en cada PR. El repositorio es `Joacohbc/capynote`. Detalles de artefactos, `install.sh`/`uninstall.sh`, auto-update, cómo abrir builds sin firmar y umbrales de rendimiento en [`.docs/releases.md`](.docs/releases.md).
 
 ## Licencia
 
