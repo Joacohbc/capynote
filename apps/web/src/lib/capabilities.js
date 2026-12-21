@@ -11,12 +11,16 @@ export function detectCapabilities(env = globalThis) {
   const clipboardImage = isSecure
     && typeof env?.ClipboardItem === "function"
     && typeof clipboard.read === "function";
+  const clipboardImageWrite = isSecure
+    && typeof env?.ClipboardItem === "function"
+    && typeof clipboard.write === "function";
   return {
     protocol,
     isFile,
     isSecure,
     fileSystemAccess: !isFile && isSecure && hasOpenPicker && hasSavePicker,
     clipboardImage,
+    clipboardImageWrite,
     serviceWorker: !isFile && /^https?:$/.test(protocol) && "serviceWorker" in navigator,
     opfs: !isFile && typeof navigator.storage?.getDirectory === "function",
     indexedDB: !isFile && env?.indexedDB != null,

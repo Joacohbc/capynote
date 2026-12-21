@@ -245,6 +245,7 @@ export function createClipboardTools({
       const pre = elementOf(startNode())?.closest("pre");
       if (!pre || !blockTools.insertCodeText(pre, plain)) execCommand("insertText", false, plain);
     }
+    decorate();
     images.loadImages();
     changed("Pegar");
   }

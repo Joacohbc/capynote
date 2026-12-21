@@ -17,6 +17,7 @@ export function createImageTools({
   changed,
   onNotice,
   insertFragment,
+  decorate,
   saveRange,
   restoreRange,
 }) {
@@ -101,6 +102,7 @@ export function createImageTools({
       frag.append(chipElement(root.ownerDocument, chip, token));
     }
     insertFragment(frag);
+    decorate();
     loadImages();
     changed(staged.every((s) => mediaOf(s.assetName) === "image") ? "Imagen" : "Adjunto");
     return true;

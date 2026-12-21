@@ -58,6 +58,7 @@ export function createMemoryHost(options = {}) {
   let confirmHandler = options.confirmHandler ?? null;
   const calls = {
     open: 0,
+    images: [],
     saves: [],
     staged: [],
     reads: [],
@@ -119,6 +120,7 @@ export function createMemoryHost(options = {}) {
   const features = {
     history: false,
     clipboardImage: false,
+    clipboardImageWrite: false,
     nativeConfirm: false,
     ...(options.features ?? {}),
   };
@@ -186,6 +188,11 @@ export function createMemoryHost(options = {}) {
         async writeText(text) {
           clipboardText = String(text);
           calls.written.push(clipboardText);
+        },
+        async writeImage(image) {
+          calls.images.push(image);
+          if (options.writeImageError) throw options.writeImageError;
+          await image;
         },
         async readImage() {
           return clipboardImage;

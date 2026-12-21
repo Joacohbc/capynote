@@ -329,6 +329,75 @@ describe("NoteEditor with a memory NoteHost", () => {
     expect(host.calls.staged).toHaveLength(2);
   });
 
+  describe("copy image", () => {
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const copyButtons = (node) => [...node.querySelectorAll("button")].filter((b) => b.textContent === "Copiar imagen");
+
+    async function withChip({ name = "foto.png", ...options } = {}) {
+      const host = createMemoryHost({ file: fixtureFile("v3-text"), features: { clipboardImageWrite: true }, ...options });
+      host.queuePick([{ name, bytes: PNG }]);
+      const { target } = mountEditor(host);
+      await waitFor(() => target.querySelector(".doc"), "editor");
+      target.querySelector('button[title="Insertar imagen (también pegar o arrastrar)"]').click();
+      const chip = await waitFor(() => target.querySelector(".doc .nchip"), "chip");
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }));
+      await waitFor(() => target.querySelector(".subbar"), "subbar");
+      return { host, target, chip };
+    }
+
+    it("hands the host a pending PNG inside the click and reports the result", async () => {
+      const { host, target, chip } = await withChip();
+      expect(chip.dataset.kind).toBe("Imagen");
+      const [button] = copyButtons(target.querySelector(".subbar"));
+      button.click();
+      expect(host.calls.images).toHaveLength(1);
+      expect(host.calls.images[0]).toBeInstanceOf(Promise);
+      const blob = await host.calls.images[0];
+      expect(blob.type).toBe("image/png");
+      expect(new Uint8Array(await blob.arrayBuffer())).toEqual(PNG);
+      await waitFor(() => host.calls.notices.includes("Imagen copiada"), "copied notice");
+    });
+
+    it("reports a failed copy", async () => {
+      const { host, target } = await withChip({ writeImageError: new Error("denied") });
+      copyButtons(target.querySelector(".subbar"))[0].click();
+      await waitFor(() => host.calls.notices.includes("No se pudo copiar la imagen"), "failure notice");
+      expect(host.calls.notices).not.toContain("Imagen copiada");
+    });
+
+    it("offers the button in the viewer too", async () => {
+      const { host, target, chip } = await withChip();
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 2 }));
+      const player = await waitFor(() => target.querySelector(".player"), "viewer");
+      copyButtons(player)[0].click();
+      expect(host.calls.images).toHaveLength(1);
+    });
+
+    it("hides the button without the capability and for video", async () => {
+      const unavailable = await withChip({ features: { clipboardImageWrite: false } });
+      expect(copyButtons(unavailable.target)).toHaveLength(0);
+      const video = await withChip({ name: "clip.mp4" });
+      expect(copyButtons(video.target)).toHaveLength(0);
+    });
+
+    it("shows it in the preview for images, also in read-only, and keeps the pointer area reachable", async () => {
+      for (const [media, count] of [["image", 1], ["video", 0], ["audio", 0]]) {
+        for (const mode of ["preview", "player"]) {
+          const target = document.createElement("div");
+          document.body.appendChild(target);
+          const component = mount(ChipView, {
+            target,
+            props: { mode, item: { n: 1, media, name: "a", size: 1, files: [], top: 1 }, url: "blob:x", readOnly: true, t, onCopyImage: () => {} },
+          });
+          mounted.push({ component, target });
+          await tick();
+          expect(copyButtons(target)).toHaveLength(count);
+          if (mode === "preview") expect(target.querySelector(".preview").classList.contains("interactive")).toBe(count === 1);
+        }
+      }
+    });
+  });
+
   it("shows read-only state in ChipView without edit controls", async () => {
     const target = document.createElement("div");
     document.body.appendChild(target);

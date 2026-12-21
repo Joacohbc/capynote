@@ -23,7 +23,8 @@
   } from "@/doc.js";
   import { emptyHistoryStatus, normalizeHistoryStatus } from "@/history.js";
   import { mediaExtensions } from "@/doc.js";
-  import { extensionOf, formatBytes } from "@/media.js";
+  import { extensionOf, formatBytes, mimeFor } from "@/media.js";
+  import { toPngBlob } from "@/imageCopy.js";
   import {
     buildPayload,
     checkpointRequestOf,
@@ -578,6 +579,29 @@
     return host?.system?.clipboard?.readText?.() ?? Promise.reject(new Error("clipboard text is unavailable"));
   }
 
+  function canCopyImage() {
+    return host?.features?.clipboardImageWrite === true && typeof host?.system?.clipboard?.writeImage === "function";
+  }
+
+  /** Browsers only allow the clipboard write inside the click, so it receives a pending PNG. */
+  function copyImage(item) {
+    if (!item) return;
+    const png = assetStore.bytesOf(item.staged).then((bytes) => toPngBlob({
+      bytes,
+      type: mimeFor(assetStore.recordOf(item.staged)?.name ?? item.name),
+      width: item.imageWidth,
+      height: item.imageHeight,
+    }));
+    png.catch(() => {});
+    let written;
+    try {
+      written = Promise.resolve(host.system.clipboard.writeImage(png));
+    } catch (cause) {
+      written = Promise.reject(cause);
+    }
+    written.then(() => notice(tr("Imagen copiada")), () => notice(tr("No se pudo copiar la imagen")));
+  }
+
   function onChipActivate(info) {
     preview = null;
     player = info;
@@ -969,6 +993,7 @@
       const el = document.querySelector(".doc .nchip.selected");
       if (el) editorRef?.openChip(el);
     }}
+    onCopyImage={canCopyImage() ? () => copyImage(editorRef?.selectedChip()) : null}
     onRemoveChip={() => editorRef?.removeChip()}
     onTableOp={(op) => editorRef?.tableOp(op)}
     onToggleTableWrap={() => editorRef?.toggleTableWrap()}
@@ -1053,10 +1078,18 @@
   {/if}
 
   {#if player}
-    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} notice={playerNotice} onClose={closePlayer} />
+    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} notice={playerNotice} onClose={closePlayer} onCopyImage={canCopyImage() ? () => copyImage(player) : null} />
   {/if}
   {#if preview}
-    <ChipView mode="preview" item={preview} url={preview.url} t={tr} />
+    <ChipView
+      mode="preview"
+      item={preview}
+      url={preview.url}
+      t={tr}
+      onCopyImage={canCopyImage() ? () => copyImage(preview) : null}
+      onHoverStart={() => editorRef?.holdPreview()}
+      onHoverEnd={() => editorRef?.releasePreview()}
+    />
   {/if}
 
   <WarningsDialog

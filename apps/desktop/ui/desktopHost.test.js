@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createDesktopHost,
+  rgbaToPng,
   defaultTranslate,
   draftTokenFor,
   mediaNotice,
@@ -163,6 +164,50 @@ describe("DesktopHost contract", () => {
     const call = invoke.mock.calls.find(([cmd]) => cmd === "clipboard_write_image");
     expect(Array.from(call[1])).toEqual([137, 80, 78, 71]);
     expect(call[2]).toBeUndefined();
+  });
+
+  it("stages pasted blobs as raw bytes", async () => {
+    const { host, invoke } = makeHost();
+    await host.bytes.stageAsset({ name: "clipboard.png", blob: new Blob([new Uint8Array([7, 8])], { type: "image/png" }) });
+    const call = invoke.mock.calls.find(([cmd]) => cmd === "stage_asset");
+    expect(Array.from(call[1])).toEqual([7, 8]);
+    expect(call[2].headers.name).toBe("clipboard.png");
+  });
+
+  it("writes clipboard images given as a Blob or a pending Blob", async () => {
+    const { host, invoke } = makeHost();
+    expect(host.features.clipboardImageWrite).toBe(true);
+    const png = new Blob([new Uint8Array([137, 80])], { type: "image/png" });
+    for (const image of [png, Promise.resolve(png)]) {
+      invoke.mockClear();
+      await host.system.clipboard.writeImage(image);
+      const call = invoke.mock.calls.find(([cmd]) => cmd === "clipboard_write_image");
+      expect(Array.from(call[1])).toEqual([137, 80]);
+    }
+    await expect(host.system.clipboard.writeImage(Promise.reject(new Error("sin imagen")))).rejects.toThrow("sin imagen");
+  });
+
+  it("reads clipboard images as PNG, null when empty, and rejects malformed bodies", async () => {
+    const hostFor = (body) => createDesktopHost({ invoke: vi.fn(async () => body), listen: vi.fn(), platform: "linux" });
+    expect(await hostFor(new ArrayBuffer(0)).system.clipboard.readImage()).toBeNull();
+
+    const body = new Uint8Array([1, 0, 0, 0, 2, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    const put = vi.fn();
+    const canvas = {
+      getContext: () => ({
+        createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData: put,
+      }),
+      toBlob: (resolve) => resolve(new Blob(["png"], { type: "image/png" })),
+    };
+    const blob = await rgbaToPng(body, { createElement: () => canvas });
+    expect(blob.type).toBe("image/png");
+    expect([canvas.width, canvas.height]).toEqual([1, 2]);
+    expect(Array.from(put.mock.calls[0][0].data)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+
+    for (const bad of [new Uint8Array(4), new Uint8Array(8), body.subarray(0, 12), new Uint8Array([255, 255, 255, 255, 255, 255, 255, 255, 1])]) {
+      await expect(hostFor(bad).system.clipboard.readImage()).rejects.toThrow("no es válida");
+    }
   });
 
   it("reads clipboard text through clipboard_read_text", async () => {

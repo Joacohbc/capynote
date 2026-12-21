@@ -116,6 +116,9 @@
   export function setChipCaption(...args) { controller?.setChipCaption(...args); }
   export function commitCaption() { controller?.commitCaption(); }
   export function removeChip() { controller?.removeChip(); }
+  export function selectedChip() { return controller?.selectedChip() ?? null; }
+  export function holdPreview() { controller?.holdPreview(); }
+  export function releasePreview() { controller?.releasePreview(); }
   export function openChip(...args) { return controller?.openChip(...args); }
   export function listAttachments() { return controller?.listAttachments() ?? []; }
   export function togglePasteItem(...args) { controller?.togglePasteItem(...args); }
