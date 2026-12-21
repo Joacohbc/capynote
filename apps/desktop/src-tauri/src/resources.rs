@@ -73,8 +73,8 @@ pub fn system_memory() -> Result<(u64, u64), String> {
     Ok((system.total_memory(), system.available_memory()))
 }
 
-pub fn free_space_margin(total: u64) -> u64 {
-    (total / 20).max(512 * MIB)
+pub fn free_space_margin(_total: u64) -> u64 {
+    512 * MIB
 }
 
 pub fn free_memory_margin(total: u64) -> u64 {
@@ -305,7 +305,8 @@ mod tests {
     #[test]
     fn margins_follow_the_documented_formulas() {
         assert_eq!(free_space_margin(100 * MIB), 512 * MIB);
-        assert_eq!(free_space_margin(20 * 1024 * MIB), 1024 * MIB);
+        assert_eq!(free_space_margin(20 * 1024 * MIB), 512 * MIB);
+        assert_eq!(free_space_margin(1024 * 1024 * MIB), 512 * MIB);
         assert_eq!(free_memory_margin(100 * MIB), 512 * MIB);
         assert_eq!(free_memory_margin(20 * 1024 * MIB), 2 * 1024 * MIB);
     }

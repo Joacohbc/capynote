@@ -1684,7 +1684,7 @@ mod tests {
         );
 
         let root_space = temp_root("jump-space");
-        let low_space = |_path: &Path| Ok((1024 * 1024 * 1024 * 1024u64, 512 * 1024 * 1024u64));
+        let low_space = |_path: &Path| Ok((1024 * 1024 * 1024 * 1024u64, 256 * 1024 * 1024u64));
         let memory = || Ok((16 * 1024 * 1024 * 1024u64, 12 * 1024 * 1024 * 1024u64));
         let state = AppState::with_probes(root_space.clone(), low_space, memory, || 1);
         let doc = state.new_document().unwrap();
