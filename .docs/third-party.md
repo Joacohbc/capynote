@@ -204,3 +204,12 @@ Inventario seleccionado con `cargo metadata --format-version 1 --locked`; el res
 | `image` | 0.25.10 | MIT OR Apache-2.0 | Decodificación PNG de la imagen del portapapeles |
 | `png` | 0.18.1 | MIT OR Apache-2.0 | Códecs PNG de `image` |
 | `ico` | 0.6.0 | MIT | Icono de la app y del paquete de Windows |
+
+## 7. Herramientas de desarrollo agregadas para el lint (H1)
+
+Versiones fijadas en `package.json` de la raíz y `pnpm-lock.yaml`; sus transitivas quedan fijadas en el lock.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `eslint` | 10.17.0 | MIT | Guardia de `no-undef` sobre el JS del editor, la web y la UI de escritorio |
+| `globals` | 17.15.0 | MIT | Listas de globales (`browser`, `es2022`) para la config plana de ESLint |

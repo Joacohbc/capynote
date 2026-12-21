@@ -1165,3 +1165,151 @@ describe("NoteEditor review fixes", () => {
 function historyJumped(host) {
   return host.history.calls.jump.length > 0;
 }
+
+function placeCaretAt(node, offset) {
+  const range = document.createRange();
+  range.setStart(node, offset);
+  range.collapse(true);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function typeSequence(doc, text) {
+  for (const data of text) {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount) throw new Error("no selection to type into");
+    const before = new InputEvent("beforeinput", {
+      inputType: "insertText",
+      data,
+      bubbles: true,
+      cancelable: true,
+    });
+    doc.dispatchEvent(before);
+    if (before.defaultPrevented) continue;
+    const node = selection.anchorNode;
+    const offset = selection.anchorOffset;
+    if (node.nodeType === 3) {
+      node.insertData(offset, data);
+      placeCaretAt(node, offset + data.length);
+    } else {
+      const textNode = node.ownerDocument.createTextNode(data);
+      node.insertBefore(textNode, node.childNodes[offset] ?? null);
+      placeCaretAt(textNode, data.length);
+    }
+    const after = new InputEvent("input", { inputType: "insertText", data, bubbles: true });
+    doc.dispatchEvent(after);
+  }
+}
+
+function collectWindowErrors() {
+  const errors = [];
+  const listener = (event) => {
+    errors.push(event.error ?? event.message ?? "unknown error");
+  };
+  window.addEventListener("error", listener);
+  return {
+    errors,
+    messages: () => errors.map((error) => error?.message ?? String(error)),
+    stop: () => window.removeEventListener("error", listener),
+  };
+}
+
+describe("real input events (H1)", () => {
+  it("typing one letter marks the note dirty, writes a draft and saves the text", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    const changes = [];
+    const { target, component } = mountEditor(host, { onDirtyChange: (value) => changes.push(value) });
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    const paragraph = doc.querySelector("p");
+    const original = paragraph.textContent;
+    placeCaretAt(paragraph.firstChild, paragraph.firstChild.data.length);
+    const capture = collectWindowErrors();
+    try {
+      typeSequence(doc, "X");
+      await settle();
+      expect(capture.messages()).toEqual([]);
+      expect(changes).toContain(true);
+      expect(component.isDirty()).toBe(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await settle();
+      expect(host.calls.drafts.length).toBeGreaterThanOrEqual(1);
+      expect(host.drafts.peek()).toContain(`${original}X`);
+      const saved = await component.saveNow();
+      expect(saved.cancelled).toBe(false);
+      const opened = coreOpen(host.savedBytes());
+      expect(opened.markdown).toContain(`${original}X`);
+    } finally {
+      capture.stop();
+    }
+  });
+
+  it("saves code blocks with <br> and mixed newlines", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    const { target, component } = mountEditor(host, { clock: () => 1700000000000 });
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    doc.innerHTML = "<pre>uno<br>dos</pre><pre>plano\ny mixto<br>final</pre>";
+    const saved = await component.saveNow();
+    expect(saved.cancelled).toBe(false);
+    const opened = coreOpen(host.savedBytes());
+    expect(opened.markdown).toContain("uno\ndos");
+    expect(opened.markdown).toContain("plano\ny mixto\nfinal");
+    const parsed = JSON.parse(opened.docJson);
+    const codeTexts = parsed.blocks
+      .filter((block) => block.type === "codeblock")
+      .map((block) => block.children.map((run) => run.text ?? "").join(""));
+    expect(codeTexts).toEqual(["uno\ndos", "plano\ny mixto\nfinal"]);
+  });
+
+  it("saves, reopens and saves a code block with newlines", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    const first = mountEditor(host, { clock: () => 1700000000000 });
+    const doc = await waitFor(() => first.target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    doc.innerHTML = "<pre>uno<br>dos</pre><pre>tres\ncuatro</pre>";
+    const saved = await first.component.saveNow();
+    expect(saved.cancelled).toBe(false);
+    const firstBytes = host.savedBytes();
+    const opened = coreOpen(firstBytes);
+    const codeOf = (json) => JSON.parse(json).blocks
+      .filter((block) => block.type === "codeblock")
+      .map((block) => block.children.map((run) => run.text ?? "").join(""));
+    expect(codeOf(opened.docJson)).toEqual(["uno\ndos", "tres\ncuatro"]);
+    expect(opened.markdown).toContain("uno\ndos");
+    expect(opened.markdown).toContain("tres\ncuatro");
+
+    const secondHost = createMemoryHost({ file: { path: "reabierta.capynote", bytes: firstBytes } });
+    const second = mountEditor(secondHost, { clock: () => 1700000000000 });
+    const reopened = await waitFor(() => second.target.querySelector(".doc"), "reopened editor");
+    await waitFor(() => reopened.querySelectorAll("pre").length === 2, "reopened code blocks");
+    const savedAgain = await second.component.saveNow();
+    expect(savedAgain.cancelled).toBe(false);
+    const reopenedOpened = coreOpen(secondHost.savedBytes());
+    expect(codeOf(reopenedOpened.docJson)).toEqual(["uno\ndos", "tres\ncuatro"]);
+    expect(reopenedOpened.markdown).toContain("uno\ndos");
+    expect(reopenedOpened.markdown).toContain("tres\ncuatro");
+  });
+
+  it("typing then undo restores the previous text", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    const original = doc.querySelector("p").textContent;
+    placeCaretAt(doc.querySelector("p").firstChild, original.length);
+    const capture = collectWindowErrors();
+    try {
+      typeSequence(doc, "X");
+      await settle();
+      expect(capture.messages()).toEqual([]);
+      expect(doc.querySelector("p").textContent).toBe(`${original}X`);
+      target.querySelector('.actions-bar button[title="Deshacer (Ctrl+Z)"]').click();
+      await settle();
+      expect(doc.querySelector("p").textContent).toBe(original);
+    } finally {
+      capture.stop();
+    }
+  });
+});

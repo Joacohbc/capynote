@@ -9,6 +9,24 @@ export const LIST_TYPES = ["bullet", "numbered", "check"];
 const MARK_TAGS = [["link", "a"], ["code", "code"], ["strike", "s"], ["underline", "u"], ["italic", "em"], ["bold", "strong"]];
 const ZWSP = /​/g;
 
+/** Raw text of a code block: `<br>` becomes a newline, ZWSP is removed, trailing newline is kept. */
+export function rawCodeText(el) {
+  const read = (node) => {
+    if (node.nodeType === 3) return node.data;
+    if (node.nodeType === 1 && node.tagName === "BR") return "\n";
+    if (node.nodeType !== 1 && node.nodeType !== 11) return "";
+    let out = "";
+    for (const child of node.childNodes) out += read(child);
+    return out;
+  };
+  return read(el).replace(ZWSP, "");
+}
+
+/** Serialized text of a code block: raw text without one trailing filler newline. */
+export function codeText(el) {
+  return rawCodeText(el).replace(/\n$/, "");
+}
+
 /** Creates the empty element for a block type. */
 export function blockElement(doc, type, { level = 1, indent = 0, checked = false } = {}) {
   let el;
@@ -301,7 +319,7 @@ export function blocksFromDom(root, { token = null, foreign = false, assignIds =
       }
       return;
     }
-    if (tag === "PRE") return push({ id: idOf(el, assignIds), type: "codeblock", children: normalizeRuns([{ type: "text", text: el.textContent.replace(ZWSP, "").replace(/\n$/, "") }]), ...extraOf(el) });
+    if (tag === "PRE") return push({ id: idOf(el, assignIds), type: "codeblock", children: normalizeRuns([{ type: "text", text: codeText(el) }]), ...extraOf(el) });
     const hasBlockChildren = [...el.children].some(isBlockNode);
     if (hasBlockChildren && tag !== "BLOCKQUOTE") {
       const before = loose;
