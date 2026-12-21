@@ -179,6 +179,7 @@ fn write_inner(
             check_expected_version(target, expected)?;
         }
         #[cfg(windows)]
+        #[allow(clippy::permissions_set_readonly_false)]
         if existing_readonly {
             if let Ok(metadata) = fs::metadata(target) {
                 let mut permissions = metadata.permissions();
