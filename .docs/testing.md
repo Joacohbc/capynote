@@ -95,6 +95,6 @@ En el contenedor hay objetivos Linux y `wasm32-unknown-unknown`; los objetivos d
 
 ## 8. CI, releases y bench
 
-Los workflows de `.github/workflows/` están escritos y validados en local (actionlint/parseo YAML) pero todavía no se ejecutaron porque el repo en GitHub aún no existe; el nombre y dueño del repo es una decisión abierta del [roadmap](roadmap.md). `ci.yml` corre la matriz completa en Linux, macOS y Windows; `release.yml` empaqueta y publica los bundles en tags `v*`; `pages.yml` despliega `apps/web/dist` en GitHub Pages; `bench.yml` corre los scripts de `bench/` en `ubuntu-latest`.
+Los workflows de `.github/workflows/` corren en el repositorio público de GitHub (`Joacohbc/capynote`) y también se validan en local con actionlint o parseo YAML. `ci.yml` corre la matriz completa en Linux, macOS y Windows; `release.yml` empaqueta y publica los bundles en tags `v*`; `pages.yml` despliega `apps/web/dist` en GitHub Pages; `bench.yml` corre los scripts de `bench/` en `ubuntu-latest`.
 
 Los scripts de `bench/` (`wasm-size.mjs`, `keypress.mjs`, `open-save.mjs` y `capynote-html.mjs`) se ejecutan con `pnpm bench` después de `pnpm -r build`. Usan Node con `happy-dom` y el WASM real, sin Playwright ni navegador, y sus umbrales están en `bench/thresholds.mjs` y documentados en [releases.md §4](releases.md#4-bench). El detalle de los workflows, los artefactos de release y cómo abrir builds sin firmar está en [releases.md](releases.md).

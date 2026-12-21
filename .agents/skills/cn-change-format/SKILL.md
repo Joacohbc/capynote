@@ -10,7 +10,7 @@ description: Change the .capynote format - zip entries, doc.json blocks/runs/chi
 ## Rules
 - **Five compatibility rules** (`.docs/format.md` §4): future version → read-only; unknown block/chip/meta fields preserved; associated `files` preserved; new content as image chips; limits per chip.
 - **Versions:** v3 text+images, v4 video/audio, v5 reserved. Bump only when a reader that ignores the new data would show something wrong; document the trigger in §2.
-- **Limits:** change them only in the core; JS reads `limits()`. capy copies stay in sync until S8 (`doc.js` and `archive.rs`), with a test comparing both.
+- **Limits:** change them only in the core; JS reads `limits()`. capy consumes this repo's core and editor at the SHA in its `.capynote-rev`, so there is no second copy to keep in sync.
 - **Stable output:** golden tests with a fixed clock for `note.md`, `doc.json` and the zip; capy's fixtures must stay byte-identical.
 - **Zip:** reject absolute paths and `..`; plain asset names; check limits before decompressing; already-compressed extensions go `stored`.
 - **History:** `main` + `refs/capy/tip`, ≤ 80 commits, trailers preserved when squashing, bundle size cap; a broken bundle is kept intact.
