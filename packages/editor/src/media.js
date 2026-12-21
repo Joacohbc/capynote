@@ -59,6 +59,8 @@ export function chipInfo(el, index = 0) {
     caption: el?.dataset?.caption || "",
     size: Number(el?.dataset?.size) || 0,
     staged: el?.dataset?.staged || "",
+    imageWidth: Number(el?.dataset?.w) || 0,
+    imageHeight: Number(el?.dataset?.h) || 0,
     files,
   };
 }

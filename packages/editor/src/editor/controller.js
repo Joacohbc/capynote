@@ -217,6 +217,7 @@ export function createEditorController({
     changed: (label) => changed(label),
     onNotice,
     insertFragment: (frag) => clipboard.insertFragment(frag),
+    decorate,
     saveRange,
     restoreRange,
   });
@@ -562,12 +563,32 @@ export function createEditorController({
     get audio() { return t("Audio"); },
   };
 
+  // The preview has a button, so it outlives the chip hover long enough to move the pointer to it.
+  const PREVIEW_GRACE_MS = 150;
+  let previewTimer = 0;
+
+  function holdPreview() {
+    clearTimeout(previewTimer);
+    previewTimer = 0;
+  }
+
+  function releasePreview() {
+    holdPreview();
+    previewTimer = setTimeout(() => onPreview(null), PREVIEW_GRACE_MS);
+  }
+
+  function selectedChip() {
+    if (!chipBar) return null;
+    return chipInfo(chipBar.img, [...root.querySelectorAll(".nchip")].indexOf(chipBar.img));
+  }
+
   async function showPreview(el) {
     const all = [...root.querySelectorAll(".nchip")];
     const info = chipInfo(el, all.indexOf(el));
     const rect = el.getBoundingClientRect();
     const { url } = await images.urlFor(info.staged).catch(() => ({ url: null }));
     if (!url || !el.matches(":hover")) return;
+    holdPreview();
     const width = info.media === "audio" ? 300 : 420;
     const left = Math.max(8, Math.min(view.innerWidth - width - 8, rect.left));
     const below = view.innerHeight - rect.bottom > 320;
@@ -584,7 +605,7 @@ export function createEditorController({
   function onMouseOut(e) {
     handleTableTooltipHover(e);
     const el = e.target.closest?.(".nchip");
-    if (el && !el.contains(e.relatedTarget)) onPreview(null);
+    if (el && !el.contains(e.relatedTarget)) releasePreview();
   }
 
   function listAttachments() {
@@ -873,6 +894,7 @@ export function createEditorController({
 
   function destroy() {
     stopped = true;
+    holdPreview();
     contentGeneration += 1;
     root.ownerDocument.removeEventListener("selectionchange", onSelectionChange);
     resizeObserver?.disconnect();
@@ -958,6 +980,9 @@ export function createEditorController({
     onMouseDown,
     onMouseOver,
     onMouseOut,
+    holdPreview,
+    releasePreview,
+    selectedChip,
     onClick,
     onDoubleClick: (e) => tables.onTableDoubleClick(e),
     onDrop: (e) => clipboard.onDrop(e),

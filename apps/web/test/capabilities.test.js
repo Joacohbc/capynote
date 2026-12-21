@@ -48,4 +48,13 @@ describe("web capabilities", () => {
     expect(detectCapabilities(env({ ClipboardItem: undefined })).clipboardImage).toBe(false);
     expect(detectCapabilities(env({ navigator: { clipboard: {} } })).clipboardImage).toBe(false);
   });
+
+  it("enables copying images only in secure contexts with ClipboardItem and clipboard.write", () => {
+    const writable = { navigator: { clipboard: { write: async () => {} } } };
+    expect(detectCapabilities(env(writable)).clipboardImageWrite).toBe(true);
+    expect(detectCapabilities(env(writable)).clipboardImage).toBe(false);
+    expect(detectCapabilities(env()).clipboardImageWrite).toBe(false);
+    expect(detectCapabilities(env({ ...writable, isSecureContext: false })).clipboardImageWrite).toBe(false);
+    expect(detectCapabilities(env({ ...writable, ClipboardItem: undefined })).clipboardImageWrite).toBe(false);
+  });
 });

@@ -10,10 +10,14 @@
     notice = "",
     onClose = () => {},
     onRemove = null,
+    onCopyImage = null,
+    onHoverStart = () => {},
+    onHoverEnd = () => {},
   } = $props();
 
   const media = $derived(item?.media || "image");
   const files = $derived(item?.files ?? []);
+  const canCopy = $derived(Boolean(onCopyImage) && media === "image");
   const title = $derived(item?.caption || item?.name || "");
 </script>
 
@@ -26,6 +30,7 @@
         <span class="name">{title}</span>
         <span class="kind">{mediaLabel(media, t)}</span>
         {#if readOnly}<span class="readonly">{t("Solo lectura")}</span>{/if}
+        {#if canCopy}<button onclick={onCopyImage}>{t("Copiar imagen")}</button>{/if}
         <button onclick={onClose} title={t("Cerrar (Esc)")}>✕</button>
       </div>
       {#if media === "video"}
@@ -58,8 +63,13 @@
     </div>
   </div>
 {:else if item && mode === "preview"}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="preview"
+    class:interactive={canCopy}
+    onmouseenter={onHoverStart}
+    onmouseleave={onHoverEnd}
+    onmousedown={(e) => e.preventDefault()}
     style="width:{item.width ?? 420}px;left:{item.left}px;{item.top != null ? `top:${item.top}px` : `bottom:${item.bottom}px`}"
   >
     {#if media === "video"}
@@ -73,6 +83,7 @@
       <span class="num">#{item.n}</span>
       <span class="name">{title}</span>
       <span class="when">{formatBytes(item.size)}</span>
+      {#if canCopy}<button onclick={onCopyImage}>{t("Copiar imagen")}</button>{/if}
     </div>
     {#if files.length}
       <div class="files compact">{t("Archivos asociados")}: {files.map((file) => file.assetName || file.archivePath).join(", ")}</div>
@@ -128,6 +139,7 @@
     box-shadow: var(--cn-shadow-pop);
     pointer-events: none;
   }
+  .preview.interactive { pointer-events: auto; }
   .preview video { display: block; max-width: 100%; max-height: 280px; margin: 0 auto; border-radius: var(--cn-radius-ctl); background: var(--cn-media-bg); }
   .preview .audio { padding: 10px 4px; color: var(--cn-fg-muted); font-size: 12px; }
   .preview img { display: block; max-width: 100%; max-height: 280px; margin: 0 auto; border-radius: var(--cn-radius-ctl); }

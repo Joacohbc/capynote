@@ -15,6 +15,7 @@
     onChipCaption = () => {},
     onCommitCaption = () => {},
     onOpenChip = () => {},
+    onCopyImage = null,
     onRemoveChip = () => {},
     onTableOp = () => {},
     onToggleTableWrap = () => {},
@@ -51,6 +52,7 @@
       onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); onCommitCaption(); } }}
     />
     <button onclick={onOpenChip}>{chipBar.media === "image" ? t("Abrir") : t("Reproducir")}</button>
+    {#if onCopyImage && chipBar.media === "image"}<button onclick={onCopyImage}>{t("Copiar imagen")}</button>{/if}
     <button disabled={readOnly} onclick={onRemoveChip}>{t("Quitar")}</button>
   </div>
 {:else if tableActive}

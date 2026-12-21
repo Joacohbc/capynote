@@ -121,6 +121,7 @@ function createHarness({
   const labels = [];
   const warningsCalls = [];
   const confirmCalls = [];
+  const previews = [];
   const controller = createEditorController({
     root,
     token: "test",
@@ -142,11 +143,12 @@ function createHarness({
     readClipboardImage: async () => null,
     readText: async () => "",
     onChange: (label) => labels.push(label),
+    onPreview: (preview) => previews.push(preview),
     onNotice: () => {},
   });
   activeController = controller;
   controller.load({ title: "Test", blocks });
-  return { root, controller, labels, warningsCalls, confirmCalls };
+  return { root, controller, labels, warningsCalls, confirmCalls, previews };
 }
 
 function typeText(controller, value) {
@@ -786,5 +788,32 @@ describe("block tools through the controller", () => {
     resolveConfirm(false);
     await flush();
     expect(harness.root.textContent).toBe("1234");
+  });
+
+  it("keeps the preview while the pointer moves from the chip to it", () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, root, previews } = createHarness({
+        blocks: [{ id: "b1", type: "paragraph", children: [text("a")] }],
+      });
+      const chip = document.createElement("span");
+      chip.className = "nchip";
+      root.firstChild.append(chip);
+      const leave = () => controller.onMouseOut({ target: chip, relatedTarget: root });
+      leave();
+      vi.advanceTimersByTime(100);
+      controller.holdPreview();
+      vi.advanceTimersByTime(1000);
+      expect(previews).toEqual([]);
+      controller.releasePreview();
+      vi.advanceTimersByTime(150);
+      expect(previews).toEqual([null]);
+      leave();
+      controller.destroy();
+      vi.advanceTimersByTime(1000);
+      expect(previews).toEqual([null]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
