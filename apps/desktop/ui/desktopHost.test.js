@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDesktopHost, draftTokenFor, mediaNotice, mediaSupport } from "./desktopHost.js";
+import {
+  createDesktopHost,
+  defaultTranslate,
+  draftTokenFor,
+  mediaNotice,
+  mediaSupport,
+} from "./desktopHost.js";
 
 function bytesOf(value) {
   if (value instanceof Uint8Array) return Array.from(value);
@@ -60,6 +66,20 @@ function makeHost(overrides = {}) {
         };
       case "take_pending_open":
         return [];
+      case "update_check":
+        return {
+          enabled: true,
+          canInstall: true,
+          current: "0.1.0",
+          latest: "0.2.0",
+          available: true,
+          notes: "Novedades",
+          url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+        };
+      case "update_install":
+        return { version: "0.2.0" };
+      case "app_restart":
+        return undefined;
       default:
         return undefined;
     }
@@ -309,6 +329,35 @@ describe("DesktopHost contract", () => {
     stopOpen();
     stopMenu();
     expect(handlers.size).toBe(0);
+  });
+
+  it("checks, installs and restarts updates through invokes and opens URLs", async () => {
+    const { host, invoke } = makeHost();
+    const info = await host.checkUpdate();
+    expect(info.latest).toBe("0.2.0");
+    expect(invoke).toHaveBeenCalledWith("update_check");
+    expect(await host.installUpdate()).toEqual({ version: "0.2.0" });
+    expect(invoke).toHaveBeenCalledWith("update_install");
+    await host.restartApp();
+    expect(invoke).toHaveBeenCalledWith("app_restart");
+    await host.openUrl("https://github.com/Joacohbc/capynote/releases/tag/v0.2.0");
+    expect(invoke).toHaveBeenCalledWith("open_url", {
+      url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+    });
+  });
+
+  it("translates the desktop update banner strings", () => {
+    expect(defaultTranslate("Nueva versión {version} disponible", { version: "0.2.0" })).toBe(
+      "New version 0.2.0 available",
+    );
+    expect(defaultTranslate("Actualizar")).toBe("Update");
+    expect(defaultTranslate("Instalando actualización…")).toBe("Installing update…");
+    expect(defaultTranslate("Versión {version} instalada", { version: "0.2.0" })).toBe(
+      "Version 0.2.0 installed",
+    );
+    expect(defaultTranslate("Reiniciar")).toBe("Restart");
+    expect(defaultTranslate("Descargar")).toBe("Download");
+    expect(defaultTranslate("Cerrar aviso")).toBe("Dismiss notice");
   });
 
   it("trashes files and returns app/codec info", async () => {

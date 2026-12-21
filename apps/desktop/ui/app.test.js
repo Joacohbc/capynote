@@ -49,13 +49,26 @@ async function waitFor(predicate, message = "condition") {
   throw new Error(`timed out waiting for ${message}`);
 }
 
-function makeDesktop({ fixture = "v3-text", pending = [], platform = "linux", lang = "es", codecTable = null, historyStatus = null } = {}) {
+function makeDesktop({
+  fixture = "v3-text",
+  pending = [],
+  platform = "linux",
+  lang = "es",
+  codecTable = null,
+  historyStatus = null,
+  updateInfo = null,
+  installVersion = "0.2.0",
+  installError = null,
+} = {}) {
   const state = {
     pending: [...pending],
     openedPath: null,
     prepared: null,
     saved: null,
     savedBody: null,
+    updateInfo,
+    installVersion,
+    installError,
     codecTable: codecTable ?? {
       platform: "linux",
       webview: "WebKitGTK",
@@ -136,6 +149,15 @@ function makeDesktop({ fixture = "v3-text", pending = [], platform = "linux", la
         state.savedOptions = options;
         state.saved = { path: state.prepared.path, version: { mtimeMs: 11, hash: "b".repeat(40) } };
         return state.saved;
+      case "update_check":
+        return state.updateInfo;
+      case "update_install":
+        if (state.installError) throw new Error(state.installError);
+        return { version: state.installVersion };
+      case "app_restart":
+        return undefined;
+      case "open_url":
+        return undefined;
       default:
         return undefined;
     }
@@ -459,6 +481,151 @@ describe("desktop UI", () => {
     const unload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(false);
+  });
+
+  it("shows an available update, installs it and restarts when clean", async () => {
+    const { host, invoke } = makeDesktop({
+      pending: ["/notas/argv.capynote"],
+      updateInfo: {
+        enabled: true,
+        canInstall: true,
+        current: "0.1.0",
+        latest: "0.2.0",
+        available: true,
+        notes: "Novedades",
+        url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+      },
+    });
+    const { target } = mountApp(host, { updateCheckDelayMs: 0, updateCheckIntervalMs: 60_000 });
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    const banner = await waitFor(() => {
+      const element = target.querySelector(".app-update");
+      return element && !element.hidden ? element : null;
+    }, "update banner");
+    expect(banner.textContent).toContain("Nueva versión 0.2.0 disponible");
+    const updateButton = [...banner.querySelectorAll("button")].find((button) => button.textContent === "Actualizar");
+    expect(updateButton).toBeTruthy();
+    updateButton.click();
+    expect(banner.textContent).toContain("Instalando actualización…");
+    const restartButton = await waitFor(
+      () => [...banner.querySelectorAll("button")].find((button) => button.textContent === "Reiniciar"),
+      "restart button",
+    );
+    expect(banner.textContent).toContain("Versión 0.2.0 instalada");
+    expect(invoke).toHaveBeenCalledWith("update_install");
+    restartButton.click();
+    await waitFor(() => invoke.mock.calls.some(([cmd]) => cmd === "app_restart"), "restart command");
+    expect(target.querySelector(".doc")).toBeNull();
+  });
+
+  it("asks before discarding dirty changes when restarting into the installed version", async () => {
+    const { host, invoke } = makeDesktop({
+      pending: ["/notas/argv.capynote"],
+      updateInfo: {
+        enabled: true,
+        canInstall: true,
+        current: "0.1.0",
+        latest: "0.2.0",
+        available: true,
+        notes: "",
+        url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+      },
+    });
+    const { target } = mountApp(host, { updateCheckDelayMs: 0, updateCheckIntervalMs: 60_000 });
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await waitFor(() => doc.querySelector("p"), "note paragraph");
+    const paragraph = doc.querySelector("p");
+    paragraph.textContent = "Cambio sin guardar";
+    paragraph.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    const banner = await waitFor(() => {
+      const element = target.querySelector(".app-update");
+      return element && !element.hidden ? element : null;
+    }, "update banner");
+    const updateButton = [...banner.querySelectorAll("button")].find((button) => button.textContent === "Actualizar");
+    updateButton.click();
+    const restartButton = await waitFor(
+      () => [...banner.querySelectorAll("button")].find((button) => button.textContent === "Reiniciar"),
+      "restart button",
+    );
+    restartButton.click();
+    const dialog = await waitFor(() => target.querySelector(".desktop-confirm"), "discard dialog");
+    expect(invoke.mock.calls.some(([cmd]) => cmd === "app_restart")).toBe(false);
+    dialog.querySelector("button:not(.danger)").click();
+    await settle();
+    expect(invoke.mock.calls.some(([cmd]) => cmd === "app_restart")).toBe(false);
+    restartButton.click();
+    const second = await waitFor(() => target.querySelector(".desktop-confirm"), "second discard dialog");
+    second.querySelector("button.danger").click();
+    await waitFor(() => invoke.mock.calls.some(([cmd]) => cmd === "app_restart"), "restart command");
+    expect(target.querySelector(".doc")).toBeNull();
+  });
+
+  it("offers a download link when the platform cannot self-update", async () => {
+    const { host, invoke } = makeDesktop({
+      pending: ["/notas/argv.capynote"],
+      platform: "macos",
+      updateInfo: {
+        enabled: true,
+        canInstall: false,
+        current: "0.1.0",
+        latest: "0.2.0",
+        available: true,
+        notes: "",
+        url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+      },
+    });
+    const { target } = mountApp(host, { updateCheckDelayMs: 0, updateCheckIntervalMs: 60_000 });
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    const banner = await waitFor(() => {
+      const element = target.querySelector(".app-update");
+      return element && !element.hidden ? element : null;
+    }, "update banner");
+    expect(banner.textContent).toContain("Nueva versión 0.2.0 disponible");
+    const download = [...banner.querySelectorAll("button")].find((button) => button.textContent === "Descargar");
+    expect(download).toBeTruthy();
+    expect(banner.textContent).not.toContain("Actualizar");
+    download.click();
+    await waitFor(() => invoke.mock.calls.some(([cmd]) => cmd === "open_url"), "open_url");
+    expect(invoke).toHaveBeenCalledWith("open_url", {
+      url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+    });
+  });
+
+  it("dismisses the update banner with the close button", async () => {
+    const { host } = makeDesktop({
+      pending: ["/notas/argv.capynote"],
+      updateInfo: {
+        enabled: true,
+        canInstall: true,
+        current: "0.1.0",
+        latest: "0.2.0",
+        available: true,
+        notes: "",
+        url: "",
+      },
+    });
+    const { target } = mountApp(host, { updateCheckDelayMs: 0, updateCheckIntervalMs: 60_000 });
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    const banner = await waitFor(() => {
+      const element = target.querySelector(".app-update");
+      return element && !element.hidden ? element : null;
+    }, "update banner");
+    const close = banner.querySelector('button[aria-label="Cerrar aviso"]');
+    expect(close).toBeTruthy();
+    expect(close.textContent).toBe("×");
+    close.click();
+    expect(banner.hidden).toBe(true);
+  });
+
+  it("clears update check timers on dispose", async () => {
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target, app } = mountApp(host, { updateCheckDelayMs: 40, updateCheckIntervalMs: 20 });
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    await settle(10);
+    app.dispose();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(invoke.mock.calls.some(([cmd]) => cmd === "update_check")).toBe(false);
   });
 
   it("guards window close with close-requested and closes directly only when clean or discarded", async () => {

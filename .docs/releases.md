@@ -1,13 +1,13 @@
 # CI, releases y bench
 
-> **Estado:** S7 agrega los workflows de GitHub Actions en `.github/workflows/` y los scripts de rendimiento en `bench/`. Todavía no hay repositorio en GitHub: los workflows están escritos y validados en local (actionlint/parseo YAML) pero no se ejecutaron, y el nombre y dueño del repo siguen como decisión abierta en [roadmap.md](roadmap.md).
+> **Estado:** S7 agrega los workflows de GitHub Actions en `.github/workflows/` y los scripts de rendimiento en `bench/`. El repositorio es `Joacohbc/capynote`; los tags semver `vX.Y.Z` disparan el release, que sella la versión en el checkout de CI, publica los bundles de escritorio y la web, empaqueta el tarball de Linux con su `.sha256` y habilita la auto-update en las compilaciones de release. `install.sh` y `uninstall.sh` instalan y quitan capynote en Linux `x86_64`.
 
 ## 1. Workflows
 
 | Archivo | Disparador | Qué hace |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | `push`, `pull_request` y `workflow_call` | Matriz `ubuntu-latest`, `macos-latest` y `windows-latest`: tests de Rust (`cargo test --workspace --all-features`), clippy con `-D warnings`, chequeo `wasm32` de `capynote-core` y de `capynote-wasm` (`cargo check --target wasm32-unknown-unknown`, sin crates de historial), comprobación de que `cargo tree -e normal --target wasm32-unknown-unknown -p capynote-wasm --prefix none` (y el árbol nativo de `capynote-core`) no contiene `gix` ni `gix-*` (`^gix(-[a-z0-9-]+)? v`), build y tests del frontend (`pnpm -r build`, `pnpm -r test`, `pnpm lint`), presupuesto de tamaño del WASM y `cargo check -p capynote-desktop`. |
-| `.github/workflows/release.yml` | Tags `v*` | Corre primero el job `test` reutilizando `ci.yml`; después compila los bundles de escritorio en Linux, Windows y macOS, construye `apps/web` con `capynote.html` y publica todos los artefactos en un GitHub Release. |
+| `.github/workflows/ci.yml` | `push`, `pull_request` y `workflow_call` | Matriz `ubuntu-latest`, `macos-latest` y `windows-latest`: tests de Rust (`cargo test --workspace --all-features`), clippy con `-D warnings`, chequeo `wasm32` de `capynote-core` y de `capynote-wasm` (`cargo check --target wasm32-unknown-unknown`, sin crates de historial), comprobación de que `cargo tree -e normal --target wasm32-unknown-unknown -p capynote-wasm --prefix none` (y el árbol nativo de `capynote-core`) no contiene `gix` ni `gix-*` (`^gix(-[a-z0-9-]+)? v`), build y tests del frontend (`pnpm -r build`, `pnpm -r test`, `pnpm lint`), presupuesto de tamaño del WASM, sintaxis de `install.sh`, `uninstall.sh` y `.github/scripts/set-version.sh` en Linux (`sh -n` / `bash -n`) y `cargo check -p capynote-desktop`. |
+| `.github/workflows/release.yml` | Tags semver `v[0-9]+.[0-9]+.[0-9]+` (por ejemplo `v0.1.0`) | Extrae la versión del tag, corre `test` reutilizando `ci.yml`, sella la versión con `.github/scripts/set-version.sh`, compila los bundles de escritorio en Linux, Windows y macOS con `CAPYNOTE_RELEASE` en Linux, empaqueta también el tarball Linux con su `.sha256`, construye `apps/web` con `capynote.html` y publica todos los artefactos con notas de cambios desde el tag anterior. |
 | `.github/workflows/pages.yml` | `push` a `main` y `workflow_dispatch` | Construye `apps/web/dist` y lo despliega en GitHub Pages. |
 | `.github/workflows/bench.yml` | `pull_request`, `push` a `main` y `workflow_dispatch` | Construye el frontend y el WASM en `ubuntu-latest` y corre `pnpm bench` para verificar los presupuestos de rendimiento. |
 
@@ -15,7 +15,7 @@
 - Cada job cachea Cargo (`~/.cargo/bin`, registro, git y `target`) con `actions/cache` y el store de pnpm con la caché de `actions/setup-node`.
 - Se instala `wasm-bindgen-cli` `0.2.130` en el contenedor de CI solo si no está en la caché; la versión coincide con `Cargo.lock` y el build de `core-wasm` falla si no coincide.
 - En Linux se instalan las dependencias de Tauri de `.devcontainer-scripts/tauri-deps.sh` antes de compilar el crate de escritorio.
-- Los workflows no fijan un dueño ni un nombre de repo: GitHub resuelve el repositorio actual y la publicación del release usa `${{ github.repository }}`. Cuando exista el repo, alcanza con subir la rama `main` y los tags `v*`; los badges de README quedan omitidos hasta entonces.
+- El repositorio es `Joacohbc/capynote`. `install.sh`, `uninstall.sh` y la auto-actualización usan ese nombre, mientras que la publicación del release en el workflow resuelve el repositorio actual con `${{ github.repository }}`. Alcanza con subir la rama `main` y los tags semver `vX.Y.Z`.
 
 ## 2. CI
 
@@ -24,20 +24,46 @@ La matriz de `ci.yml` corre los mismos pasos en Linux, macOS y Windows para vali
 1. `cargo check -p capynote-core --target wasm32-unknown-unknown` y `cargo check -p capynote-wasm --target wasm32-unknown-unknown`.
 2. Que `cargo tree -e normal --target wasm32-unknown-unknown -p capynote-wasm --prefix none` y `cargo tree -e normal -p capynote-core --prefix none` no incluyan `gix` ni ningún crate `gix-*` (`grep -Eq '^gix(-[a-z0-9-]+)? v'`); si aparece, el job falla.
 3. Que `packages/core-wasm/pkg/capynote_core_wasm_bg.wasm` no supere 300 KiB gzip con `node bench/wasm-size.mjs`.
-4. Que `cargo check -p capynote-desktop` compile el lado Rust de Tauri contra `tauri.conf.json`.
+4. Que `sh -n install.sh && sh -n uninstall.sh && bash -n .github/scripts/set-version.sh` valide la sintaxis de los scripts en Linux.
+5. Que `cargo check -p capynote-desktop` compile el lado Rust de Tauri contra `tauri.conf.json`.
 
 ## 3. Releases
 
-`release.yml` se dispara con tags `v*` (por ejemplo `v0.1.0`). El job `test` llama a `ci.yml` (`workflow_call`) y los jobs de build y publicación dependen de él, así que un tag sobre un commit rojo no publica artefactos. Después, un job de matriz por sistema construye el bundle con `pnpm tauri build` y lo sube como artefacto; otro job construye la web; el job de publicación descarga todos los artefactos con `actions/download-artifact` y crea o actualiza el GitHub Release con `gh release create`/`gh release upload` sobre `${{ github.repository }}`.
+`release.yml` se dispara con tags semver `v[0-9]+.[0-9]+.[0-9]+` (por ejemplo `v0.1.0`). El job `version` extrae la versión del tag (`GITHUB_REF_NAME#v`); el job `test` llama a `ci.yml` (`workflow_call`) y los jobs de build y publicación dependen de él, así que un tag sobre un commit rojo no publica artefactos. Antes de compilar, tanto `build-desktop` como `build-web` corren `.github/scripts/set-version.sh "$version"`.
+
+`.github/scripts/set-version.sh` valida que el argumento sea semver (`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`) y usa `node -e` (no `sed -i`, que es GNU) para sellar la versión en `Cargo.toml` solo bajo `[workspace.package]`, en `apps/desktop/src-tauri/tauri.conf.json` y en `package.json`, `apps/desktop/package.json`, `apps/web/package.json`, `packages/core-wasm/package.json` y `packages/editor/package.json`. Corre únicamente en el checkout de CI: el repositorio mantiene su versión `0.1.0` en el código.
+
+En `build-desktop`, el paso `Mark release build` escribe `CAPYNOTE_RELEASE=$version` en `GITHUB_ENV` antes de `pnpm tauri build`, de modo que el binario compilado habilita la auto-actualización (en un build local la variable no está y la app nunca se reemplaza sola). Después, un job de matriz por sistema construye el bundle y lo sube como artefacto; otro job construye la web; el job de publicación hace checkout con `fetch-depth: 0` para leer los tags, arma las notas con los commits desde el tag `v[0-9]*` anterior y crea el GitHub Release con `gh release create --verify-tag --title "$TAG" --notes-file notes.md` (o sube los archivos con `gh release upload --clobber` si el release ya existe) sobre `${{ github.repository }}`.
 
 | Sistema | Comando de empaquetado | Artefactos publicados |
 | --- | --- | --- |
-| Linux | `pnpm tauri build --bundles appimage,deb --ci` | `*.AppImage` y `*.deb` de `target/release/bundle/` |
+| Linux | `pnpm tauri build --bundles appimage,deb --ci` | `*.AppImage`, `*.deb`, `capynote-<versión>-linux-x86_64.tar.gz` y `capynote-<versión>-linux-x86_64.tar.gz.sha256` |
 | Windows | `pnpm tauri build --bundles nsis --ci` | Instalador NSIS `*.exe` de `target/release/bundle/nsis/` |
 | macOS | `pnpm tauri build --target universal-apple-darwin --bundles app,dmg --ci` | `*.dmg` universal y `capynote_<versión>_universal.zip` con el `.app` universal comprimido con `ditto` |
 | Web | `pnpm -r build` | `capynote.html` autocontenido y `capynote-web.zip` con `apps/web/dist/` |
 
+El tarball de Linux contiene el directorio `capynote-<versión>-linux-x86_64/` con el binario `target/release/capynote`, `README.md`, `uninstall.sh` e `icons/` (`32x32.png`, `128x128.png`, `256x256.png` desde `128x128@2x.png` y `512x512.png` desde `icon.png`). Su `.sha256` guarda el nombre relativo del tarball para que `sha256sum -c` funcione en el mismo directorio.
+
 El bundle de macOS se compila para `universal-apple-darwin` (requiere los objetivos `aarch64-apple-darwin` y `x86_64-apple-darwin`, que el workflow instala). Los builds de macOS y Windows salen sin firmar en v1 ([D12](architecture.md#6-decisiones)): no se configuran certificados ni cuentas de Apple.
+
+### Instalación y desinstalación (Linux x86_64)
+
+`install.sh` se ejecuta de forma no interactiva y nunca llama a `sudo` (solo imprime el comando `apt`, `dnf` o `pacman` que falta):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh -s -- --check
+```
+
+Acepta `--check` (informa herramientas, bibliotecas y programas recomendados y sale con código 1 si falta un requisito) y `-h`/`--help`; por entorno toma `CAPYNOTE_VERSION` (por defecto `latest`), `CAPYNOTE_BIN_DIR` (por defecto `~/.local/bin`), `CAPYNOTE_SKIP_DEPS=1` y `GITHUB_TOKEN`. Verifica que estén `tar`, `sha256sum` y `curl` o `gh`, descarga `capynote-<versión>-linux-x86_64.tar.gz` y su `.sha256` con `gh release download` (si `gh` está autenticado y no hay `GITHUB_TOKEN`) o con la API REST de GitHub, y valida `sha256sum -c`. Comprueba con `ldd` que el binario descargado encuentre `libwebkit2gtk-4.1.so.0`, `libjavascriptcoregtk-4.1.so.0`, `libgtk-3.so.0` y `libsoup-3.0.so.0` antes de reemplazar nada (o `ldconfig -p` en `--check`); los programas recomendados son `curl` (auto-updates) y `xdg-open` (enlaces). Instala el binario de forma atómica (`install` + `mv`), copia los iconos PNG a `$XDG_DATA_HOME/icons/hicolor/<tamaño>/apps/capynote.png`, escribe `applications/capynote.desktop`, registra `application/x-capynote` para `*.capynote` en `mime/packages/capynote.xml`, refresca las bases del escritorio, iconos y MIME si las herramientas existen, y copia `uninstall.sh` a `$XDG_DATA_HOME/capynote/uninstall.sh`.
+
+`uninstall.sh` acepta `--stop` (mata `capynote` con `pkill -x capynote` y espera hasta 5 s), `--purge` y `--dry-run`; si `capynote` está corriendo y no se pasa `--stop`, se niega a seguir. Respeta `CAPYNOTE_BIN_DIR` y los `XDG_*`. Sin `--purge` elimina el binario, `.capynote.new`, el `.desktop`, el XML MIME, los iconos, `uninstall.sh` y la caché, pero **no** toca `$XDG_DATA_HOME/capynote/drafts` ni `staging` (solo borra `$XDG_DATA_HOME/capynote` con `rmdir` si quedó vacío) y avisa que los borradores y datos se conservaron. Con `--purge` informa cuántos archivos de borrador descarta y elimina `$XDG_DATA_HOME/capynote` y `$XDG_CONFIG_HOME/capynote`.
+
+### Auto-actualización
+
+La implementa `apps/desktop/src-tauri/src/update.rs` y la interfaz de `apps/desktop/ui/app.js`. Una compilación solo se actualiza si `CAPYNOTE_RELEASE` estaba definida y no vacía al compilar (`ENABLED`); un `cargo build` local devuelve `enabled: false` y no sale a la red. Los comandos Tauri son `update_check`, `update_install` y `app_restart`; `DesktopHost` los expone como `checkUpdate()`, `installUpdate()` y `restartApp()`.
+
+`update_check` consulta `https://api.github.com/repos/Joacohbc/capynote/releases/latest` con `curl` (solo argv, `--max-time 300`, User-Agent `capynote-updater`) y devuelve `UpdateInfo` en camelCase (`enabled`, `canInstall`, `current`, `latest`, `available`, `notes`, `url`). La interfaz programa una comprobación inicial a los 15 segundos y luego cada 6 horas; los errores de red en segundo plano se ignoran. Si hay una versión nueva muestra un aviso `.app-update`: en Linux `x86_64` con `canInstall: true` ofrece `Actualizar`, descarga el tarball exacto `capynote-<versión>-linux-x86_64.tar.gz` y su `.sha256` solo desde hosts de GitHub confiables, verifica la suma con `sha256sum -c`, extrae con `tar` y reemplaza el binario de forma atómica con copia a `.<nombre>.new` y `rename`; al terminar ofrece `Reiniciar`, que confirma el descarte si hay cambios sin guardar, desmonta el editor y llama a `app_restart` (que marca el `CloseGuard`, lanza el binario con `setsid` en Unix y sale con código 0). En otras plataformas ofrece `Descargar` con el enlace del release. El aviso siempre se puede cerrar con `×` (`Cerrar aviso`).
 
 ### Cómo abrir builds sin firmar
 

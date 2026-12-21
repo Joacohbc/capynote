@@ -1,0 +1,431 @@
+//! Self-update from the GitHub releases (.docs/releases.md). Only release builds made by CI
+//! (`CAPYNOTE_RELEASE` set at compile time) update themselves; a local `cargo build` never
+//! replaces its own binary. Downloads go through `curl`, the archive is checked with `sha256sum`
+//! and the binary is replaced by rename, so the running capynote keeps its old file until it
+//! restarts.
+
+use crate::state::CloseGuard;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use tauri::State;
+
+const REPO: &str = "Joacohbc/capynote";
+const CURRENT: &str = env!("CARGO_PKG_VERSION");
+const ENABLED: bool = match option_env!("CAPYNOTE_RELEASE") {
+    Some(v) => !v.is_empty(),
+    None => false,
+};
+const CAN_INSTALL: bool = cfg!(all(target_os = "linux", target_arch = "x86_64"));
+const LOCAL_BUILD_ERROR: &str = "esta compilación no se actualiza sola (compilación local)";
+#[cfg_attr(all(target_os = "linux", target_arch = "x86_64"), allow(dead_code))]
+const PLATFORM_ERROR: &str =
+    "la auto-actualización solo está disponible en Linux; descarga el instalador desde GitHub";
+
+/// Path of the capynote binary as launched; after an update `/proc/self/exe` points at the
+/// replaced (deleted) file, so restarts use this one.
+static LAUNCHED_AS: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn remember_exe() {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = LAUNCHED_AS.set(exe);
+    }
+}
+
+fn exe() -> Result<PathBuf, String> {
+    LAUNCHED_AS
+        .get()
+        .cloned()
+        .ok_or_else(|| "no se pudo ubicar el binario de capynote".into())
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    enabled: bool,
+    can_install: bool,
+    current: String,
+    latest: Option<String>,
+    available: bool,
+    notes: String,
+    url: String,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledUpdate {
+    version: String,
+}
+
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    #[serde(default)]
+    body: Option<String>,
+    html_url: String,
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    browser_download_url: String,
+}
+
+/// "v1.2.3" / "1.2.3" → (1, 2, 3).
+fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = v.trim().trim_start_matches('v').split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next()?.parse::<u64>().ok()?;
+    let patch = parts.next()?.parse::<u64>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+fn is_newer(latest: &str, current: &str) -> bool {
+    matches!((parse_version(latest), parse_version(current)), (Some(l), Some(c)) if l > c)
+}
+
+fn run(cmd: &mut Command, what: &str) -> Result<Vec<u8>, String> {
+    let out = cmd
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("{what}: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("{what}: {}", err.trim()));
+    }
+    Ok(out.stdout)
+}
+
+fn curl(url: &str, dest: Option<&Path>) -> Result<Vec<u8>, String> {
+    let mut cmd = Command::new("curl");
+    cmd.args([
+        "-fsSL",
+        "--max-time",
+        "300",
+        "-H",
+        "Accept: application/vnd.github+json",
+        "-A",
+        "capynote-updater",
+        url,
+    ]);
+    if let Some(dest) = dest {
+        cmd.arg("-o").arg(dest);
+    }
+    run(&mut cmd, "curl")
+}
+
+fn latest_release() -> Result<Release, String> {
+    let body = curl(
+        &format!("https://api.github.com/repos/{REPO}/releases/latest"),
+        None,
+    )?;
+    serde_json::from_slice(&body).map_err(|e| format!("respuesta del release inválida: {e}"))
+}
+
+fn check() -> Result<UpdateInfo, String> {
+    let mut info = UpdateInfo {
+        enabled: ENABLED,
+        can_install: CAN_INSTALL,
+        current: CURRENT.into(),
+        latest: None,
+        available: false,
+        notes: String::new(),
+        url: String::new(),
+    };
+    if !ENABLED {
+        return Ok(info);
+    }
+    let release = latest_release()?;
+    info.available = is_newer(&release.tag_name, CURRENT);
+    info.latest = Some(release.tag_name.trim_start_matches('v').into());
+    info.notes = release.body.unwrap_or_default();
+    info.url = release.html_url;
+    Ok(info)
+}
+
+/// Copies `from` next to `to` and renames it over `to`, so a running process keeps the old file.
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    allow(dead_code)
+)]
+fn replace(from: &Path, to: &Path) -> Result<(), String> {
+    let name = to
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("capynote");
+    let staged = to.with_file_name(format!(".{name}.new"));
+    std::fs::copy(from, &staged)
+        .map_err(|e| format!("no se pudo copiar {}: {e}", from.display()))?;
+    std::fs::rename(&staged, to).map_err(|e| {
+        let _ = std::fs::remove_file(&staged);
+        format!("no se pudo reemplazar {}: {e}", to.display())
+    })
+}
+
+/// The desktop archive of `version` published by the release workflow.
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    allow(dead_code)
+)]
+fn desktop_archive(version: &str) -> String {
+    format!("capynote-{version}-linux-x86_64.tar.gz")
+}
+
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    allow(dead_code)
+)]
+fn is_trusted_github_url(url: &str) -> bool {
+    const PREFIXES: [&str; 4] = [
+        "https://github.com/",
+        "https://api.github.com/",
+        "https://objects.githubusercontent.com/",
+        "https://release-assets.githubusercontent.com/",
+    ];
+    PREFIXES.iter().any(|prefix| url.starts_with(prefix))
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn install_linux() -> Result<InstalledUpdate, String> {
+    let exe_path = exe()?;
+    let dir = exe_path
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "no se pudo ubicar la carpeta de instalación".to_string())?;
+    let probe = dir.join(".capynote-write-test");
+    std::fs::write(&probe, b"")
+        .map_err(|_| format!("{} no es escribible: actualiza con install.sh", dir.display()))?;
+    let _ = std::fs::remove_file(&probe);
+
+    let release = latest_release()?;
+    let version = release.tag_name.trim_start_matches('v').to_string();
+    let wanted = desktop_archive(&version);
+    let archive = release
+        .assets
+        .iter()
+        .find(|asset| asset.name == wanted)
+        .ok_or_else(|| "el release no tiene una compilación linux-x86_64".to_string())?;
+    let checksum_name = format!("{}.sha256", archive.name);
+    let checksum = release
+        .assets
+        .iter()
+        .find(|asset| asset.name == checksum_name)
+        .ok_or_else(|| "el release no tiene suma de verificación".to_string())?;
+    if !is_trusted_github_url(&archive.browser_download_url)
+        || !is_trusted_github_url(&checksum.browser_download_url)
+    {
+        return Err("el release apunta a una URL de descarga no confiable".into());
+    }
+
+    let tmp = std::env::temp_dir().join(format!("capynote-update-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    let result = (|| {
+        curl(
+            &archive.browser_download_url,
+            Some(&tmp.join(&archive.name)),
+        )?;
+        curl(
+            &checksum.browser_download_url,
+            Some(&tmp.join(&checksum.name)),
+        )?;
+        run(
+            Command::new("sha256sum")
+                .arg("-c")
+                .arg(&checksum.name)
+                .current_dir(&tmp),
+            "suma de verificación",
+        )?;
+        run(
+            Command::new("tar")
+                .arg("-xzf")
+                .arg(&archive.name)
+                .current_dir(&tmp),
+            "extracción con tar",
+        )?;
+        let src = tmp.join(archive.name.trim_end_matches(".tar.gz"));
+        replace(&src.join("capynote"), &exe_path)?;
+        Ok(InstalledUpdate {
+            version: version.clone(),
+        })
+    })();
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn install() -> Result<InstalledUpdate, String> {
+    if !ENABLED {
+        return Err(LOCAL_BUILD_ERROR.into());
+    }
+    install_linux()
+}
+
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+fn install() -> Result<InstalledUpdate, String> {
+    if !ENABLED {
+        return Err(LOCAL_BUILD_ERROR.into());
+    }
+    Err(PLATFORM_ERROR.into())
+}
+
+#[tauri::command]
+pub async fn update_check() -> Result<UpdateInfo, String> {
+    tauri::async_runtime::spawn_blocking(check)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn update_install() -> Result<InstalledUpdate, String> {
+    tauri::async_runtime::spawn_blocking(install)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn app_restart(
+    app: tauri::AppHandle,
+    close_guard: State<'_, CloseGuard>,
+) -> Result<(), String> {
+    close_guard.allow();
+    let mut cmd = Command::new(exe()?);
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: setsid only detaches the child from this process group before exec.
+        unsafe {
+            cmd.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+    }
+    cmd.spawn().map_err(|e| format!("reinicio: {e}"))?;
+    app.exit(0);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("capynote-update-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn parses_versions() {
+        assert_eq!(parse_version("1.2.3"), Some((1, 2, 3)));
+        assert_eq!(parse_version("v1.2.3"), Some((1, 2, 3)));
+        assert_eq!(parse_version("  v10.20.30 "), Some((10, 20, 30)));
+        assert_eq!(parse_version("1.2"), None);
+        assert_eq!(parse_version("1.2.3.4"), None);
+        assert_eq!(parse_version("1.2.x"), None);
+        assert_eq!(parse_version("nightly"), None);
+    }
+
+    #[test]
+    fn compares_versions() {
+        assert!(is_newer("v0.3.0", "0.2.9"));
+        assert!(is_newer("v1.0.0", "0.9.9"));
+        assert!(is_newer("0.2.10", "0.2.9"));
+        assert!(!is_newer("v0.2.0", "0.2.0"));
+        assert!(!is_newer("v0.1.9", "0.2.0"));
+        assert!(!is_newer("nightly", "0.2.0"));
+    }
+
+    #[test]
+    fn the_update_takes_the_desktop_archive() {
+        let names = [
+            "capynote-web-0.2.0-linux-x86_64.tar.gz",
+            "capynote-0.2.0-linux-x86_64.tar.gz",
+        ];
+        assert_eq!(
+            desktop_archive("0.2.0"),
+            "capynote-0.2.0-linux-x86_64.tar.gz"
+        );
+        assert_eq!(
+            names.iter().find(|n| **n == desktop_archive("0.2.0")),
+            Some(&"capynote-0.2.0-linux-x86_64.tar.gz")
+        );
+    }
+
+    #[test]
+    fn only_trusts_github_release_urls() {
+        for url in [
+            "https://github.com/Joacohbc/capynote/releases/download/v0.2.0/capynote-0.2.0-linux-x86_64.tar.gz",
+            "https://api.github.com/repos/Joacohbc/capynote/releases/assets/1",
+            "https://objects.githubusercontent.com/github-production-release-asset-2e65be/1",
+            "https://release-assets.githubusercontent.com/git-lfs/1",
+        ] {
+            assert!(is_trusted_github_url(url), "{url}");
+        }
+        for url in [
+            "http://github.com/Joacohbc/capynote",
+            "https://github.com.evil.example/capynote",
+            "https://github.com@evil.example/capynote",
+            "https://raw.githubusercontent.com/Joacohbc/capynote/main/file",
+            "file:///tmp/capynote",
+            "",
+        ] {
+            assert!(!is_trusted_github_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn replace_swaps_the_binary_atomically() {
+        let root = temp_dir("replace");
+        let from = root.join("capynote.new");
+        let to = root.join("capynote");
+        std::fs::write(&from, b"new").unwrap();
+        std::fs::write(&to, b"old").unwrap();
+        replace(&from, &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"new");
+        assert!(!root.join(".capynote.new").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn replace_reports_a_missing_source() {
+        let root = temp_dir("replace-missing");
+        let result = replace(&root.join("missing"), &root.join("capynote"));
+        assert!(result.is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn check_when_disabled_returns_without_network() {
+        if ENABLED {
+            return;
+        }
+        let info = check().unwrap();
+        assert!(!info.enabled);
+        assert!(!info.available);
+        assert!(info.latest.is_none());
+        assert!(info.notes.is_empty());
+        assert!(info.url.is_empty());
+        assert_eq!(info.current, CURRENT);
+        assert_eq!(info.can_install, CAN_INSTALL);
+    }
+
+    #[test]
+    fn install_refuses_local_builds() {
+        if ENABLED {
+            return;
+        }
+        assert_eq!(install().unwrap_err(), LOCAL_BUILD_ERROR);
+    }
+}

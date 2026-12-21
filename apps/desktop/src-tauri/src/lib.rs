@@ -9,6 +9,7 @@ mod commands;
 mod locale;
 mod resources;
 mod state;
+mod update;
 
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
@@ -21,6 +22,7 @@ use commands::{
     read_staged_asset, set_locale, stage_asset, take_pending_open, trash_file, window_close,
 };
 use state::AppState;
+use update::{app_restart, update_check, update_install};
 
 #[cfg(target_os = "macos")]
 fn build_macos_menu<M: tauri::Manager>(app: &M, locale: locale::Locale) -> tauri::Result<()> {
@@ -101,6 +103,7 @@ fn is_allowed_navigation_url(url: &tauri::Url) -> bool {
 }
 
 pub fn run() {
+    update::remember_exe();
     let state = match AppState::system() {
         Ok(state) => Arc::new(state),
         Err(error) => {
@@ -149,6 +152,9 @@ pub fn run() {
             take_pending_open,
             set_locale,
             window_close,
+            update_check,
+            update_install,
+            app_restart,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

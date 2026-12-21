@@ -11,7 +11,6 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 | Fuente CJK de Excalidraw (Xiaolai, varios MB) en `capynote.html`: recortada o la del sistema. | N4 |
 | Convertir imágenes a WebP/AVIF al insertarlas (opcional): lo que más achica una nota. | — |
 | Firmar los builds de macOS y Windows después de v1. | — |
-| Nombre y dueño del repo en GitHub. | — |
 
 ## Visión
 

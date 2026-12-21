@@ -2,8 +2,7 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
   contents: read
@@ -13,11 +12,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - id: tag
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
   test:
     uses: ./.github/workflows/ci.yml
 
   build-desktop:
-    needs: test
+    needs: [test, version]
     name: Desktop (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -99,6 +107,17 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Stamp version
+        shell: bash
+        run: .github/scripts/set-version.sh "${GITHUB_REF_NAME#v}"
+
+      - name: Build frontend and WASM bindings
+        run: pnpm -r build
+
+      - name: Mark release build
+        shell: bash
+        run: echo "CAPYNOTE_RELEASE=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
       - name: Build desktop bundle
         shell: bash
         run: |
@@ -112,6 +131,19 @@ jobs:
           mkdir -p release-files
           cp target/release/bundle/appimage/*.AppImage release-files/
           cp target/release/bundle/deb/*.deb release-files/
+          version="${GITHUB_REF_NAME#v}"
+          name="capynote-${version}-linux-x86_64"
+          rm -rf "$name"
+          mkdir -p "$name/icons"
+          cp target/release/capynote "$name/capynote"
+          cp README.md uninstall.sh "$name/"
+          cp apps/desktop/src-tauri/icons/32x32.png "$name/icons/32x32.png"
+          cp apps/desktop/src-tauri/icons/128x128.png "$name/icons/128x128.png"
+          cp apps/desktop/src-tauri/icons/128x128@2x.png "$name/icons/256x256.png"
+          cp apps/desktop/src-tauri/icons/icon.png "$name/icons/512x512.png"
+          tar -czf "release-files/${name}.tar.gz" "$name"
+          (cd release-files && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
+          rm -rf "$name"
 
       - name: Collect release files (Windows)
         if: matrix.name == 'windows'
@@ -143,7 +175,7 @@ jobs:
 
   build-web:
     name: Web
-    needs: test
+    needs: [test, version]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -189,6 +221,10 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Stamp version
+        shell: bash
+        run: .github/scripts/set-version.sh "${GITHUB_REF_NAME#v}"
+
       - name: Build web app and capynote.html
         run: pnpm -r build
 
@@ -208,11 +244,16 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [build-desktop, build-web]
+    needs: [version, build-desktop, build-web]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
       - name: Download release files
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -220,12 +261,22 @@ jobs:
           path: release-files
           merge-multiple: true
 
+      - name: Release notes
+        run: |
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          {
+            echo "## Changes"
+            git log ${prev:+$prev..}"$GITHUB_REF_NAME" --no-merges --format='- %s (%h)'
+          } > notes.md
+
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$TAG" --repo "$REPOSITORY" --title "capynote $TAG" --generate-notes
-          gh release upload "$TAG" release-files/* --repo "$REPOSITORY" --clobber
+          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-files/* --repo "$REPOSITORY" --clobber
+          else
+            gh release create "$TAG" release-files/* --repo "$REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md
+          fi

@@ -79,6 +79,9 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build frontend and WASM bindings
+        run: pnpm -r build
+
       - name: Rust tests
         run: cargo test --workspace --all-features
 
@@ -106,9 +109,6 @@ jobs:
             exit 1
           fi
 
-      - name: Build frontend and WASM bindings
-        run: pnpm -r build
-
       - name: Test frontend
         run: pnpm -r test
 
@@ -117,6 +117,10 @@ jobs:
 
       - name: Check WASM size budget
         run: node bench/wasm-size.mjs
+
+      - name: Check installer script syntax
+        if: runner.os == 'Linux'
+        run: sh -n install.sh && sh -n uninstall.sh && bash -n .github/scripts/set-version.sh
 
       - name: Check Tauri crate
         run: cargo check -p capynote-desktop

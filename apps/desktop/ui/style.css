@@ -23,6 +23,52 @@ body,
   font: var(--cn-font-size-ui) var(--cn-font-ui);
 }
 
+.app-update {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--cn-line);
+  background: var(--cn-bg-raised);
+  color: var(--cn-fg);
+  font: var(--cn-font-size-ui) var(--cn-font-ui);
+}
+
+.app-update[hidden] {
+  display: none;
+}
+
+.app-update-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-update-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.app-update button {
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  border-radius: var(--cn-radius-ctl);
+  border: 1px solid var(--cn-line);
+  background: none;
+  color: var(--cn-fg-muted);
+  cursor: pointer;
+}
+
+.app-update button:hover {
+  background: var(--cn-bg-hover);
+  color: var(--cn-fg);
+}
+
+.app-update .app-update-dismiss {
+  padding: 2px 8px;
+  border-color: transparent;
+}
+
 .app-editor {
   display: flex;
   flex-direction: column;

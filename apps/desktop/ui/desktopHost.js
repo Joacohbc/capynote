@@ -18,6 +18,13 @@ const STRINGS = {
     "This video may fail in {webview} because system codecs are missing.",
   "Este audio puede fallar en {webview} porque faltan códecs en el sistema.":
     "This audio may fail in {webview} because system codecs are missing.",
+  "Nueva versión {version} disponible": "New version {version} available",
+  "Actualizar": "Update",
+  "Instalando actualización…": "Installing update…",
+  "Versión {version} instalada": "Version {version} installed",
+  "Reiniciar": "Restart",
+  "Descargar": "Download",
+  "Cerrar aviso": "Dismiss notice",
 };
 
 function interpolate(text, params) {
@@ -359,6 +366,18 @@ export function createDesktopHost({
     await invoke("window_close");
   }
 
+  async function checkUpdate() {
+    return invoke("update_check");
+  }
+
+  async function installUpdate() {
+    return invoke("update_install");
+  }
+
+  async function restartApp() {
+    await invoke("app_restart");
+  }
+
   async function currentDraftToken() {
     await ensureToken();
     if (!session.draftToken) {
@@ -536,6 +555,10 @@ export function createDesktopHost({
     onMenuAction,
     onCloseRequested,
     closeWindow,
+    openUrl: (url) => system.openUrl(url),
+    checkUpdate,
+    installUpdate,
+    restartApp,
   };
   return host;
 }

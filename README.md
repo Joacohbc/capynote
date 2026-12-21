@@ -10,6 +10,30 @@ En los enlaces, el editor solo acepta `http:`, `https:` y `mailto:` (el resto se
 
 > **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4), app web con `capynote.html` en `apps/web` (S5), app de escritorio Tauri v2 en `apps/desktop` (S6) y workflows de CI, releases, Pages y bench en `.github/workflows/` y `bench/` (S7). El plan está en [`.docs/roadmap.md`](.docs/roadmap.md), el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md) y las releases en [`.docs/releases.md`](.docs/releases.md).
 
+## Instalación
+
+Linux `x86_64`. Requiere `libwebkit2gtk-4.1` (incluido en Ubuntu 24.04 / Linux Mint 22), `tar`, `sha256sum` y `curl` o `gh`.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh
+```
+
+El instalador descarga el último release de `Joacohbc/capynote`, verifica el `.sha256`, instala `capynote` en `~/.local/bin`, crea la entrada de menú y registra los iconos y el tipo MIME `application/x-capynote` para `*.capynote`. Volver a ejecutarlo actualiza la instalación. Nunca ejecuta `sudo`: si faltan dependencias imprime el comando exacto de `apt`, `dnf` o `pacman` (`... | sh -s -- --check` solo comprueba dependencias).
+
+> Usa `CAPYNOTE_VERSION=vX.Y.Z` para una versión específica o `CAPYNOTE_BIN_DIR` para otro directorio. Las compilaciones de release buscan actualizaciones automáticamente; los builds locales no.
+
+Desinstalación:
+
+```bash
+# Quita el binario, la entrada de menú, los iconos y el MIME; conserva borradores y configuración
+sh ~/.local/share/capynote/uninstall.sh
+
+# Elimina también borradores, staging y configuración (detiene capynote si está abierto)
+sh ~/.local/share/capynote/uninstall.sh --stop --purge
+```
+
+El desinstalador acepta `--stop`, `--purge` y `--dry-run`; sin `--purge` no borra los borradores ni el staging de `~/.local/share/capynote/`.
+
 ## Uso de la app web
 
 ```bash
@@ -57,7 +81,7 @@ Abrir una nota desde la línea de comandos o por asociación (`capynote nota.cap
 
 ## CI, releases y bench
 
-Los workflows de `.github/workflows/` validan Linux, macOS y Windows en CI, publican los bundles de escritorio (`.AppImage`/`.deb`, `.exe` NSIS y `.dmg`/`.zip` universal sin firmar) y `capynote.html` en tags `v*`, despliegan la app web en GitHub Pages y corren `pnpm bench` en cada PR. Todavía no hay repositorio en GitHub: los workflows están escritos y validados en local y el nombre y dueño del repo es una decisión abierta; por eso el README no lleva badges. Detalles de artefactos, cómo abrir builds sin firmar y umbrales de rendimiento en [`.docs/releases.md`](.docs/releases.md).
+Los workflows de `.github/workflows/` validan Linux, macOS y Windows en CI y publican en tags semver `vX.Y.Z` los bundles de escritorio (`.AppImage`/`.deb`, `.exe` NSIS y `.dmg`/`.zip` universal sin firmar), el tarball de Linux con su `.sha256` y `capynote.html`; el release sella la versión de CI con `.github/scripts/set-version.sh` y habilita la auto-actualización del escritorio en Linux. También despliegan la app web en GitHub Pages y corren `pnpm bench` en cada PR. El repositorio es `Joacohbc/capynote`. Detalles de artefactos, `install.sh`/`uninstall.sh`, auto-update, cómo abrir builds sin firmar y umbrales de rendimiento en [`.docs/releases.md`](.docs/releases.md).
 
 ## Licencia
 

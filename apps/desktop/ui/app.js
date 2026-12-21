@@ -22,6 +22,8 @@ export function applySystemLang(nav = globalThis.navigator) {
  * @param {HTMLElement} options.target Container element for the app.
  * @param {object} [options.core] Core adapter; defaults to the shared WASM core.
  * @param {() => number} [options.clock] Clock override for stable tests.
+ * @param {number} [options.updateCheckDelayMs] Delay before the first update check.
+ * @param {number} [options.updateCheckIntervalMs] Interval between periodic update checks.
  */
 export function createDesktopApp({
   host,
@@ -29,6 +31,8 @@ export function createDesktopApp({
   core = defaultCore,
   clock = () => Date.now(),
   windowObject = globalThis.window,
+  updateCheckDelayMs = 15_000,
+  updateCheckIntervalMs = 6 * 60 * 60 * 1000,
 } = {}) {
   if (!host) throw new Error("falta el host de escritorio");
   if (!target) throw new Error("falta el contenedor de la aplicación");
@@ -43,6 +47,17 @@ export function createDesktopApp({
   let confirmPromise = null;
   let confirmResolve = null;
   let confirmOverlay = null;
+  let updateState = null;
+  let updateDismissedVersion = null;
+  let updateTimeout = null;
+  let updateInterval = null;
+  let updateInstalling = false;
+
+  const tr = (text, params = null) => {
+    const translate = host.system?.t ?? host.t;
+    if (typeof translate !== "function") return text;
+    return translate(text, params);
+  };
 
   const shell = document.createElement("div");
   shell.className = "desktop-app";
@@ -50,16 +65,28 @@ export function createDesktopApp({
   notice.className = "app-notice";
   notice.setAttribute("role", "status");
   notice.hidden = true;
+  const updateBanner = document.createElement("div");
+  updateBanner.className = "app-update";
+  updateBanner.setAttribute("role", "status");
+  updateBanner.hidden = true;
+  const updateText = document.createElement("span");
+  updateText.className = "app-update-text";
+  const updateActions = document.createElement("span");
+  updateActions.className = "app-update-actions";
+  const updateDismiss = document.createElement("button");
+  updateDismiss.type = "button";
+  updateDismiss.className = "app-update-dismiss";
+  updateDismiss.textContent = "×";
+  updateDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
+  updateDismiss.addEventListener("click", () => {
+    updateDismissedVersion = updateState?.info?.latest ?? null;
+    updateBanner.hidden = true;
+  });
+  updateBanner.append(updateText, updateActions, updateDismiss);
   const editorRoot = document.createElement("div");
   editorRoot.className = "app-editor";
-  shell.append(notice, editorRoot);
+  shell.append(notice, updateBanner, editorRoot);
   target.replaceChildren(shell);
-
-  const tr = (text, params = null) => {
-    const translate = host.system?.t ?? host.t;
-    if (typeof translate !== "function") return text;
-    return translate(text, params);
-  };
 
   function notify(message) {
     const text = message == null ? "" : String(message);
@@ -262,6 +289,106 @@ export function createDesktopApp({
     if (event) event.returnValue = "";
   }
 
+  function updateButton(label, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function renderUpdate() {
+    updateDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
+    updateActions.replaceChildren();
+    if (!updateState) {
+      updateBanner.hidden = true;
+      return;
+    }
+    const { kind, info, version = info.latest } = updateState;
+    if (kind === "installing") {
+      updateText.textContent = tr("Instalando actualización…");
+    } else if (kind === "installed") {
+      updateText.textContent = tr("Versión {version} instalada", { version });
+      updateActions.append(updateButton(tr("Reiniciar"), () => { void restartAfterUpdate(); }));
+    } else {
+      updateText.textContent = tr("Nueva versión {version} disponible", { version: info.latest });
+      if (info.canInstall) {
+        updateActions.append(updateButton(tr("Actualizar"), () => { void installUpdate(); }));
+      } else if (info.url) {
+        updateActions.append(updateButton(tr("Descargar"), () => { void openUpdateDownload(info.url); }));
+      }
+    }
+    updateBanner.hidden = false;
+  }
+
+  async function openUpdateDownload(url) {
+    try {
+      const opener = typeof host.openUrl === "function"
+        ? host.openUrl.bind(host)
+        : host.system?.openUrl?.bind(host.system);
+      if (typeof opener === "function") await opener(url);
+    } catch (error) {
+      notify(error?.message ?? error);
+    }
+  }
+
+  async function installUpdate() {
+    if (!updateState || updateState.kind !== "available" || updateInstalling) return;
+    const info = updateState.info;
+    updateInstalling = true;
+    updateState = { kind: "installing", info };
+    renderUpdate();
+    try {
+      const installed = await host.installUpdate?.();
+      if (disposed) return;
+      updateState = { kind: "installed", info, version: installed?.version ?? info.latest };
+      renderUpdate();
+    } catch (error) {
+      if (disposed) return;
+      updateState = { kind: "available", info };
+      renderUpdate();
+      notify(error?.message ?? error);
+    } finally {
+      updateInstalling = false;
+    }
+  }
+
+  async function restartAfterUpdate() {
+    if (!(await confirmDiscard())) return;
+    try {
+      await unmountEditor({ discard: true });
+      await host.restartApp?.();
+    } catch (error) {
+      notify(error?.message ?? error);
+    }
+  }
+
+  async function checkForUpdates() {
+    if (disposed || typeof host.checkUpdate !== "function") return;
+    if (updateState?.kind === "installing" || updateState?.kind === "installed") return;
+    let info;
+    try {
+      info = await host.checkUpdate();
+    } catch {
+      return;
+    }
+    if (disposed) return;
+    if (!info?.enabled || !info?.available || !info?.latest) return;
+    if (info.latest === updateDismissedVersion) return;
+    updateState = { kind: "available", info };
+    renderUpdate();
+  }
+
+  function scheduleUpdateChecks() {
+    if (disposed || typeof host.checkUpdate !== "function") return;
+    updateTimeout = setTimeout(() => {
+      updateTimeout = null;
+      void checkForUpdates();
+      if (disposed) return;
+      updateInterval = setInterval(() => { void checkForUpdates(); }, updateCheckIntervalMs);
+    }, updateCheckDelayMs);
+  }
+
   async function start() {
     try {
       if (typeof host.setLocale === "function") await host.setLocale(host.lang ?? host.system?.lang);
@@ -285,10 +412,15 @@ export function createDesktopApp({
     stopClose = host.onCloseRequested?.(() => { void handleCloseRequested(); }) ?? null;
     windowObject?.addEventListener("keydown", onKeyDown);
     windowObject?.addEventListener("beforeunload", onBeforeUnload);
+    scheduleUpdateChecks();
   }
 
   function dispose() {
     disposed = true;
+    if (updateTimeout != null) clearTimeout(updateTimeout);
+    if (updateInterval != null) clearInterval(updateInterval);
+    updateTimeout = null;
+    updateInterval = null;
     closeConfirm(false);
     stopOpen?.();
     stopMenu?.();
@@ -315,5 +447,6 @@ export function createDesktopApp({
     notify,
     get editor() { return editor; },
     notice,
+    updateBanner,
   };
 }
