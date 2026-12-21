@@ -20,7 +20,7 @@ capy es el proyecto del mismo autor y la implementación de referencia del forma
 | `app/src/lib/Icon.svelte` (geometría Lucide-style de los íconos usados) | `packages/editor/src/Icon.svelte` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/theme.css` (tokens de color, tipografía y forma) | `packages/editor/src/theme.css` con prefijo `--cn-*` | S4 | MIT (relicenciado por el mismo autor) |
 
-Desde S4 `app/src/notes` en capy queda congelado: solo se le aplican correcciones de bugs, en los dos lados, hasta S8; el resto del editor de capy (por ejemplo el visor de Markdown y C2) sigue su roadmap. Hasta S8 el editor y el formato existen en los dos repos ([roadmap.md](roadmap.md)).
+Desde el PR #22 de capy (2026-12-21) capy consume `crates/capynote-core`, `crates/capynote-history` y `packages/editor` de este repo por ruta relativa a un checkout hermano, con la revisión fijada por SHA en su `.capynote-rev`; el editor duplicado de `app/src/notes` se eliminó y los bugs se arreglan solo en `packages/editor`.
 
 ## 1.1 Dependencias agregadas en S4 y S5
 

@@ -11,7 +11,7 @@ You verify that no reader, old or new, loses data, and that capy and capynote ke
 2. **Unknown fields:** blocks, chips and `meta.json` keep fields the code does not know (look for object rebuilds such as `makeImageChip` that drop keys).
 3. **Associated files:** every file listed in a chip's `files` is packed even if the chip kind is unknown; nothing is derived only from known chips.
 4. **New content:** no new block type; new kinds are image chips whose `archivePath` is a viewable image.
-5. **Limits:** one owner (core), read via `limits()`; per-chip counting; total size includes associated files; capy's two copies equal until S8.
+5. **Limits:** one owner (core), read via `limits()`; per-chip counting; total size includes associated files; capy consumes this repo's core and editor at the SHA in its `.capynote-rev`, so there is no second copy.
 6. **Stable output:** golden tests with a fixed clock cover `note.md`, `doc.json` and the zip; capy fixtures byte-identical.
 7. **History:** `main` and `refs/capy/tip`; ≤ 80 commits; trailers survive squashing; size cap; broken bundle kept intact.
 8. **Tests:** an old-reader round-trip fixture exists for the change.

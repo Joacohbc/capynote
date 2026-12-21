@@ -1,6 +1,6 @@
 ---
 name: cn-orchestrate
-description: Run one capynote roadmap point (C1, S0–S8, N1–N5) with Claude Opus 5.5 as orchestrator and DeepSeek V4.1 Flash (opencode) as the implementing subagent - prepare the SPEC and prompt, launch DeepSeek, audit the diff and tests independently, send findings back, and deliver a commit and stacked PR. Use for every roadmap point.
+description: Run one capynote roadmap point (T2, K1, P0, N1–N12) with Claude Opus 5.5 as orchestrator and DeepSeek V4.1 Flash (opencode) as the implementing subagent - prepare the SPEC and prompt, launch DeepSeek, audit the diff and tests independently, send findings back, and deliver a commit and stacked PR. Use for every roadmap point.
 argument-hint: "<point id, e.g. S1> [plan|launch|audit|deliver]"
 ---
 
