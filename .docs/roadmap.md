@@ -58,7 +58,7 @@ Orden de dependencias: C2 (en paralelo) → S8. N1 ya no depende de S4 (puede ir
 
 #### Mejoras post-v1 no prioritarias
 
-N6–N11 son mejoras para después de v1, no prioritarias ahora.
+N6–N12 son mejoras para después de v1, no prioritarias ahora.
 
 - **N6 — Animaciones de escritura.** Mejorar las animaciones al escribir (caret suave, micro-transiciones al crear y reordenar bloques) para que la experiencia resulte más satisfactoria, respetando `prefers-reduced-motion` y sin degradar el presupuesto de latencia de teclado.
 - **N7 — Ventana propia en escritorio (sin decoración nativa).** Reemplazar la barra de título nativa del sistema operativo por una barra propia integrada al tema de la app (arrastre de ventana, controles de minimizar, maximizar y cerrar, y título/estado del documento) en Linux, macOS y Windows.
@@ -66,6 +66,7 @@ N6–N11 son mejoras para después de v1, no prioritarias ahora.
 - **N9 — Remapping de keybindings.** Permitir reasignar los atajos de teclado del editor y de la app (guardar, abrir, nuevo, formato, historial, etc.) desde configuración, detectando conflictos y permitiendo restaurar los valores por defecto.
 - **N10 — Multi-idioma (selector y cobertura completa, al menos español e inglés).** Exponer un selector de idioma en la interfaz (persistido en configuración) sobre la base de `t()` existente, asegurar cobertura completa en español e inglés en editor, escritorio (incluidos menús) y web, y dejar la estructura lista para sumar más idiomas.
 - **N11 — Copiar y pegar chips `[Image]` y `[Paste]` dentro del editor.** Permitir copiar, cortar y pegar selecciones que incluyan chips `[Image]` y `[Paste]` dentro del propio editor (en la misma nota o entre bloques) preservando el chip y su contenido/adjunto sin perderlo ni degradarlo a texto plano.
+- **N12 — Notas de ejemplo (`.capynote`).** Incluir notas de ejemplo listas para abrir (en el repositorio, la versión web y/o desde la pantalla inicial) que muestren bloques, formato, tablas redimensionables, enlaces, código, chips de imágenes/archivos/pegados y capacidades del formato para descubrir qué se puede hacer con capynote.
 
 ## Deuda técnica
 
