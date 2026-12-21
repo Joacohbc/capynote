@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [svelte()],
   resolve: {
     alias: {
-      "@/": fromRoot("./src/"),
+      "@": fromRoot("./src"),
     },
     conditions: ["browser"],
   },

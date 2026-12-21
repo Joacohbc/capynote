@@ -2,14 +2,14 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
-const editorSrc = fileURLToPath(new URL("../../packages/editor/src/", import.meta.url));
+const editorSrc = fileURLToPath(new URL("../../packages/editor/src", import.meta.url));
 
 export default defineConfig({
   root: "ui",
   plugins: [svelte()],
   resolve: {
     alias: {
-      "@/": editorSrc,
+      "@": editorSrc,
     },
     conditions: ["browser"],
   },

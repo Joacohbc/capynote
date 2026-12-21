@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
@@ -13,8 +14,9 @@ function packageAlias() {
     enforce: "pre",
     async resolveId(source, importer, options) {
       if (!source.startsWith("@/")) return null;
-      const base = importer?.includes("/packages/editor/") ? editorSrc : appSrc;
-      return this.resolve(base + source.slice(2), importer, { ...options, skipSelf: true });
+      const normalizedImporter = importer?.replaceAll("\\", "/");
+      const base = normalizedImporter?.includes("/packages/editor/") ? editorSrc : appSrc;
+      return this.resolve(join(base, source.slice(2)), importer, { ...options, skipSelf: true });
     },
   };
 }

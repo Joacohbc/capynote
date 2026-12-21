@@ -25,7 +25,7 @@ use state::AppState;
 use update::{app_restart, update_check, update_install};
 
 #[cfg(target_os = "macos")]
-fn build_macos_menu<R: tauri::Runtime>(app: &tauri::App<R>, locale: locale::Locale) -> tauri::Result<()> {
+fn build_macos_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>, locale: locale::Locale) -> tauri::Result<()> {
     use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
     let labels = locale.menu();
     let new_note = MenuItemBuilder::with_id("new", labels.new_note)
@@ -170,7 +170,7 @@ pub fn run() {
                 state.push_pending_open(path);
             }
             #[cfg(target_os = "macos")]
-            build_macos_menu(app, locale::Locale::system())?;
+            build_macos_menu(app.handle(), locale::Locale::system())?;
             Ok(())
         })
         .on_menu_event(|app, event| {
