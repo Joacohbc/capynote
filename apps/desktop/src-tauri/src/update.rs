@@ -77,10 +77,18 @@ struct Release {
     #[serde(default)]
     body: Option<String>,
     html_url: String,
+    #[cfg_attr(
+        not(all(target_os = "linux", target_arch = "x86_64")),
+        allow(dead_code)
+    )]
     assets: Vec<Asset>,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    allow(dead_code)
+)]
 struct Asset {
     name: String,
     browser_download_url: String,

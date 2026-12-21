@@ -1304,7 +1304,11 @@ mod tests {
         let prepared = state
             .prepare_save(&opened.token, None, Some(opened.version.clone()))
             .unwrap();
-        assert_eq!(prepared.path, note.to_str().unwrap());
+        assert_eq!(prepared.path, opened.path);
+        assert_eq!(
+            fs::canonicalize(&prepared.path).unwrap(),
+            fs::canonicalize(&note).unwrap()
+        );
         let bytes = state.document_bytes(&opened.token).unwrap();
         let saved = state.save_bytes(&opened.token, &bytes).unwrap();
         assert_eq!(saved.version.hash, opened.version.hash);
@@ -1741,6 +1745,8 @@ mod tests {
             .unwrap();
         let draft_asset_path = draft_assets_dir(&root, &doc.token).unwrap().join("draft-asset.png");
         assert_eq!(state.draft_asset_read(&doc.token, "draft-asset.png").unwrap(), b"draft");
+        assert!(asset_path.is_file());
+        assert!(draft_path.is_file());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
