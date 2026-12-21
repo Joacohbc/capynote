@@ -287,6 +287,16 @@ describe("WebHost", () => {
     expect(view.opener).toBeNull();
   });
 
+  it("rejects when clipboard text is denied or unavailable instead of reporting it empty", async () => {
+    const text = (clipboard) => createWebHost({
+      env: fakeEnv({ navigator: clipboard ? { clipboard } : {} }).env,
+      storage: createMemoryStorage(),
+    }).system.clipboard.readText();
+    await expect(text({ readText: async () => "hola" })).resolves.toBe("hola");
+    await expect(text({ readText: async () => { throw new Error("denied"); } })).rejects.toThrow("denied");
+    await expect(text(null)).rejects.toThrow();
+  });
+
   it("reads clipboard images only when the capability is enabled", async () => {
     const { env } = fakeEnv({
       navigator: {

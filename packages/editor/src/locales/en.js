@@ -51,6 +51,8 @@ export default {
   "Restaurar borrador": "Restore draft",
   "Descartar borrador": "Discard draft",
   "El portapapeles no tiene texto ni una imagen que se pueda pegar": "The clipboard has no text or image to paste",
+  "No se pudo leer el portapapeles": "Could not read the clipboard",
+  "El portapapeles no tiene texto que se pueda pegar": "The clipboard has no text to paste",
   "Markdown copiado": "Markdown copied",
   "guardando…": "saving…",
   "ya se está guardando": "already saving",

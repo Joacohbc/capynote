@@ -17,6 +17,18 @@ import { caretBlock, topOf } from "@/editor/selection.js";
 const PASTE_COLLAPSE_LINES = 8;
 const PASTE_COLLAPSE_CHARS = 1200;
 
+function normalizePlainNewlines(text) {
+  return String(text ?? "").replace(/\r\n?/g, "\n");
+}
+
+/** Splits plain clipboard text into the literal lines that become paragraphs. */
+export function splitPlainLines(text) {
+  const normalized = normalizePlainNewlines(text);
+  if (!normalized) return [];
+  if (!normalized.includes("\n")) return [normalized];
+  return normalized.split("\n").filter((line) => line.trim().length > 0);
+}
+
 export function createClipboardTools({
   root,
   view,
@@ -37,6 +49,10 @@ export function createClipboardTools({
   decorate,
   isPaste,
   readClipboardImage,
+  readText = () => Promise.reject(new Error("clipboard text is unavailable")),
+  contentGeneration = () => 0,
+  saveRange = () => null,
+  restoreRange = () => {},
   exportSelection = null,
 }) {
 
@@ -85,8 +101,14 @@ export function createClipboardTools({
     }
     const sel = selection();
     if (sel && !sel.isCollapsed) blockTools.collapseSelection(sel);
-    const block = caretBlock(root, view) ?? root.lastElementChild;
+    const rootCaret = sel?.anchorNode === root ? sel.anchorOffset : -1;
+    const block = rootCaret < 0 ? caretBlock(root, view) ?? root.lastElementChild : null;
     let after = block;
+    if (rootCaret >= 0) {
+      // Whole blocks were selected and removed: insert where they were.
+      after = root.childNodes[rootCaret - 1] ?? null;
+      if (after && after.nodeType !== 1) after = after.previousElementSibling;
+    }
     if (block && block.tagName !== "TABLE" && block.tagName !== "HR" && selection()) {
       const range = view.getSelection().getRangeAt(0);
       const tail = root.ownerDocument.createRange();
@@ -258,15 +280,71 @@ export function createClipboardTools({
     e.clipboardData.setData("text/html", holder.innerHTML);
   }
 
+  /** Inserts literal lines at the caret, separated by `<br>`, without leaving the current element. */
+  function insertInlineLines(text) {
+    const sel = selection();
+    const range = sel.isCollapsed ? sel.getRangeAt(0) : blockTools.collapseSelection(sel);
+    const doc = root.ownerDocument;
+    const frag = doc.createDocumentFragment();
+    text.replace(/\n+$/, "").split("\n").forEach((line, index) => {
+      if (index) frag.append(doc.createElement("br"));
+      if (line) frag.append(doc.createTextNode(line));
+    });
+    const last = frag.lastChild;
+    range.insertNode(frag);
+    placeCaretRoot(last.parentNode, [...last.parentNode.childNodes].indexOf(last) + 1);
+  }
+
   async function pastePlain() {
-    // eslint-disable-next-line no-undef -- readText is wired in T2
-    const text = await (typeof readText === "function" ? readText().catch(() => "") : Promise.resolve(""));
-    if (!text) return;
-    const beforeChars = totalTextChars();
-    const warnings = thresholdWarnings({ chars: beforeChars }, { chars: beforeChars + text.length });
+    if (isReadOnly()) return;
+    const saved = saveRange();
+    const generation = contentGeneration();
+    // A live range survives a re-render by collapsing to the root, so the range alone cannot
+    // tell that the document was replaced.
+    const stale = () => isReadOnly() || contentGeneration() !== generation
+      || !saved || !root.contains(saved.startContainer) || !root.contains(saved.endContainer);
+    let raw;
+    try {
+      raw = await readText();
+    } catch {
+      if (!stale()) onNotice(t("No se pudo leer el portapapeles"));
+      return;
+    }
+    if (stale()) return;
+    restoreRange(saved);
+    const text = normalizePlainNewlines(raw);
+    const lines = splitPlainLines(text);
+    const element = elementOf(startNode());
+    const pre = element?.closest("pre");
+    const inline = !pre && Boolean(element?.closest("code, td"));
+    if (!text || (!pre && !lines.length)) {
+      onNotice(t("El portapapeles no tiene texto que se pueda pegar"));
+      return;
+    }
+    const addsBlocks = !pre && !inline && lines.length > 1;
+    const chars = totalTextChars();
+    const count = root.children.length;
+    const warnings = [
+      ...thresholdWarnings({ chars }, { chars: chars + text.length }),
+      ...(addsBlocks ? thresholdWarnings({ blocks: count }, { blocks: count + lines.length }) : []),
+    ];
     if (warnings.length && !(await confirmThresholds(warnings))) return;
+    if (stale()) return;
+    restoreRange(saved);
     record("paste");
-    execCommand("insertText", false, text);
+    if (pre) {
+      if (!blockTools.insertCodeText(pre, text)) execCommand("insertText", false, text);
+    } else if (inline && lines.length > 1) {
+      insertInlineLines(text);
+    } else if (addsBlocks) {
+      await insertBlocks(lines.map((line) => ({
+        id: makeBlockId(),
+        type: "paragraph",
+        children: [{ type: "text", text: line }],
+      })), { skipConfirm: true });
+    } else {
+      execCommand("insertText", false, lines[0]);
+    }
     changed("Pegar");
   }
 

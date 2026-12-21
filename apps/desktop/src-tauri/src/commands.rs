@@ -463,6 +463,32 @@ pub async fn clipboard_write_image(
 }
 
 #[tauri::command]
+pub async fn clipboard_read_text(
+    app: tauri::AppHandle,
+    state: SharedState<'_>,
+) -> Result<String, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = clipboard_text(app.clipboard().read_text().map_err(|error| error.to_string()))?;
+        state.ensure_clipboard_text_memory(text.len() as u64)?;
+        Ok(text)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// An empty clipboard or one without text is not a failure. The plugin flattens `arboard` errors
+/// to strings, so that case can only be told apart by its message.
+fn clipboard_text(read: Result<String, String>) -> Result<String, String> {
+    match read {
+        Err(error) if error.contains("not available in the requested format") => Ok(String::new()),
+        Err(error) => Err(format!("no se pudo leer el texto del portapapeles: {error}")),
+        Ok(text) => Ok(text),
+    }
+}
+
+#[tauri::command]
 pub fn take_pending_open(state: SharedState<'_>) -> Vec<String> {
     state.take_pending_open()
 }
@@ -510,6 +536,17 @@ pub fn initial_open_paths(args: impl Iterator<Item = String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipboard_without_text_is_empty_and_other_failures_are_errors() {
+        let missing = "The clipboard contents were not available in the requested format or the clipboard is empty.";
+        assert_eq!(clipboard_text(Err(missing.into())), Ok(String::new()));
+        assert_eq!(clipboard_text(Ok("hola".into())), Ok("hola".into()));
+        assert_eq!(
+            clipboard_text(Err("occupied".into())),
+            Err("no se pudo leer el texto del portapapeles: occupied".into())
+        );
+    }
 
     #[test]
     fn open_url_only_allows_web_and_mail_schemes() {

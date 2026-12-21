@@ -486,6 +486,10 @@ export function createDesktopHost({
     async writeImage(bytes) {
       await invoke("clipboard_write_image", toBody(bytes));
     },
+    async readText() {
+      const text = await invoke("clipboard_read_text");
+      return typeof text === "string" ? text : "";
+    },
   };
 
   const bytes = {
@@ -501,6 +505,7 @@ export function createDesktopHost({
   const system = {
     clipboard: {
       writeImage: (imageBytes) => clipboard.writeImage(imageBytes),
+      readText: () => clipboard.readText(),
     },
     t: translate,
     get lang() {

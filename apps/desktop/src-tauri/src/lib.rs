@@ -15,7 +15,8 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
 use commands::{
-    app_info, clipboard_write_image, codec_table, discard_staged, document_bytes, document_close,
+    app_info, clipboard_read_text, clipboard_write_image, codec_table, discard_staged,
+    document_bytes, document_close,
     document_new, document_open, document_prepare_save, document_save_bytes, draft_asset_read,
     draft_asset_save, draft_read, draft_save, file_pick_media, file_pick_open, file_pick_save,
     history_checkpoint, history_export, history_jump, history_status, open_url, read_picked_file,
@@ -148,6 +149,7 @@ pub fn run() {
             history_jump,
             history_export,
             clipboard_write_image,
+            clipboard_read_text,
             open_url,
             take_pending_open,
             set_locale,

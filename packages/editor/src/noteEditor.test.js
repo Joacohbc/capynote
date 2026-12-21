@@ -89,6 +89,32 @@ function spyCore(overrides = {}) {
 }
 
 describe("NoteEditor with a memory NoteHost", () => {
+  it("pastes clipboard text literally with Ctrl/Cmd+Shift+V (T2)", async () => {
+    const host = createMemoryHost({ clipboardText: "uno\n**dos**" });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    const first = await waitFor(() => doc.querySelector("p"), "initial paragraph");
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    doc.focus();
+    doc.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "V",
+      code: "KeyV",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    }));
+    await waitFor(() => doc.querySelectorAll("p").length === 2, "two pasted paragraphs");
+    const paragraphs = [...doc.querySelectorAll("p")];
+    expect(paragraphs.map((p) => p.textContent)).toEqual(["uno", "**dos**"]);
+    expect(doc.querySelector("strong")).toBeNull();
+  });
+
   it("opens a fixture, edits, and saves with sourceVersion and the opaque history bundle", async () => {
     const file = fixtureFile("v3-history");
     const originalBundle = new Uint8Array(readFileSync(join(fixturesDir, "v3-history", "files/history.bundle")));
