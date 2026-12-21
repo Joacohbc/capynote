@@ -1,0 +1,236 @@
+// @vitest-environment happy-dom
+import { flushSync, mount, tick, unmount } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("capynote-editor", async () => {
+  const { default: FixtureEditor } = await import("./FixtureEditor.svelte");
+  return {
+    NoteEditor: FixtureEditor,
+    defaultCore: {},
+    initCore: async () => ({}),
+    t: (text) => text,
+    getLang: () => "es",
+    setLang: () => {},
+  };
+});
+
+import App from "@/App.svelte";
+
+const mounted = [];
+
+afterEach(() => {
+  while (mounted.length) {
+    const { component, target } = mounted.pop();
+    try { unmount(component); } catch {}
+    target.remove();
+  }
+  document.body.replaceChildren();
+});
+
+function fakeFile(name) {
+  const bytes = new Uint8Array([1, 2]);
+  return {
+    name,
+    size: bytes.byteLength,
+    async arrayBuffer() { return bytes.buffer.slice(0); },
+  };
+}
+
+function makeHandle(name) {
+  const writes = [];
+  return {
+    name,
+    writes,
+    async getFile() { return fakeFile(name); },
+    async queryPermission() { return "granted"; },
+    async createWritable() {
+      return {
+        async write(bytes) { writes.push(new Uint8Array(bytes)); },
+        async close() {},
+      };
+    },
+  };
+}
+
+function createEnv(overrides = {}) {
+  const listeners = new Map();
+  const env = {
+    location: { protocol: "https:" },
+    isSecureContext: true,
+    Blob,
+    URL: { createObjectURL: () => "blob:test", revokeObjectURL: () => {} },
+    document,
+    setTimeout,
+    navigator: {},
+    confirm: vi.fn(() => true),
+    addEventListener(type, handler) {
+      const list = listeners.get(type) ?? [];
+      list.push(handler);
+      listeners.set(type, list);
+    },
+    removeEventListener(type, handler) {
+      const list = listeners.get(type) ?? [];
+      listeners.set(type, list.filter((item) => item !== handler));
+    },
+    dispatch(type, event) {
+      for (const handler of [...(listeners.get(type) ?? [])]) handler(event);
+    },
+    ...overrides,
+  };
+  return env;
+}
+
+function mountApp(env) {
+  const target = document.createElement("div");
+  document.body.appendChild(target);
+  const component = mount(App, { target, props: { env } });
+  mounted.push({ component, target });
+  return { target, component };
+}
+
+async function settle() {
+  await tick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await tick();
+}
+
+function buttonByText(target, text) {
+  return [...target.querySelectorAll("button")].find((button) => button.textContent.trim() === text);
+}
+
+function press(env, key, modifiers = {}) {
+  const event = {
+    key,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+    ...modifiers,
+  };
+  env.dispatch("keydown", event);
+  return event;
+}
+
+function unloadEvent() {
+  return {
+    defaultPrevented: false,
+    returnValue: undefined,
+    preventDefault() { this.defaultPrevented = true; },
+  };
+}
+
+describe("web App", () => {
+  it("saves with Ctrl+S to the bound handle and with Ctrl+Shift+S picks a new destination", async () => {
+    const oldHandle = makeHandle("nota.capynote");
+    const newHandle = makeHandle("nuevo.capynote");
+    const pickerCalls = [];
+    const env = createEnv({
+      showOpenFilePicker: async () => [oldHandle],
+      showSaveFilePicker: async (options) => {
+        pickerCalls.push(options);
+        return newHandle;
+      },
+    });
+    const { target } = mountApp(env);
+
+    buttonByText(target, "Abrir nota").click();
+    await settle();
+    expect(target.textContent).toContain("nota.capynote");
+
+    const save = press(env, "s", { ctrlKey: true });
+    expect(save.defaultPrevented).toBe(true);
+    await settle();
+    expect(oldHandle.writes).toHaveLength(1);
+    expect(newHandle.writes).toHaveLength(0);
+    expect(pickerCalls).toHaveLength(0);
+
+    const saveAs = press(env, "S", { ctrlKey: true, shiftKey: true });
+    expect(saveAs.defaultPrevented).toBe(true);
+    await settle();
+    expect(pickerCalls).toHaveLength(1);
+    expect(pickerCalls[0].suggestedName).toBe("nuevo.capynote");
+    expect(newHandle.writes).toHaveLength(1);
+    expect(target.textContent).toContain("nuevo.capynote");
+
+    const saveAgain = press(env, "s", { metaKey: true });
+    expect(saveAgain.defaultPrevented).toBe(true);
+    await settle();
+    expect(oldHandle.writes).toHaveLength(1);
+    expect(newHandle.writes).toHaveLength(2);
+    expect(pickerCalls).toHaveLength(1);
+  });
+
+  it("lets the topbar destination button pick a file and updates the pill and tooltip", async () => {
+    const handle = makeHandle("nuevo.capynote");
+    const pickerCalls = [];
+    const env = createEnv({
+      showOpenFilePicker: async () => [],
+      showSaveFilePicker: async (options) => {
+        pickerCalls.push(options);
+        return handle;
+      },
+    });
+    const { target } = mountApp(env);
+
+    buttonByText(target, "Nueva nota").click();
+    await settle();
+    expect(target.querySelector(".file-pill").textContent.trim()).toBe("Sin archivo");
+    expect(target.querySelector(".file-pill").title).toBe("Ctrl+S descarga una copia.");
+    expect(buttonByText(target, "Elegir archivo destino")).toBeTruthy();
+
+    buttonByText(target, "Elegir archivo destino").click();
+    await settle();
+    expect(pickerCalls).toHaveLength(1);
+    expect(handle.writes).toHaveLength(1);
+    expect(target.querySelector(".file-pill").textContent.trim()).toBe("nuevo.capynote");
+    expect(target.querySelector(".file-pill").title).toBe("Ctrl+S guarda en este archivo.");
+    expect(buttonByText(target, "Guardar como…")).toBeTruthy();
+
+    press(env, "s", { ctrlKey: true });
+    await settle();
+    expect(handle.writes).toHaveLength(2);
+    expect(pickerCalls).toHaveLength(1);
+  });
+
+  it("only confirms discarding and blocks beforeunload when the note is dirty", async () => {
+    const handle = makeHandle("nota.capynote");
+    const env = createEnv({
+      showOpenFilePicker: async () => [handle],
+      showSaveFilePicker: async () => handle,
+    });
+    const { target } = mountApp(env);
+
+    buttonByText(target, "Abrir nota").click();
+    await settle();
+    expect(target.textContent).toContain("nota.capynote");
+
+    const cleanUnload = unloadEvent();
+    env.dispatch("beforeunload", cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+
+    buttonByText(target, "Nueva nota").click();
+    await settle();
+    expect(env.confirm).not.toHaveBeenCalled();
+
+    buttonByText(target, "Abrir").click();
+    await settle();
+    target.querySelector(".fixture-dirty").click();
+    flushSync();
+    await tick();
+
+    const dirtyUnload = unloadEvent();
+    env.dispatch("beforeunload", dirtyUnload);
+    expect(dirtyUnload.defaultPrevented).toBe(true);
+
+    buttonByText(target, "Nueva nota").click();
+    await settle();
+    expect(env.confirm).toHaveBeenCalledTimes(1);
+    expect(env.confirm).toHaveBeenCalledWith("¿Cerrar la nota actual sin guardar los cambios?");
+
+    buttonByText(target, "Nueva nota").click();
+    await settle();
+    expect(env.confirm).toHaveBeenCalledTimes(1);
+  });
+});

@@ -189,6 +189,68 @@ describe("WebHost", () => {
     expect(newWrites.at(-1)).toEqual(new Uint8Array([5]));
   });
 
+  it("notifies onFileChange and exposes getCurrentFile after opening a file", async () => {
+    const changes = [];
+    const { env } = fakeEnv({ navigator: {} });
+    const host = createWebHost({
+      env,
+      initialFile: { path: "nota.capynote", file: fakeFile("nota.capynote", new Uint8Array([1, 2])), handle: null },
+      onFileChange: (file) => changes.push(file),
+      storage: createMemoryStorage(),
+      getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
+      checkSize: () => {},
+    });
+    expect(host.getCurrentFile()).toEqual({ path: "nota.capynote", hasHandle: false });
+    await host.bytes.openFile();
+    expect(changes).toEqual([{ path: "nota.capynote", hasHandle: false }]);
+    expect(host.getCurrentFile()).toEqual({ path: "nota.capynote", hasHandle: false });
+  });
+
+  it("picks a destination handle on save-as, reports it and reuses it for later saves", async () => {
+    const writes = [];
+    const pickerCalls = [];
+    const changes = [];
+    const pickedHandle = {
+      name: "elegido.capynote",
+      async queryPermission() { return "granted"; },
+      async createWritable() {
+        return {
+          async write(bytes) { writes.push(new Uint8Array(bytes)); },
+          async close() {},
+        };
+      },
+    };
+    const { env } = fakeEnv({
+      showOpenFilePicker: async () => [],
+      showSaveFilePicker: async (options) => {
+        pickerCalls.push(options);
+        return pickedHandle;
+      },
+      navigator: {},
+    });
+    const host = createWebHost({
+      env,
+      onFileChange: (file) => changes.push(file),
+      storage: createMemoryStorage(),
+      getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
+      checkSize: () => {},
+    });
+    expect(host.getCurrentFile()).toEqual({ path: null, hasHandle: false });
+
+    const first = await host.bytes.saveFile({ bytes: new Uint8Array([3, 4]), suggestedName: "elegido.capynote" });
+    expect(first.path).toBe("elegido.capynote");
+    expect(pickerCalls).toHaveLength(1);
+    expect(pickerCalls[0].suggestedName).toBe("elegido.capynote");
+    expect(changes.at(-1)).toEqual({ path: "elegido.capynote", hasHandle: true });
+    expect(host.getCurrentFile()).toEqual({ path: "elegido.capynote", hasHandle: true });
+
+    const second = await host.bytes.saveFile({ path: "elegido.capynote", bytes: new Uint8Array([5]) });
+    expect(second.path).toBe("elegido.capynote");
+    expect(pickerCalls).toHaveLength(1);
+    expect(writes).toEqual([new Uint8Array([3, 4]), new Uint8Array([5])]);
+    expect(changes.at(-1)).toEqual({ path: "elegido.capynote", hasHandle: true });
+  });
+
   it("returns {cancelled:true} when the FSA save picker is aborted", async () => {
     const { env } = fakeEnv({
       showOpenFilePicker: async () => [],

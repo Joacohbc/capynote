@@ -1,5 +1,5 @@
 <script>
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { NoteEditor, defaultCore, initCore, t } from "capynote-editor";
   import { chooseNoteFile, createWebHost } from "@/lib/webHost.js";
 
@@ -7,6 +7,9 @@
 
   let host = $state(null);
   let editorCore = $state(null);
+  let editor = $state(null);
+  let dirty = $state(false);
+  let currentFile = $state({ path: null, hasHandle: false });
   let notice = $state("");
   let error = $state("");
   let busy = $state(false);
@@ -39,11 +42,14 @@
     host?.dispose?.();
     host = null;
     editorCore = null;
+    editor = null;
+    dirty = false;
+    currentFile = { path: null, hasHandle: false };
     notice = "";
   }
 
   function discardCurrent() {
-    if (!host) return true;
+    if (!host || !dirty) return true;
     return env.confirm?.(tr("¿Cerrar la nota actual sin guardar los cambios?")) ?? true;
   }
 
@@ -51,10 +57,20 @@
     closeHost();
     editorCore = coreForBuild();
     error = "";
+    currentFile = {
+      path: fileInfo?.path ?? null,
+      hasHandle: Boolean(fileInfo?.handle),
+    };
     host = createWebHost({
       env,
       initialFile: fileInfo,
       onNotice: (message) => { notice = message; },
+      onFileChange: (file) => {
+        currentFile = {
+          path: file?.path ?? null,
+          hasHandle: Boolean(file?.hasHandle),
+        };
+      },
     });
   }
 
@@ -78,6 +94,49 @@
     startWith(null);
   }
 
+  function onKeydown(event) {
+    if (!event.ctrlKey && !event.metaKey) return;
+    const key = String(event.key ?? "").toLowerCase();
+    if (key === "s") {
+      if (!event.altKey && !event.shiftKey) {
+        if (!host) return;
+        event.preventDefault();
+        editor?.save?.();
+        return;
+      }
+      if (!event.altKey && event.shiftKey) {
+        if (!host) return;
+        event.preventDefault();
+        editor?.saveAs?.();
+        return;
+      }
+    }
+    if (event.altKey || event.shiftKey) return;
+    if (key === "o") {
+      event.preventDefault();
+      openNote();
+    } else if (key === "n") {
+      event.preventDefault();
+      newNote();
+    }
+  }
+
+  function onBeforeUnload(event) {
+    if (!dirty) return;
+    event.preventDefault();
+    event.returnValue = "";
+  }
+
+  onMount(() => {
+    if (typeof env?.addEventListener !== "function") return undefined;
+    env.addEventListener("keydown", onKeydown);
+    env.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      env.removeEventListener?.("keydown", onKeydown);
+      env.removeEventListener?.("beforeunload", onBeforeUnload);
+    };
+  });
+
   onDestroy(() => closeHost());
 </script>
 
@@ -86,6 +145,15 @@
     <span class="brand">capynote</span>
     <span class="spacer"></span>
     {#if host}
+      <span
+        class="file-pill"
+        title={currentFile?.hasHandle ? tr("Ctrl+S guarda en este archivo.") : tr("Ctrl+S descarga una copia.")}
+      >
+        {currentFile?.path || tr("Sin archivo")}
+      </span>
+      <button onclick={() => editor?.saveAs?.()} disabled={busy}>
+        {!currentFile?.hasHandle && host.ioMode === "fsa" ? tr("Elegir archivo destino") : tr("Guardar como…")}
+      </button>
       <button onclick={openNote} disabled={busy}>{tr("Abrir")}</button>
       <button onclick={newNote} disabled={busy}>{tr("Nueva nota")}</button>
     {/if}
@@ -98,7 +166,12 @@
   <main class="stage">
     {#if host}
       {#key host}
-        <NoteEditor {host} core={editorCore} />
+        <NoteEditor
+          {host}
+          core={editorCore}
+          bind:this={editor}
+          onDirtyChange={(value) => { dirty = Boolean(value); }}
+        />
       {/key}
     {:else}
       <section class="landing">
@@ -143,6 +216,17 @@
     letter-spacing: 0.02em;
   }
   .spacer { flex: 1 1 0; }
+  .file-pill {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 3px 8px;
+    border: 1px solid var(--cn-line);
+    border-radius: var(--cn-radius-ctl);
+    color: var(--cn-fg-muted);
+    font-size: 12px;
+  }
   .topbar button,
   .buttons button {
     padding: 5px 12px;

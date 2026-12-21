@@ -46,6 +46,7 @@ export function createWebHost({
   env = globalThis,
   initialFile = null,
   onNotice = () => {},
+  onFileChange = () => {},
   getLimits = () => wasmLimits(),
   checkSize = checkArchiveSize,
   storage = null,
@@ -60,9 +61,18 @@ export function createWebHost({
   let seq = 0;
   let fileHandle = initialFile?.handle ?? null;
   let sourceFile = initialFile?.file ?? null;
+  let currentPath = initialFile?.path ?? null;
 
   function notice(message) {
     onNotice(String(message));
+  }
+
+  function getCurrentFile() {
+    return { path: currentPath, hasHandle: Boolean(fileHandle) };
+  }
+
+  function notifyFileChange() {
+    onFileChange(getCurrentFile());
   }
 
   function systemConfirm(request) {
@@ -115,6 +125,7 @@ export function createWebHost({
   const host = {
     capabilities,
     ioMode,
+    getCurrentFile,
     bytes: {
       async openFile() {
         if (!sourceFile) return null;
@@ -122,19 +133,25 @@ export function createWebHost({
         if (typeof file.size === "number") checkSize(file.size, getLimits());
         const bytes = new Uint8Array(await file.arrayBuffer());
         checkSize(bytes.byteLength, getLimits());
-        return {
-          path: initialFile?.path || file.name || "nota.capynote",
-          bytes,
-        };
+        const path = initialFile?.path || file.name || "nota.capynote";
+        currentPath = path;
+        notifyFileChange();
+        return { path, bytes };
       },
       async saveFile({ path, bytes, suggestedName }) {
         if (ioMode === "fsa") {
           const target = await saveWithFsa(env, fileHandle, { path, bytes, suggestedName });
           if (!target || target.cancelled) return { cancelled: true };
           fileHandle = target;
-          return { path: target.name || path || suggestedName };
+          const savedPath = target.name || path || suggestedName;
+          currentPath = savedPath;
+          notifyFileChange();
+          return { path: savedPath };
         }
-        return saveWithDownload(env, { path: path ?? suggestedName, bytes });
+        const saved = saveWithDownload(env, { path: path ?? suggestedName, bytes });
+        if (saved?.path) currentPath = saved.path;
+        notifyFileChange();
+        return saved;
       },
       async stageAsset({ name, bytes, blob }) {
         const data = toBlob(env, { bytes, blob });
