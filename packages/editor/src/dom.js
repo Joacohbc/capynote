@@ -235,6 +235,15 @@ function parseDatasetJson(raw) {
   }
 }
 
+/**
+ * Identifies one editor instance. Chips only resolve in the editor that rendered them: staged
+ * names repeat between notes, so a shared token would show another note's image.
+ */
+export function createEditorToken() {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** The chip an editor image stands for, when it belongs to the note `token`. */
 export function chipFromImage(img, token) {
   if (!img.classList.contains("nchip") || !img.dataset.staged || (token != null && img.dataset.token !== token)) return null;

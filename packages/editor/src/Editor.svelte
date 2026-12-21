@@ -5,7 +5,7 @@
   let {
     doc,
     readOnly = false,
-    token = "note",
+    token,
     t,
     limits,
     thresholdWarnings,
@@ -143,6 +143,7 @@
     onkeydown={(e) => controller?.onKeyDown(e)}
     onpaste={(e) => controller?.onPaste(e)}
     oncopy={(e) => controller?.onCopy(e)}
+    oncut={(e) => controller?.onCut(e)}
     onmousedown={(e) => controller?.onMouseDown(e)}
     ondblclick={(e) => controller?.onDoubleClick(e)}
     onmouseover={(e) => controller?.onMouseOver(e)}
