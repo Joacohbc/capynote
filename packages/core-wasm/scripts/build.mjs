@@ -21,7 +21,7 @@ function run(command, args) {
 
 function lockedWasmBindgenVersion() {
   const lock = readFileSync(join(rootDir, "Cargo.lock"), "utf8");
-  const match = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock);
+  const match = /name = "wasm-bindgen"\r?\nversion = "([^"]+)"/.exec(lock);
   if (!match) throw new Error("wasm-bindgen version not found in Cargo.lock");
   return match[1];
 }
