@@ -67,7 +67,7 @@
 // @property {(options?: Object) => Promise<PickedFile[]|PickedFile|null>} bytes.pickFile Host file picker for media.
 // @property {() => void|Promise<void>} [bytes.openCancelled] Lets the host discard caches or close a session when the open warnings dialog is cancelled.
 // @property {Object} system
-// @property {{readText?: () => Promise<string>, writeText?: (text: string) => Promise<void>, readImage?: () => Promise<ClipboardImage|null>}} [system.clipboard]
+// @property {{readText?: () => Promise<string>, writeText?: (text: string) => Promise<void>, readImage?: () => Promise<ClipboardImage|null>}} [system.clipboard] `readText` resolves to "" when there is no text and rejects when it cannot be read.
 // @property {(text: string, params?: Object) => string} system.t Translates Spanish source strings (hosts may override).
 // @property {(message: string) => void|Promise<void>} system.notice Shows a short notice.
 // @property {(request: {message: string, detail?: string, action?: string, cancel?: string}) => Promise<boolean>} [system.confirm] Host-native confirmation, used only when features.nativeConfirm is true.

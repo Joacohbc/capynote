@@ -173,7 +173,7 @@ Versiones resueltas en `Cargo.lock` y `pnpm-lock.yaml`. `apps/desktop/src-tauri`
 | `tauri` | 2.13.0 | Apache-2.0 OR MIT | App de escritorio y puente IPC con la webview; feature `image-png` para decodificar PNG del portapapeles |
 | `tauri-build` | 2.8.0 | Apache-2.0 OR MIT | Script de compilación `build.rs` y `tauri::generate_context!` |
 | `tauri-plugin-dialog` | 2.9.0 | Apache-2.0 OR MIT | Diálogos nativos de abrir y guardar `.capynote` desde Rust |
-| `tauri-plugin-clipboard-manager` | 2.5.0 | Apache-2.0 OR MIT | `write_image` del portapapeles para copiar imágenes (N1) |
+| `tauri-plugin-clipboard-manager` | 2.5.0 | Apache-2.0 OR MIT | `write_image` del portapapeles para copiar imágenes (N1) y `read_text` para leer texto plano al pegar sin formato |
 | `dirs` | 7.0.0 | MIT OR Apache-2.0 | Carpeta de datos por sistema operativo (`AppData`, `Application Support`, XDG) para staging y borradores |
 | `fs4` | 1.1.1 | MIT OR Apache-2.0 | Espacio total y disponible del disco (`statvfs` en Unix, `GetDiskFreeSpaceExW` en Windows) |
 | `sysinfo` | 0.40.5 | MIT | Memoria total y disponible con la feature `system` |

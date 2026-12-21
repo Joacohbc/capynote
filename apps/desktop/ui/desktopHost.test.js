@@ -165,6 +165,20 @@ describe("DesktopHost contract", () => {
     expect(call[2]).toBeUndefined();
   });
 
+  it("reads clipboard text through clipboard_read_text", async () => {
+    const invoke = vi.fn(async (cmd) => (cmd === "clipboard_read_text" ? "texto pegado" : undefined));
+    const host = createDesktopHost({ invoke, listen: vi.fn(), platform: "windows" });
+    expect(await host.system.clipboard.readText()).toBe("texto pegado");
+    expect(invoke).toHaveBeenCalledWith("clipboard_read_text");
+
+    const nonString = createDesktopHost({
+      invoke: vi.fn(async () => ({ unexpected: true })),
+      listen: vi.fn(),
+      platform: "windows",
+    });
+    expect(await nonString.system.clipboard.readText()).toBe("");
+  });
+
   it("wires history.* to history_status/checkpoint/jump/export", async () => {
     const { host, invoke } = makeHost();
     await host.openFile("/notas/una.capynote");

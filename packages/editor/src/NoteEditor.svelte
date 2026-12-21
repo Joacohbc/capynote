@@ -575,7 +575,7 @@
   }
 
   function readText() {
-    return host?.system?.clipboard?.readText?.() ?? Promise.resolve("");
+    return host?.system?.clipboard?.readText?.() ?? Promise.reject(new Error("clipboard text is unavailable"));
   }
 
   function onChipActivate(info) {

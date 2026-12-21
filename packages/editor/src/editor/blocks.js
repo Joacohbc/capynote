@@ -168,7 +168,10 @@ export function createBlockTools({
     const range = sel.getRangeAt(0);
     // A cross-block deletion moves the range up to the root, so keep the original start.
     const { startContainer, startOffset } = range;
+    const startBlock = topOf(root, startContainer);
+    const endBlock = topOf(root, range.endContainer);
     range.deleteContents();
+    if (startBlock && endBlock && startBlock !== endBlock && endBlock.tagName !== "TABLE" && isEmptyBlock(endBlock)) endBlock.remove();
     const caret = root.ownerDocument.createRange();
     caret.setStart(startContainer, startOffset);
     caret.collapse(true);

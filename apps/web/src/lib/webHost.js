@@ -104,12 +104,8 @@ export function createWebHost({
 
   async function readClipboardText() {
     const clipboard = env.navigator?.clipboard;
-    if (!clipboard?.readText) return "";
-    try {
-      return await clipboard.readText();
-    } catch {
-      return "";
-    }
+    if (!clipboard?.readText) throw new Error("clipboard text is unavailable");
+    return clipboard.readText();
   }
 
   async function writeClipboardText(text) {

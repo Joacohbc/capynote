@@ -83,6 +83,7 @@ export function createEditorController({
   let redoDepth = 0;
   let ownCommand = false;
   let pendingThreshold = false;
+  let contentGeneration = 0;
   let active = { type: "paragraph", level: 0, bold: false, italic: false, underline: false, strike: false, code: false, link: false };
   let tableActive = false;
   let tableWrap = "wrap";
@@ -160,6 +161,7 @@ export function createEditorController({
   }
 
   function show(blocksToShow) {
+    contentGeneration += 1;
     renderBlocks(root, blocksToShow, token);
     images.loadImages();
     decorate();
@@ -257,6 +259,10 @@ export function createEditorController({
     decorate,
     isPaste,
     readClipboardImage,
+    readText,
+    contentGeneration: () => contentGeneration,
+    saveRange,
+    restoreRange,
     exportSelection,
   });
 
@@ -330,6 +336,7 @@ export function createEditorController({
   }
 
   function apply(entry) {
+    contentGeneration += 1;
     root.innerHTML = entry.html;
     root.focus();
     restoreSelRoot(entry.sel);
@@ -693,7 +700,10 @@ export function createEditorController({
       return;
     }
     if (e.inputType === "insertText" && e.data) blockTools.liveMarkdown(e.data);
-    if (e.inputType?.startsWith("delete")) cleanStyleSpans();
+    if (e.inputType?.startsWith("delete")) {
+      cleanStyleSpans();
+      restoreEmptyRoot();
+    }
     changed(e.inputType?.startsWith("delete") ? "Borrar" : "Escribir");
     refreshState();
   }
@@ -701,6 +711,15 @@ export function createEditorController({
   /** WebKit keeps the look of merged blocks with styled spans; doc.json has no place for them. */
   function cleanStyleSpans() {
     for (const span of [...root.querySelectorAll("span:not([class]), font")]) unwrap(span);
+  }
+
+  /** Engines may delete the last block; the editor always keeps one to type in. */
+  function restoreEmptyRoot() {
+    if (root.textContent.replace(/\u200b/g, "") || [...root.children].some((el) => el.tagName !== "BR")) return;
+    const p = blockElement(root.ownerDocument, "paragraph");
+    ensureCaretSlot(p);
+    root.replaceChildren(p);
+    placeCaretRoot(p, 0);
   }
 
   function onKeyDown(e) {
@@ -854,6 +873,7 @@ export function createEditorController({
 
   function destroy() {
     stopped = true;
+    contentGeneration += 1;
     root.ownerDocument.removeEventListener("selectionchange", onSelectionChange);
     resizeObserver?.disconnect();
     resizeObserver = null;

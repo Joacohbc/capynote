@@ -8,8 +8,6 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 | Decisión | Bloquea |
 | --- | --- |
-| Fuente CJK de Excalidraw (Xiaolai, varios MB) en `capynote.html`: recortada o la del sistema. | N4a |
-| El original asociado de una imagen anotada conserva lo oculto por pixelar o recortar, recuperable por quien reciba la nota. Propuesta: pixelar y recortar reemplazan el original y avisan que los checkpoints anteriores aún lo contienen. | N2c |
 | Convertir imágenes a WebP/AVIF al insertarlas (opcional): lo que más achica una nota. | — |
 | Firmar los builds de macOS y Windows después de v1. | — |
 
@@ -21,16 +19,15 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: T2 → N1 → N11 → N2a → N2b → N2c → N3b; N3a va después de N1 (puede correr en paralelo con N2a porque tocan archivos distintos). Después se publica v1 y capy la adopta (K1). Después de v1: N5 → N4a → N4b; P0 → N10, N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: N1 → N11 → N2a → N2b → N2c → N3b; N3a va después de N1 (puede correr en paralelo con N2a porque tocan archivos distintos). Después se publica v1 y capy la adopta (K1). Después de v1: N5 → N4a → N4b; P0 → N10, N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### Funciones nuevas (v1)
 
-- **T2 — Pegar sin formato.** `Ctrl/Cmd+Shift+V` hoy no hace nada porque `readText` nunca llega al módulo de portapapeles y escritorio no implementa `readText`; el texto plano con varias líneas queda como un párrafo literal por línea.
 - **N1 — Copiar imagen.** Botón en el chip, la vista previa y el visor. PNG (convierte con canvas si hace falta; si hay anotaciones, la versión aplanada). Web: `navigator.clipboard.write` con `ClipboardItem` solo en contexto seguro, si no el botón no aparece (tampoco en `capy-web` por IP sin HTTPS). Escritorio: `writeImage` de `tauri-plugin-clipboard-manager`. Escritorio declara `features.clipboardImage: true` pero no implementa `system.clipboard.readImage`; N1 lo implementa.
 - **N11 — Copiar, cortar y pegar chips `[Image]` y `[Paste]` dentro del editor.** Permitir copiar, cortar y pegar selecciones que incluyan chips `[Image]` y `[Paste]` dentro del propio editor (en la misma nota o entre bloques) preservando el chip y su contenido/adjunto sin perderlo ni degradarlo a texto plano; también copiar y cortar un solo chip seleccionado. Un chip pegado conserva el id original del chip y N3 identifica los adjuntos por ese id, así que al duplicar necesita un id nuevo. Hoy todas las notas comparten `token="note"`, así que un chip copiado de una nota y pegado en otra puede resolver a otra imagen; el token debe ser único por instancia del editor. Pegar adjuntos entre notas queda fuera de alcance (avisa y pega el resto).
 - **N2a — Anotar imágenes: flechas y rectángulos de punta a punta.** Svelte + `<canvas>` sin dependencias: flechas y rectángulos, deshacer. El chip apunta al PNG aplanado; el original y las capas viajan como archivo asociado y campo del chip. Carga diferida. Tests de capas, aplanado e ida y vuelta por una versión que no lo conoce.
 - **N2b — Anotar imágenes: texto y lápiz.** Svelte + `<canvas>` sin dependencias: herramientas de texto y lápiz con la misma base de N2a. También aplican y se testean deshacer, el aplanado, las capas guardadas en el campo del chip y la ida y vuelta por una versión que no los conoce.
-- **N2c — Anotar imágenes: pixelar y recortar.** Herramientas de pixelar y recortar; lo pesado en `OffscreenCanvas`/worker. También aplican y se testean deshacer, el aplanado, las capas guardadas en el campo del chip y la ida y vuelta por una versión que no los conoce.
+- **N2c — Anotar imágenes: pixelar y recortar.** Ambas reemplazan el original y avisan que los checkpoints anteriores aún lo contienen. Herramientas de pixelar y recortar; lo pesado en `OffscreenCanvas`/worker. También aplican y se testean deshacer, el aplanado, las capas guardadas en el campo del chip y la ida y vuelta por una versión que no los conoce.
 - **N3a — Trailers estructurados en el checkpoint nativo.** `checkpoint_prepared` y el comando de escritorio aceptan trailers estructurados; no cambia `packages/editor`.
 - **N3b — Historial por adjunto.** Editar un adjunto crea su propio checkpoint («Editar imagen #3») con trailer `Asset: <chip id>` (el id, no `assets/NN-…`, que cambia al reordenar). Filtrar por adjunto y restaurar solo esa versión con un commit nuevo, sin mover el texto. Incluye el contrato en `packages/editor/src/host.js` y `apps/desktop/ui/desktopHost.js` y la UI.
 
