@@ -50,6 +50,15 @@ fn git_ok(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
+fn git_clone(args: &[&str]) -> std::process::Output {
+    Command::new("git")
+        .args(["-c", "core.autocrlf=false", "clone"])
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .unwrap()
+}
+
 fn init_repo(dir: &Path) {
     fs::create_dir_all(dir).unwrap();
     git_ok(dir, &["init", "-q", "-b", "main"]);
@@ -174,10 +183,11 @@ fn own_bundle_passes_git_bundle_verify_and_git_clone_restores_main() {
     assert!(verify_text.contains("is okay"), "{verify_text}");
 
     let clone_dir = dir.join("clone");
-    let clone = Command::new("git")
-        .args(["clone", "-q", bundle_path.to_str().unwrap(), clone_dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let clone = git_clone(&[
+        "-q",
+        bundle_path.to_str().unwrap(),
+        clone_dir.to_str().unwrap(),
+    ]);
     assert!(
         clone.status.success(),
         "git clone: {}",
@@ -193,15 +203,11 @@ fn own_bundle_passes_git_bundle_verify_and_git_clone_restores_main() {
     let jumped_path = dir.join("jumped.bundle");
     fs::write(&jumped_path, &jumped_bundle).unwrap();
     let jumped_clone = dir.join("clone-jumped");
-    let clone = Command::new("git")
-        .args([
-            "clone",
-            "-q",
-            jumped_path.to_str().unwrap(),
-            jumped_clone.to_str().unwrap(),
-        ])
-        .output()
-        .unwrap();
+    let clone = git_clone(&[
+        "-q",
+        jumped_path.to_str().unwrap(),
+        jumped_clone.to_str().unwrap(),
+    ]);
     assert!(
         clone.status.success(),
         "git clone jumped: {}",
@@ -402,16 +408,12 @@ fn trim_matches_capy_on_an_85_commit_history() {
     assert_eq!(state.commits[79].message, "edit 5");
 
     let capy = dir.join("capy-trim");
-    let clone = Command::new("git")
-        .args([
-            "clone",
-            "-q",
-            "--no-local",
-            build.to_str().unwrap(),
-            capy.to_str().unwrap(),
-        ])
-        .output()
-        .unwrap();
+    let clone = git_clone(&[
+        "-q",
+        "--no-local",
+        build.to_str().unwrap(),
+        capy.to_str().unwrap(),
+    ]);
     assert!(
         clone.status.success(),
         "git clone: {}",
