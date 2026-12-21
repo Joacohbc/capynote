@@ -36,7 +36,7 @@ const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", 
 
 export function createEditorController({
   root,
-  token = "note",
+  token,
   readOnly: initialReadOnly = false,
   t,
   limits,
@@ -63,7 +63,7 @@ export function createEditorController({
   function execCommand(command, showUi = false, value = null) {
     const doc = root.ownerDocument;
     if (typeof doc.execCommand !== "function") return false;
-    const own = command === "insertText" || command === "insertLineBreak";
+    const own = ["insertText", "insertLineBreak", "delete"].includes(command);
     const previous = ownCommand;
     if (own) ownCommand = true;
     try {
@@ -262,6 +262,7 @@ export function createEditorController({
     readClipboardImage,
     readText,
     contentGeneration: () => contentGeneration,
+    afterDelete: () => afterDelete(),
     saveRange,
     restoreRange,
     exportSelection,
@@ -722,8 +723,7 @@ export function createEditorController({
     }
     if (e.inputType === "insertText" && e.data) blockTools.liveMarkdown(e.data);
     if (e.inputType?.startsWith("delete")) {
-      cleanStyleSpans();
-      restoreEmptyRoot();
+      afterDelete();
     }
     changed(e.inputType?.startsWith("delete") ? "Borrar" : "Escribir");
     refreshState();
@@ -732,6 +732,12 @@ export function createEditorController({
   /** WebKit keeps the look of merged blocks with styled spans; doc.json has no place for them. */
   function cleanStyleSpans() {
     for (const span of [...root.querySelectorAll("span:not([class]), font")]) unwrap(span);
+  }
+
+  function afterDelete() {
+    cleanStyleSpans();
+    restoreEmptyRoot();
+    if (chipBar && !chipBar.img.isConnected) setChipBar(null);
   }
 
   /** Engines may delete the last block; the editor always keeps one to type in. */
@@ -976,6 +982,7 @@ export function createEditorController({
     onInput,
     onKeyDown,
     onPaste: (e) => clipboard.onPaste(e),
+    onCut: (e) => clipboard.onCut(e),
     onCopy: (e) => clipboard.onCopy(e),
     onMouseDown,
     onMouseOver,

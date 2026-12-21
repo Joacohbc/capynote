@@ -142,6 +142,8 @@ export default {
   "Escribir": "Type",
   "Borrar": "Delete",
   "Pegar": "Paste",
+  "Cortar selección": "Cut selection",
+  "Las imágenes de otra nota no se pueden pegar": "Images from another note cannot be pasted",
   "Soltar": "Drop",
   "Tabla": "Table",
   "Divisor": "Divider",

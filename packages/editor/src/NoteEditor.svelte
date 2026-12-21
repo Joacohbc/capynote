@@ -8,6 +8,7 @@
   import Toolbar from "@/Toolbar.svelte";
   import WarningsDialog from "@/WarningsDialog.svelte";
   import { createAssetStore } from "@/assetStore.js";
+  import { createEditorToken } from "@/dom.js";
   import { defaultCore, initCore } from "@/core.js";
   import {
     hydrateDocJson,
@@ -75,6 +76,7 @@
   let editorRef = $state(null);
   let pendingResolver = null;
   let assetStore = null;
+  const editorToken = createEditorToken();
   let meta = {};
   let sourceVersion = 3;
   let fileVersion = null;
@@ -1052,7 +1054,7 @@
       bind:this={editorRef}
       doc={documentDoc}
       {readOnly}
-      token="note"
+      token={editorToken}
       t={tr}
       {limits}
       thresholdWarnings={core.thresholdWarnings}

@@ -108,13 +108,13 @@ export function createImageTools({
     return true;
   }
 
-  function stagedFileWarnings(files) {
+  function stagedFileWarnings(files, added = files.length) {
     const count = root.querySelectorAll(".nchip").length;
     const beforeBytes = currentAssetBytes();
     const total = files.reduce((n, f) => n + (Number(f.bytes) || 0), 0);
     return thresholdWarnings(
       { attachments: count, totalBytes: beforeBytes },
-      { attachments: count + files.length, files, totalBytes: beforeBytes + total },
+      { attachments: count + added, files, totalBytes: beforeBytes + total },
     );
   }
 

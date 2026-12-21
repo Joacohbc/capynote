@@ -398,6 +398,32 @@ describe("NoteEditor with a memory NoteHost", () => {
     });
   });
 
+  it("keeps an attachment readable when it is cut, saved without it and pasted back", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-images") });
+    const { component, target } = mountEditor(host);
+    const chip = await waitFor(() => target.querySelector(".doc .nchip"), "chip");
+    const names = async () => (await coreOpen(host.calls.saves.at(-1).bytes)).assets.map((asset) => asset.name);
+    const block = chip.parentNode;
+    const index = [...block.childNodes].indexOf(chip);
+    window.getSelection().setBaseAndExtent(block, index, block, index + 1);
+    const store = {};
+    const event = (type) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      clipboardData: { items: [], files: [], getData: (key) => store[key] ?? "", setData: (key, value) => { store[key] = value; } },
+    });
+    const doc = target.querySelector(".doc");
+    doc.dispatchEvent(event("cut"));
+    await waitFor(() => target.querySelectorAll(".doc .nchip").length === 1, "cut chip");
+    await component.saveNow();
+    expect(await names()).toEqual(["01-diagrama.jpg"]);
+    window.getSelection().collapse(block, block.childNodes.length);
+    doc.dispatchEvent(event("paste"));
+    await waitFor(() => target.querySelectorAll(".doc .nchip").length === 2, "pasted chip");
+    await component.saveNow();
+    expect(await names()).toEqual(["01-diagrama.jpg", "02-foto.png"]);
+    expect(store["text/html"]).not.toContain('data-token="note"');
+    expect(Buffer.from(host.calls.saves.at(-1).bytes).includes(target.querySelector(".doc").dataset.noteToken)).toBe(false);
+  });
+
   it("shows read-only state in ChipView without edit controls", async () => {
     const target = document.createElement("div");
     document.body.appendChild(target);
