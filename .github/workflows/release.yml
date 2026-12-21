@@ -33,7 +33,7 @@ jobs:
       matrix:
         include:
           - name: linux
-            os: ubuntu-latest
+            os: ubuntu-24.04
             bundle_args: "--bundles appimage,deb --ci"
             artifact: release-linux
           - name: windows

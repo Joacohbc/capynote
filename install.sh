@@ -193,22 +193,22 @@ if [ -d "$extracted" ]; then
   mkdir -p "$icons"
   find "$extracted" -type f -name '*.png' | while IFS= read -r png; do
     size=$(basename "$(dirname "$(dirname "$png")")")
-    case "$size" in
-      *@2 | *@2x)
-        dims=${size%@*}
-        n=${dims%%x*}
-        case "$n" in
-          '' | *[!0-9]*) ;;
-          *) size="$((n * 2))x$((n * 2))" ;;
-        esac
-        ;;
-    esac
+    size=${size%@*}
     mkdir -p "$icons/$size/apps"
     cp "$png" "$icons/$size/apps/capynote.png"
   done
   touch "$icons" 2>/dev/null || true
   has gtk-update-icon-cache && gtk-update-icon-cache -f -t -q "$icons" >/dev/null 2>&1 || true
 fi
+
+# Desktops such as Cinnamon do not resolve theme icons without index.theme; use the PNG path.
+icon_entry=capynote
+for candidate in 256x256 512x512 128x128 64x64 48x48 32x32; do
+  if [ -f "$icons/$candidate/apps/capynote.png" ]; then
+    icon_entry="$icons/$candidate/apps/capynote.png"
+    break
+  fi
+done
 
 mkdir -p "$DATA_DIR/applications"
 cat >"$DATA_DIR/applications/capynote.desktop" <<DESKTOP
@@ -217,7 +217,7 @@ Type=Application
 Name=capynote
 Comment=Editor de notas .capynote
 Exec=$BIN_DIR/capynote %f
-Icon=capynote
+Icon=$icon_entry
 Terminal=false
 MimeType=application/x-capynote;
 Categories=Office;Utility;TextEditor;
