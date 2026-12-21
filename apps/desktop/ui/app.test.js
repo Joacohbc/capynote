@@ -433,6 +433,34 @@ describe("desktop UI", () => {
     expect(blank.textContent).not.toContain("Contenido antes de guardar");
   });
 
+  it("discards the draft and clears dirty before closing on close-requested", async () => {
+    const dirty = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target } = mountApp(dirty.host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "dirty editor");
+    await waitFor(() => doc.querySelector("p"), "dirty paragraph");
+    doc.querySelector("p").textContent = "Cambio sin guardar";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    const token = draftTokenFor("/notas/argv.capynote");
+    expect(dirty.state.drafts.has(token)).toBe(true);
+    await waitFor(() => dirty.state.handlers.has("close-requested"), "close-requested handler");
+    dirty.state.handlers.get("close-requested")({ payload: null });
+    const dialog = await waitFor(() => target.querySelector(".desktop-confirm"), "close discard dialog");
+    dialog.querySelector("button.danger").click();
+    await waitFor(() => dirty.state.drafts.size === 0, "draft cleared on close");
+    await waitFor(() => dirty.invoke.mock.calls.some(([cmd]) => cmd === "window_close"), "window closed");
+    const draftClearIndex = dirty.invoke.mock.calls.findIndex(
+      ([cmd, args]) => cmd === "draft_save" && args.draft === null,
+    );
+    const closeIndex = dirty.invoke.mock.calls.findIndex(([cmd]) => cmd === "window_close");
+    expect(draftClearIndex).toBeGreaterThanOrEqual(0);
+    expect(draftClearIndex).toBeLessThan(closeIndex);
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+  });
+
   it("guards window close with close-requested and closes directly only when clean or discarded", async () => {
     const clean = makeDesktop({ pending: ["/notas/argv.capynote"] });
     mountApp(clean.host);

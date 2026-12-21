@@ -763,6 +763,78 @@ describe("NoteEditor review fixes", () => {
     expect(host.drafts.peek()).toContain("Cambio durante guardado");
   });
 
+  it("updates fileVersion after save and Save As so drafts carry the saved version", async () => {
+    const initial = { mtimeMs: 10, hash: "a".repeat(40) };
+    const host = createMemoryHost({ file: { ...fixtureFile("v3-text"), version: initial } });
+    const { target, component } = mountEditor(host, { clock: () => 1700000000000 });
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    doc.querySelector("p").textContent = "Guardado uno";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    const saved = await component.saveNow();
+    expect(saved.cancelled).toBe(false);
+    const firstVersion = host.calls.saves[0].version;
+    expect(firstVersion.mtimeMs).not.toBe(initial.mtimeMs);
+    doc.querySelector("p").textContent = "Guardado dos";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(JSON.parse(host.drafts.peek()).fileVersion).toEqual(firstVersion);
+
+    await component.saveAs();
+    const secondVersion = host.calls.saves[1].version;
+    expect(secondVersion).not.toEqual(firstVersion);
+    doc.querySelector("p").textContent = "Guardado tres";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(JSON.parse(host.drafts.peek()).fileVersion).toEqual(secondVersion);
+  });
+
+  it("discard clears dirty and notifies onDirtyChange(false)", async () => {
+    const changes = [];
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    const { target, component } = mountEditor(host, { onDirtyChange: (value) => changes.push(value) });
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    doc.querySelector("p").textContent = "Cambio descartado";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => component.isDirty(), "dirty before discard");
+    await component.discard();
+    expect(component.isDirty()).toBe(false);
+    expect(changes.at(-1)).toBe(false);
+  });
+
+  it("flushes the draft immediately when edits during Save As already cleared draftPending", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    let releaseSave;
+    let saveCount = 0;
+    const originalSave = host.bytes.saveFile.bind(host.bytes);
+    host.bytes.saveFile = async (options) => {
+      saveCount += 1;
+      if (saveCount === 1) await new Promise((resolve) => { releaseSave = resolve; });
+      return originalSave(options);
+    };
+    const { target, component } = mountEditor(host, {});
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    const pending = component.saveAs();
+    await waitFor(() => typeof releaseSave === "function", "save waiting");
+    doc.querySelector("p").textContent = "Edición durante Guardar como";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    const writesBeforeRelease = host.calls.drafts.length;
+    expect(writesBeforeRelease).toBeGreaterThanOrEqual(1);
+    expect(host.calls.drafts.at(-1)).toContain("Edición durante Guardar como");
+    releaseSave();
+    const result = await pending;
+    expect(result.cancelled).toBe(false);
+    expect(component.isDirty()).toBe(true);
+    expect(host.calls.drafts.length).toBe(writesBeforeRelease + 1);
+    expect(host.calls.drafts.at(-1)).toContain("Edición durante Guardar como");
+  });
+
   it("discard clears the pending draft and suppresses the destroy flush on reopen", async () => {
     const draftStore = { snapshot: null, assets: new Map() };
     const host = createMemoryHost({ file: fixtureFile("v3-text"), draftStore });

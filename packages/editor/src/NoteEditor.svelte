@@ -716,16 +716,15 @@
       const stillDirty = currentJson !== payload.docJson;
       if (saved?.path) filePath = saved.path;
       else if (!filePath || asNew) filePath = target;
+      if (saved?.version !== undefined) fileVersion = saved.version;
       if (bundleToPack instanceof Uint8Array) bundle = bundleToPack;
       savedJson = payload.docJson;
       checkpointJson = payload.docJson;
       setDirty(stillDirty);
       if (!stillDirty) {
         await clearDraftStorage();
-      } else if (draftPending) {
-        await writeDraftNow();
       } else {
-        scheduleDraft();
+        await writeDraftNow();
       }
       const savedHistory = saved?.history ?? saved?.historyStatus;
       if (savedHistory) historyStatus = normalizeHistoryStatus(savedHistory);
@@ -776,11 +775,12 @@
     return dirty;
   }
 
-  /** Explicitly discards unsaved changes: suppresses the destroy flush and clears the draft. */
+  /** Explicitly discards unsaved changes: clears dirty, suppresses the destroy flush and clears the draft. */
   export async function discard() {
     discarded = true;
     draftPending = false;
     clearDraftTimer();
+    setDirty(false);
     await clearDraftStorage();
   }
 

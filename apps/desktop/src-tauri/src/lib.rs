@@ -89,7 +89,15 @@ fn build_macos_menu<M: tauri::Manager>(app: &M, locale: locale::Locale) -> tauri
 }
 
 fn is_allowed_navigation_url(url: &tauri::Url) -> bool {
-    url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
+    #[cfg(debug_assertions)]
+    if url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == Some(1420) {
+        return true;
+    }
+    if url.port().is_some() {
+        return false;
+    }
+    (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"))
 }
 
 pub fn run() {
@@ -198,18 +206,29 @@ mod tests {
 
     #[test]
     fn navigation_guard_allows_only_the_app_origin() {
-        for allowed in ["tauri://localhost/", "http://tauri.localhost/index.html"] {
+        for allowed in [
+            "tauri://localhost/",
+            "http://tauri.localhost/index.html",
+            "https://tauri.localhost/index.html",
+        ] {
             let url: tauri::Url = allowed.parse().unwrap();
             assert!(is_allowed_navigation_url(&url), "{allowed}");
         }
         for blocked in [
             "https://example.com/",
             "file:///etc/passwd",
+            "file://tauri.localhost/etc/passwd",
+            "http://tauri.localhost:8080/",
+            "tauri://other/",
             "javascript:alert(1)",
-            "http://127.0.0.1:1420/",
         ] {
             let url: tauri::Url = blocked.parse().unwrap();
             assert!(!is_allowed_navigation_url(&url), "{blocked}");
         }
+        let dev_url: tauri::Url = "http://127.0.0.1:1420/".parse().unwrap();
+        #[cfg(debug_assertions)]
+        assert!(is_allowed_navigation_url(&dev_url));
+        #[cfg(not(debug_assertions))]
+        assert!(!is_allowed_navigation_url(&dev_url));
     }
 }

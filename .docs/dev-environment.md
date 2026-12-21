@@ -15,7 +15,7 @@ Módulos:
 
 | Módulo | Qué aporta |
 | --- | --- |
-| `rust` | Toolchain de Rust. `rust-toolchain.toml` fija `stable` y agrega el objetivo `wasm32-unknown-unknown` y los componentes `clippy` y `rustfmt`. |
+| `rust` | Toolchain de Rust. `rust-toolchain.toml` fija `1.100.1` y agrega el objetivo `wasm32-unknown-unknown` y los componentes `clippy` y `rustfmt`. |
 | `nodejs` | Node.js para Vite y Vitest. |
 | `pnpm` | Gestor de paquetes del workspace (`pnpm-workspace.yaml`). |
 | `c-cpp` | Compiladores y enlazadores para compilar dependencias nativas. |
@@ -59,7 +59,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p capynote-core`, `cargo test -p capynote-history`, `cargo test -p capynote-wasm` o `cargo test -p capynote-desktop`; los tests de historial que usan el CLI `git` se saltan con aviso si falta. |
 | Lint de Rust | `cargo clippy --workspace -- -D warnings` | También `cargo fmt --all --check`. |
 | Core en WASM | `cargo check -p capynote-core --target wasm32-unknown-unknown` | Comprueba que el core no usa nada incompatible con WASM. |
-| Árbol WASM sin historial | `cargo tree -p capynote-wasm --target wasm32-unknown-unknown` | No debe incluir ningún crate `gix-*`; el historial vive solo en `capynote-history` nativo. |
+| Árbol WASM sin historial | `cargo tree -e normal --prefix none -p capynote-wasm --target wasm32-unknown-unknown` y `cargo tree -e normal --prefix none -p capynote-core` | Ninguno de los dos debe incluir `gix` ni ningún crate `gix-*` (`grep -E '^gix(-[a-z0-9-]+)? v'`); el historial vive solo en `capynote-history` nativo. |
 
 `target/`, `node_modules/`, `dist/`, `pkg/` y `apps/desktop/src-tauri/gen/` (esquemas de Tauri) son generados y no se commitean. En el contenedor solo están instalados los objetivos `x86_64-unknown-linux-gnu` y `wasm32-unknown-unknown`; los objetivos de Windows y Apple, y el empaquetado real de macOS y Windows, se ejecutan en CI de GitHub (`.github/workflows/ci.yml` y `release.yml`). En local se prueba Linux y, si las dependencias del contenedor lo permiten, el build `pnpm tauri build --bundles appimage`. Los workflows de `.github/workflows/` se validan en el contenedor con actionlint o parseo YAML; todavía no se ejecutan porque el repo en GitHub no existe ([releases.md](releases.md)).
 

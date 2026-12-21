@@ -4,7 +4,7 @@
 use gix_hash::{Kind, ObjectId};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
@@ -18,13 +18,28 @@ pub struct FileVersion {
     pub hash: String,
 }
 
-pub fn hash_bytes(bytes: &[u8]) -> Result<String, String> {
+const HASH_CHUNK_BYTES: usize = 64 * 1024;
+
+fn hash_reader(mut reader: impl Read) -> Result<String, String> {
     let mut hasher = gix_hash::hasher(Kind::Sha1);
-    hasher.update(bytes);
+    let mut buffer = vec![0u8; HASH_CHUNK_BYTES];
+    loop {
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|error| format!("no se pudo leer el archivo: {error}"))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
     let id: ObjectId = hasher
         .try_finalize()
         .map_err(|error| format!("no se pudo calcular la huella de la nota: {error}"))?;
     Ok(id.to_hex().to_string())
+}
+
+pub fn hash_bytes(bytes: &[u8]) -> Result<String, String> {
+    hash_reader(bytes)
 }
 
 fn mtime_ms(metadata: &fs::Metadata) -> u64 {
@@ -49,9 +64,13 @@ pub fn file_version(path: &Path) -> Result<FileVersion, String> {
     if !metadata.is_file() {
         return Err(format!("no es un archivo: {}", path.display()));
     }
-    let bytes =
-        fs::read(path).map_err(|error| format!("no se puede leer {}: {error}", path.display()))?;
-    version_from_metadata(&bytes, &metadata)
+    let file =
+        File::open(path).map_err(|error| format!("no se puede leer {}: {error}", path.display()))?;
+    let hash = hash_reader(file).map_err(|error| format!("no se puede leer {}: {error}", path.display()))?;
+    Ok(FileVersion {
+        mtime_ms: mtime_ms(&metadata),
+        hash,
+    })
 }
 
 fn temp_path(target: &Path) -> Result<PathBuf, String> {
@@ -235,7 +254,6 @@ pub fn check_expected_version(path: &Path, expected: Option<&FileVersion>) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir =
@@ -397,5 +415,18 @@ mod tests {
             hash_bytes(b"").unwrap(),
             "da39a3ee5e6b4b0d3255bfef95601890afd80709"
         );
+    }
+
+    #[test]
+    fn file_version_streams_large_files_with_the_same_sha1() {
+        let dir = temp_dir("version-stream");
+        let target = dir.join("grande.capynote");
+        let bytes: Vec<u8> = (0..(3 * HASH_CHUNK_BYTES + 123))
+            .map(|index| (index.wrapping_mul(31) & 0xff) as u8)
+            .collect();
+        fs::write(&target, &bytes).unwrap();
+        let version = file_version(&target).unwrap();
+        assert_eq!(version.hash, hash_bytes(&bytes).unwrap());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

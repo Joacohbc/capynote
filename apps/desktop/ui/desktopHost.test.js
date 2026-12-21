@@ -253,6 +253,18 @@ describe("DesktopHost contract", () => {
     });
   });
 
+  it("stages restored draft assets under a safe name derived from name instead of the hex key", async () => {
+    const { host, invoke } = makeHost();
+    await host.openFile("/notas/una.capynote");
+    await host.drafts.restoreAsset({ key: "00000001-foto.png", name: "foto.png" });
+    await host.drafts.restoreAsset({ key: "00000002-foto.png", name: "foto.png" });
+    await host.drafts.restoreAsset({ key: "00000003-foto.png", name: "a:b?.png" });
+    const stageNames = invoke.mock.calls
+      .filter(([cmd]) => cmd === "stage_asset")
+      .map(([, , options]) => decodeURIComponent(options.headers.name));
+    expect(stageNames).toEqual(["foto.png", "foto.png", "a_b_.png"]);
+  });
+
   it("opens URLs through the host open_url command", async () => {
     const { host, invoke } = makeHost();
     await host.system.openUrl("https://example.com");

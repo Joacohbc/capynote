@@ -125,6 +125,7 @@ export default {
   "Escribir": "Type",
   "Borrar": "Delete",
   "Pegar": "Paste",
+  "Soltar": "Drop",
   "Tabla": "Table",
   "Divisor": "Divider",
   "Pie de imagen": "Caption",

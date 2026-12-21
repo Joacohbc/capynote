@@ -235,13 +235,11 @@ impl AppState {
     }
 
     /// Remembers a path confirmed by the native Save dialog (including its OS overwrite prompt),
-    /// so `prepare_save` may use the existing file's version as the expected one.
+    /// so `prepare_save` may use the existing file's version as the expected one. Only the exact
+    /// returned path is registered; never a normalized sibling that the dialog did not confirm.
     pub fn register_save_pick(&self, path: PathBuf) {
         if let Ok(mut confirmed) = self.confirmed_save_paths.lock() {
-            confirmed.insert(path.clone());
-            if let Ok(normalized) = normalize_note_save_path(&path.to_string_lossy()) {
-                confirmed.insert(normalized);
-            }
+            confirmed.insert(path);
         }
     }
 
@@ -252,8 +250,9 @@ impl AppState {
             .unwrap_or(false)
     }
 
-    /// Reads a file picked in the native media dialog after checking per-type size and available
-    /// memory through the injected probes.
+    /// Reads a file picked in the native media dialog after checking available memory through
+    /// the injected probes. Media size thresholds are warnings handled by the editor and never
+    /// block the host (format rule 5).
     pub fn read_picked_file(&self, path: &str) -> Result<Vec<u8>, String> {
         let target = validate_absolute_path(path)?;
         if !self.take_picked_path(&target) {
@@ -263,17 +262,6 @@ impl AppState {
             .map_err(|error| format!("no se puede leer {}: {error}", target.display()))?;
         if metadata.file_type().is_symlink() || !metadata.is_file() {
             return Err(format!("no es un archivo válido: {}", target.display()));
-        }
-        let name = target
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default();
-        let limit = capynote_core::media_limit_bytes(name);
-        if metadata.len() > limit {
-            return Err(format!(
-                "{name}: el archivo supera el tamaño permitido ({} MB)",
-                limit / (1024 * 1024)
-            ));
         }
         let memory_probe: MemoryFn<'_> = self.memory.as_ref();
         let (total, available) = memory_probe()?;
@@ -1800,7 +1788,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
     #[test]
-    fn read_picked_file_checks_media_size_and_memory() {
+    fn read_picked_file_accepts_large_files_and_checks_paths_and_memory() {
         let root = temp_root("picked");
         let state = permissive_state(&root);
         let big = root.join("grande.png");
@@ -1808,9 +1796,12 @@ mod tests {
             let file = fs::File::create(&big).unwrap();
             file.set_len(capynote_core::MAX_IMAGE_BYTES + 1).unwrap();
         }
-        state.register_picked_path(big.clone());
         let error = state.read_picked_file(big.to_str().unwrap()).unwrap_err();
-        assert!(error.contains("supera"), "{error}");
+        assert!(error.contains("elegido"), "{error}");
+
+        state.register_picked_path(big.clone());
+        let bytes = state.read_picked_file(big.to_str().unwrap()).unwrap();
+        assert_eq!(bytes.len() as u64, capynote_core::MAX_IMAGE_BYTES + 1);
         assert!(!state.take_picked_path(&big));
 
         let small = root.join("chica.png");
@@ -1823,6 +1814,17 @@ mod tests {
         low.register_picked_path(small.clone());
         let error = low.read_picked_file(small.to_str().unwrap()).unwrap_err();
         assert!(error.contains("memoria"), "{error}");
+        assert!(!low.take_picked_path(&small));
+
+        #[cfg(unix)]
+        {
+            let link = root.join("enlace.png");
+            std::os::unix::fs::symlink(&small, &link).unwrap();
+            state.register_picked_path(link.clone());
+            let error = state.read_picked_file(link.to_str().unwrap()).unwrap_err();
+            assert!(error.contains("válido"), "{error}");
+            assert!(!state.take_picked_path(&link));
+        }
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -1846,6 +1848,22 @@ mod tests {
         let saved = state.save_bytes(&doc.token, &replacement).unwrap();
         assert_eq!(saved.path, target.to_str().unwrap());
         assert_eq!(fs::read(&target).unwrap(), replacement);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn save_pick_registers_only_the_exact_path_returned_by_the_dialog() {
+        let root = temp_root("save-pick-exact");
+        let existing = root.join("existente.capynote");
+        fs::write(&existing, b"ajeno").unwrap();
+        let state = permissive_state(&root);
+        let doc = state.new_document().unwrap();
+        state.register_save_pick(root.join("existente"));
+        let error = state
+            .prepare_save(&doc.token, Some(existing.to_str().unwrap()), None)
+            .unwrap_err();
+        assert!(error.starts_with("ya existe"), "{error}");
+        assert_eq!(fs::read(&existing).unwrap(), b"ajeno");
         let _ = fs::remove_dir_all(&root);
     }
 

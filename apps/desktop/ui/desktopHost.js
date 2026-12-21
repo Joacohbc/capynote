@@ -55,6 +55,19 @@ function baseName(path) {
   return String(path ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
 }
 
+function safeStageName(name) {
+  const base = baseName(String(name ?? ""));
+  let cleaned = base
+    .replace(/[^A-Za-z0-9._-]/gu, "_")
+    .replace(/^\.+/, "")
+    .replace(/[. ]+$/g, "");
+  const stem = (cleaned.split(".")[0] ?? "").toUpperCase();
+  if (/^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9]|LPT[1-9])$/.test(stem)) {
+    cleaned = `asset-${cleaned}`;
+  }
+  return cleaned || "asset";
+}
+
 function isAbsolutePath(path) {
   return typeof path === "string" && (/^([A-Za-z]:[\\/]|[\\/])/.test(path));
 }
@@ -382,11 +395,11 @@ export function createDesktopHost({
       const token = await currentDraftToken();
       return invoke("draft_read", { token });
     },
-    async restoreAsset({ key } = {}) {
+    async restoreAsset({ key, name } = {}) {
       if (!key) return null;
       const draftToken = await currentDraftToken();
       const bytes = toBytes(await invoke("draft_asset_read", { token: draftToken, name: key }));
-      const staged = await stageAsset(key, bytes);
+      const staged = await stageAsset(safeStageName(name ?? key), bytes);
       return { stagedName: staged.stagedName, sizeBytes: staged.sizeBytes ?? bytes.byteLength };
     },
   };

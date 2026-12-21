@@ -152,10 +152,11 @@ export function createMemoryHost(options = {}) {
       async saveFile({ path, bytes, suggestedName }) {
         if (options.cancelSave) return { cancelled: true };
         const savedPath = path ?? suggestedName ?? "nota.capynote";
-        const saved = { path: savedPath, bytes };
+        const version = options.savedVersion ?? { mtimeMs: 2000 + calls.saves.length + 1, hash: "f".repeat(40) };
+        const saved = { path: savedPath, bytes, version };
         calls.saves.push(saved);
         currentFile = { path: savedPath, bytes };
-        return { path: savedPath };
+        return { path: savedPath, version };
       },
       async stageAsset({ name, bytes, blob }) {
         const data = blob ? new Uint8Array(await blob.arrayBuffer()) : toBytes(bytes);

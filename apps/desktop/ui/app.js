@@ -215,6 +215,7 @@ export function createDesktopApp({
   async function handleCloseRequested() {
     if (!(await confirmDiscard())) return;
     try {
+      await unmountEditor({ discard: true });
       await host.closeWindow?.();
     } catch (error) {
       notify(error?.message ?? error);
