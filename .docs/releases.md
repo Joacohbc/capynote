@@ -26,6 +26,7 @@ La matriz de `ci.yml` corre los mismos pasos en Linux, macOS y Windows para vali
 3. Que `packages/core-wasm/pkg/capynote_core_wasm_bg.wasm` no supere 300 KiB gzip con `node bench/wasm-size.mjs`.
 4. Que `sh -n install.sh && sh -n uninstall.sh && bash -n .github/scripts/set-version.sh` valide la sintaxis de los scripts en Linux.
 5. Que `cargo check -p capynote-desktop` compile el lado Rust de Tauri contra `tauri.conf.json`.
+6. Que dibujar, editar y guardar un diagrama funcione en Chrome con la red cortada (`pnpm --filter capynote-web test:offline`), solo en Linux ([testing.md §6](testing.md#6-web)).
 
 ## 3. Releases
 

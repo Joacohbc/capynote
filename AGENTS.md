@@ -42,6 +42,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Web app dev | `pnpm --filter capynote-web dev` (forward port 5173 with `devcontainer-cli access forward 5173`) |
 | Web app build | `pnpm --filter capynote-web build` |
 | Web app preview | `pnpm --filter capynote-web preview` (serves `apps/web/dist/`; forward port 4173) |
+| Offline browser test | `pnpm --filter capynote-web test:offline` (after the web build; needs Chrome, skipped locally without it) |
 | WASM bindings build | `pnpm --filter capynote-core-wasm build` (cargo wasm32 release + `wasm-bindgen --target web` + `wasm-opt -Oz` when binaryen 134+ is available; reports raw/gzip size) |
 | WASM bindings tests | `pnpm --filter capynote-core-wasm test` (after build; loads the wasm in Node) |
 | Desktop crate check/tests | `cargo check -p capynote-desktop` / `cargo test -p capynote-desktop` |

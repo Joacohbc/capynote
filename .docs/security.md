@@ -19,10 +19,10 @@ Usuario único, sin cuentas ni servidor. El riesgo está en los archivos que se 
 ## 2. Red
 
 - Ninguna petición después de cargar. CSP sin orígenes externos en escritorio y web.
-- `capynote.html` es un único archivo: script y estilo inline con hashes SHA-256 en la CSP, `'wasm-unsafe-eval'` para el WASM embebido y `worker-src blob:`; `connect-src 'none'`, `default-src 'none'` y sin orígenes externos. El WASM viaja como base64 en un `<template>` y se decodifica a `Uint8Array` recién al primer abrir; nunca se pide por red.
+- `capynote.html` es un único archivo: script y estilo inline con hashes SHA-256 en la CSP, `'wasm-unsafe-eval'` para el WASM embebido y `worker-src blob:`; `connect-src data:` y `font-src data:` para las fuentes incrustadas de Excalidraw, `default-src 'none'` y sin orígenes externos. El WASM viaja como base64 en un `<template>` y se decodifica a `Uint8Array` recién al primer abrir; nunca se pide por red.
 - Sitio estático servido por `http(s)`: CSP `default-src 'self'` con `'wasm-unsafe-eval'`, `worker-src 'self' blob:` y `connect-src 'self'`; el service worker solo cachea recursos del mismo origen (app shell) y nunca origina peticiones externas.
 - Escritorio: CSP en `apps/desktop/src-tauri/tauri.conf.json` con `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' blob: data:`, `media-src 'self' blob:`, `font-src 'self'`, `connect-src 'self' ipc: http://ipc.localhost`, `worker-src 'self' blob:`, `object-src 'none'`, `frame-src 'none'`, `base-uri 'none'` y `form-action 'none'`. La capacidad `apps/desktop/src-tauri/capabilities/default.json` solo concede `core:event:default`: los diálogos y el portapapeles se invocan desde Rust, la webview no tiene permisos de plugin y no hay plugin de shell.
-- Excalidraw sin colaboración, bibliotecas remotas, embebidos ni servicios externos.
+- Excalidraw sin colaboración, bibliotecas, embebidos, conversión desde Mermaid ni servicios externos: el código que pide fuentes a un CDN se quita al compilar ([D31](architecture.md#6-decisiones)) y una prueba en CI lo comprueba con la red cortada. Los enlaces de un dibujo se abren solo por el host y solo con `http`, `https` o `mailto`.
 
 ## 3. Archivos del usuario
 
