@@ -23,7 +23,6 @@ export default [
       "**/dist/**",
       "**/*.test.js",
       "**/pkg/**",
-      "packages/editor/src/testing/**",
     ],
   },
   ...svelte.configs["flat/base"],

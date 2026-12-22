@@ -1,12 +1,8 @@
 <script lang="ts">
   import type { ConfirmRequest, Translate } from "@/host.ts";
 
-  interface WarningRequest extends ConfirmRequest {
-    danger?: boolean;
-  }
-
   interface Props {
-    request?: WarningRequest | null;
+    request?: ConfirmRequest | null;
     t: Translate;
     onConfirm?: () => void;
     onCancel?: () => void;

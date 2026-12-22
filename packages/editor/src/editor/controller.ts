@@ -105,6 +105,7 @@ export type ChipAttachment = ChipInfo & { el: HTMLElement; paste?: undefined; li
 export interface PasteAttachment {
   el: HTMLElement;
   paste: true;
+  id?: undefined;
   n: number;
   name: string;
   caption: string;

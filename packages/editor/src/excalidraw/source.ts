@@ -22,7 +22,7 @@ export function sceneField(previous: Fields | null | undefined): Fields {
 }
 
 /** Source file of an Excalidraw chip this version can edit, or null. */
-export function sceneFile(item: ChipFields | null): AssociatedFile | null {
+export function sceneFile(item: ChipFields | null | undefined): AssociatedFile | null {
   const diagram = item?.extra?.diagram as Fields | null | undefined;
   if (diagram?.kind !== SCENE_KIND || diagram.version !== SCENE_VERSION) return null;
   if (!Array.isArray(item?.files)) return null;

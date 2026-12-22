@@ -21,3 +21,12 @@ export {
   isReadOnlyVersion,
   thresholdWarnings as modelThresholdWarnings,
 } from "@/doc.ts";
+
+export type * from "@/host.ts";
+export type { Core } from "@/core.ts";
+export type { Shortcuts } from "@/shortcuts.ts";
+
+export type NoteEditorInstance = Pick<
+  ReturnType<typeof import("@/NoteEditor.svelte").default>,
+  "saveNow" | "save" | "saveAs" | "insertFiles" | "isDirty" | "isDisposed" | "discard"
+>;
