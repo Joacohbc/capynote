@@ -9,6 +9,7 @@
     }
   },
   "include": [
-    "ui"
+    "ui",
+    "../../packages/editor/src/**/*.d.ts"
   ]
 }
