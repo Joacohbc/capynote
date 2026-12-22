@@ -890,6 +890,28 @@ describe("NoteEditor with a memory NoteHost", () => {
       });
     });
 
+    it("saves a drawing again when only its look changes", async () => {
+      const { exportScene } = fakeScene();
+      const { target, root } = await openEditor();
+      target.querySelector('button[title="Dibujar un diagrama"]').click();
+      const dialog = await openedScene(target);
+      const select = dialog.querySelector("select");
+      expect(select.value).toBe("light");
+      button(dialog, "Aplicar").click();
+      const chip = await waitFor(() => root.querySelector(".nchip"), "chip");
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1, button: 2 }));
+      excalidrawRender.mountScene.mockClear();
+      button(await waitFor(() => target.querySelector(".subbar"), "subbar"), "Editar diagrama").click();
+      const again = await openedScene(target);
+      const look = again.querySelector("select");
+      look.value = "dark";
+      look.dispatchEvent(new Event("change", { bubbles: true }));
+      flushSync();
+      button(again, "Aplicar").click();
+      await waitFor(() => exportScene.mock.calls.length === 2, "second export");
+      expect(exportScene.mock.calls).toEqual([["light"], ["dark"]]);
+    });
+
     describe("inserting Mermaid in the drawing", () => {
       async function openInsert(insertMermaid) {
         const scene = fakeScene();
