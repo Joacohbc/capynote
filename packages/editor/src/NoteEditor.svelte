@@ -69,7 +69,7 @@
   let historyStatus = $state(null);
   let historyError = $state("");
   let pendingConfirm = $state(null);
-  let preview = $state(null);
+  let preview = $state.raw(null);
   let player = $state(null);
   let attachmentItems = $state([]);
   let attachmentUrls = $state({});
@@ -1288,8 +1288,12 @@
       mode="preview"
       item={preview}
       url={preview.url}
+      {readOnly}
       t={tr}
       onCopyImage={canCopyImage() ? () => copyImage(preview) : null}
+      onOpen={() => editorRef?.openChip(preview.el)}
+      onAnnotate={preview.extra?.diagram ? null : () => annotate(preview)}
+      onEditDiagram={mermaidCode(preview.extra) === null ? null : () => editDiagram(preview)}
       onHoverStart={() => editorRef?.holdPreview()}
       onHoverEnd={() => editorRef?.releasePreview()}
     />

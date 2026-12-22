@@ -26,6 +26,8 @@ Desde el PR #22 de capy (2026-12-21) capy consume `crates/capynote-core`, `crate
 
 S4 no agrega dependencias externas: `packages/editor` depende del paquete del workspace `capynote-core-wasm` y usa las versiones de Svelte, Vite, Vitest y happy-dom ya registradas en §2. S5 tampoco agrega dependencias externas: `apps/web` usa esos mismos paquetes y los del workspace `capynote-editor` y `capynote-core-wasm`; el service worker, el manifiesto y los iconos son propios.
 
+Los iconos `copy`, `open` y `pencil` de `packages/editor/src/Icon.svelte` adaptan la geometría de Lucide (licencia ISC, © Lucide Contributors; `pencil` deriva de Feather, MIT, © Cole Bemis).
+
 ## 1.2 Dependencias agregadas en N5
 
 Mermaid no declara dependencias de terceros en tiempo de ejecución; su `THIRD_PARTY_NOTICES` reconoce código adaptado de `@braintree/sanitize-url` (Braintree) y `mermaid-ascii` (Alexander Grooff), ambos MIT. Se carga solo al pegar o editar un diagrama.
