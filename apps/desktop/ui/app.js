@@ -4,7 +4,7 @@
 // changes and shows host notices.
 
 import { flushSync, mount, unmount } from "svelte";
-import { NoteEditor, createShortcuts, defaultCore, followFonts, followLanguage, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
+import { NoteEditor, createShortcuts, defaultCore, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
 import "./style.css";
 
 /** Sets the editor UI language from the system locale; exported so the entry point and tests share it. */
@@ -54,6 +54,7 @@ export function createDesktopApp({
   let updateInstalling = false;
   let stopLanguage = null;
   let stopFonts = null;
+  let stopTheme = null;
   const systemLang = host.lang ?? host.system?.lang ?? getLang();
   const shortcuts = createShortcuts(host.preferences);
 
@@ -419,6 +420,7 @@ export function createDesktopApp({
       if (disposed) return;
       stopLanguage = followLanguage(host.preferences, { systemLang: () => systemLang, onLanguage });
       stopFonts = followFonts(host.preferences);
+      stopTheme = followTheme(host.preferences);
     } else {
       await onLanguage(systemLang);
     }
@@ -448,6 +450,8 @@ export function createDesktopApp({
     stopLanguage = null;
     stopFonts?.();
     stopFonts = null;
+    stopTheme?.();
+    stopTheme = null;
     if (updateTimeout != null) clearTimeout(updateTimeout);
     if (updateInterval != null) clearInterval(updateInterval);
     updateTimeout = null;

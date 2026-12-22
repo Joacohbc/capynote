@@ -5,12 +5,13 @@ import { LOOKS } from "@/excalidraw/look.js";
 import { fontStack } from "@/fonts.js";
 import { LANGUAGES, getLang, resolveLang, setLang } from "@/i18n.js";
 import { isPlainObject } from "@/shortcuts.js";
+import { THEMES } from "@/themes.js";
 
 const LANGUAGE_IDS = new Set(LANGUAGES.map((language) => language.id));
 
 const isFont = (value) => value === null || fontStack(value, "") !== null;
 
-const THEMES = ["light", "dark"];
+const DRAWING_THEMES = ["light", "dark"];
 const isOneOf = (options) => (value) => value === null || options.includes(value);
 
 const KNOWN = {
@@ -21,7 +22,10 @@ const KNOWN = {
   bodyFont: { initial: null, isValid: isFont },
   codeFont: { initial: null, isValid: isFont },
   // The last choices made in the drawing editor.
-  drawingTheme: { initial: null, isValid: isOneOf(THEMES) },
+  drawingTheme: { initial: null, isValid: isOneOf(DRAWING_THEMES) },
+  // No value is the dark theme; the colors are checked when they are used.
+  theme: { initial: null, isValid: isOneOf(THEMES) },
+  themeColors: { initial: null, isValid: (value) => value === null || isPlainObject(value) },
   drawingLook: { initial: null, isValid: isOneOf(LOOKS.map((look) => look.id)) },
   shortcuts: { initial: null, isValid: (value) => value === null || isPlainObject(value) },
 };

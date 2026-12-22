@@ -4,6 +4,7 @@
   import { LANGUAGES, t } from "@/i18n.js";
   import FontPreference from "@/FontPreference.svelte";
   import ShortcutsPreference from "@/ShortcutsPreference.svelte";
+  import ThemePreference from "@/ThemePreference.svelte";
 
   const CODE_SAMPLE = 'if (a !== 0) return ["O0", "l1I"];';
 
@@ -94,6 +95,7 @@
           {/each}
         </select>
       </div>
+      <ThemePreference {preferences} onChange={(key, setting) => { void update(key, setting); }} />
       <FontPreference
         bind:this={bodyRow}
         preference="bodyFont"
