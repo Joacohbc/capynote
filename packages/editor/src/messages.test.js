@@ -31,7 +31,7 @@ function rustTexts() {
     .filter((path) => !/[\\/](tests|examples|benches)[\\/]/.test(path) && !path.endsWith("locale.rs"));
   const found = new Map();
   for (const path of sources) {
-    const code = readFileSync(path, "utf8").split("#[cfg(test)]\nmod tests")[0].replace(/^\s*\/\/.*$/gm, "");
+    const code = readFileSync(path, "utf8").replaceAll("\r\n", "\n").split("#[cfg(test)]\nmod tests")[0].replace(/^\s*\/\/.*$/gm, "");
     for (const [, text] of code.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) {
       if (!text.includes(" ") || !/\p{L}{3}/u.test(text) || NOT_SHOWN.has(text)) continue;
       found.set(text, relative(ROOT, path));
