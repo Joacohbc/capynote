@@ -1,10 +1,11 @@
 <script>
   import { onMount, tick } from "svelte";
+  import { areaFromDrag, blockSize, cropLayers, editedBase } from "@/annotate/edits.js";
   import {
     LINE_HEIGHT,
     MAX_TEXT_LENGTH,
     TEXT_FONT,
-    createLayerHistory,
+    createAnnotationHistory,
     drawLayers,
     extendStroke,
     layerAt,
@@ -24,14 +25,14 @@
     ["--cn-ink-white", t("Blanco")],
   ];
   // svelte-ignore state_referenced_locally
-  const TOOLS = [["arrow", t("Flecha")], ["rect", t("Rectángulo")], ["pen", t("Lápiz")], ["text", t("Texto")], ["erase", t("Borrar trazo")]];
+  const TOOLS = [["arrow", t("Flecha")], ["rect", t("Rectángulo")], ["pen", t("Lápiz")], ["text", t("Texto")], ["pixelate", t("Pixelar")], ["crop", t("Recortar")], ["erase", t("Borrar trazo")]];
   const MAX_ZOOM = 3;
   const PICK_TOLERANCE = 6;
   const TEXT_SIZE_PER_WIDTH = 6;
 
   // The editor mounts once per image, so its props are only read as initial values.
   // svelte-ignore state_referenced_locally
-  const history = createLayerHistory(layers);
+  const history = createAnnotationHistory({ layers, edits: [] });
   // svelte-ignore state_referenced_locally
   const unit = Math.max(1, Math.max(width, height) / 400);
   // svelte-ignore state_referenced_locally
@@ -48,6 +49,10 @@
   // Text being typed: a text layer plus the index of the layer it replaces, or -1 when it is new.
   let draft = $state(null);
   let input = $state();
+  // The image with its pixelated areas and crops; layers use its coordinates.
+  // svelte-ignore state_referenced_locally
+  let base = { image, width, height };
+  let baseEdits = history.state.edits;
   let backdrop = null;
   let scale = $state(1);
   let origin = $state({ x: 0, y: 0 });
@@ -76,29 +81,50 @@
   }
 
   function fit() {
-    scale = Math.min(MAX_ZOOM, stage.clientWidth / width, stage.clientHeight / height);
+    scale = Math.min(MAX_ZOOM, stage.clientWidth / base.width, stage.clientHeight / base.height);
     const ratio = window.devicePixelRatio || 1;
-    canvas.style.width = `${width * scale}px`;
-    canvas.style.height = `${height * scale}px`;
+    canvas.style.width = `${base.width * scale}px`;
+    canvas.style.height = `${base.height * scale}px`;
     origin = { x: canvas.offsetLeft, y: canvas.offsetTop };
-    canvas.width = Math.max(1, Math.round(width * scale * ratio));
-    canvas.height = Math.max(1, Math.round(height * scale * ratio));
+    canvas.width = Math.max(1, Math.round(base.width * scale * ratio));
+    canvas.height = Math.max(1, Math.round(base.height * scale * ratio));
     // Scaling a photo on every pointer move is slow, so it is scaled once per size.
     backdrop = canvas.ownerDocument.createElement("canvas");
     backdrop.width = canvas.width;
     backdrop.height = canvas.height;
-    backdrop.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    backdrop.getContext("2d").drawImage(base.image, 0, 0, canvas.width, canvas.height);
     draw();
   }
 
   function draw() {
+    const { width, height } = base;
     const context = canvas.getContext("2d");
     context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     context.clearRect(0, 0, width, height);
     context.drawImage(backdrop, 0, 0, width, height);
-    const shown = draft ? history.layers.filter((_, index) => index !== draft.index) : history.layers;
-    const pending = drag ? pendingLayer() : null;
+    const shown = draft ? history.state.layers.filter((_, index) => index !== draft.index) : history.state.layers;
+    const pending = drag && !isAreaTool() ? pendingLayer() : null;
     drawLayers(context, pending ? [...shown, pending] : shown);
+    if (drag && isAreaTool()) drawArea(context);
+  }
+
+  const isAreaTool = () => tool === "pixelate" || tool === "crop";
+
+  function drawArea(context) {
+    const area = areaFromDrag(drag.from, drag.to, base);
+    if (!area) return;
+    context.save();
+    context.strokeStyle = getComputedStyle(dialog).getPropertyValue("--cn-accent").trim();
+    context.lineWidth = 2 / scale;
+    context.setLineDash([6 / scale, 4 / scale]);
+    context.strokeRect(area.x, area.y, area.w, area.h);
+    context.restore();
+  }
+
+  function editArea(area) {
+    const { layers: current, edits } = history.state;
+    if (tool === "pixelate") return push({ layers: current, edits: [...edits, { type: "pixelate", ...area, block: blockSize(area, unit) }] });
+    push({ layers: cropLayers(canvas.getContext("2d"), current, area), edits: [...edits, { type: "crop", ...area }] });
   }
 
   function pendingLayer() {
@@ -108,8 +134,8 @@
 
   async function openText(point) {
     const context = canvas.getContext("2d");
-    const index = layerAt(context, history.layers, point, PICK_TOLERANCE / scale);
-    const existing = history.layers[index];
+    const index = layerAt(context, history.state.layers, point, PICK_TOLERANCE / scale);
+    const existing = history.state.layers[index];
     const size = stroke * TEXT_SIZE_PER_WIDTH;
     draft = existing?.type === "text"
       ? { index, layer: existing, text: existing.text }
@@ -131,7 +157,7 @@
     draft = null;
     if (text === (layer.text ?? "")) return refresh();
     const next = text ? [{ ...layer, text }] : [];
-    push(index < 0 ? [...history.layers, ...next] : history.layers.toSpliced(index, 1, ...next));
+    pushLayers(index < 0 ? [...history.state.layers, ...next] : history.state.layers.toSpliced(index, 1, ...next));
   }
 
   function cancelText() {
@@ -165,7 +191,12 @@
   function refresh() {
     undoable = { canUndo: history.canUndo, canRedo: history.canRedo };
     onDirty(history.dirty);
-    draw();
+    if (history.state.edits === baseEdits) draw();
+    else {
+      baseEdits = history.state.edits;
+      base = editedBase({ image, width, height }, baseEdits);
+      fit();
+    }
     // A focused button that becomes disabled would send the next shortcut to the page behind.
     dialog.focus();
   }
@@ -174,6 +205,8 @@
     history.push(next);
     refresh();
   }
+
+  const pushLayers = (next) => push({ ...history.state, layers: next });
 
   function undo() {
     history.undo();
@@ -189,8 +222,8 @@
     const box = canvas.getBoundingClientRect();
     const clamp = (value, max) => Math.max(0, Math.min(max, value));
     return {
-      x: clamp(((event.clientX - box.left) / box.width) * width, width),
-      y: clamp(((event.clientY - box.top) / box.height) * height, height),
+      x: clamp(((event.clientX - box.left) / box.width) * base.width, base.width),
+      y: clamp(((event.clientY - box.top) / box.height) * base.height, base.height),
     };
   }
 
@@ -200,8 +233,8 @@
     const point = pointOf(event);
     if (tool === "text") return openText(point);
     if (tool === "erase") {
-      const index = layerAt(canvas.getContext("2d"), history.layers, point, PICK_TOLERANCE / scale);
-      if (index >= 0) push(history.layers.toSpliced(index, 1));
+      const index = layerAt(canvas.getContext("2d"), history.state.layers, point, PICK_TOLERANCE / scale);
+      if (index >= 0) pushLayers(history.state.layers.toSpliced(index, 1));
       return;
     }
     canvas.setPointerCapture(event.pointerId);
@@ -223,9 +256,11 @@
   function onPointerUp(event) {
     if (!drag) return;
     drag.to = pointOf(event);
-    const shape = pendingLayer();
+    const area = isAreaTool() ? areaFromDrag(drag.from, drag.to, base) : null;
+    const shape = isAreaTool() ? null : pendingLayer();
     drag = null;
-    if (shape) push([...history.layers, shape]);
+    if (area) editArea(area);
+    else if (shape) pushLayers([...history.state.layers, shape]);
     else draw();
   }
 
@@ -235,7 +270,7 @@
   }
 
   function apply() {
-    if (!busy) onApply(history.layers, history.dirty);
+    if (!busy) onApply(history.state, history.dirty);
   }
 
   function keepFocusInside(event) {

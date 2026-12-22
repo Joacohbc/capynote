@@ -35,9 +35,9 @@ export async function decodeImage({ bytes, type, width = 0, height = 0 }, env = 
   }
 }
 
-export async function canvasToPng(canvas) {
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("the image could not be encoded as PNG");
+export async function encodeCanvas(canvas, type = "image/png", quality = undefined) {
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  if (!blob) throw new Error("the image could not be encoded");
   return blob;
 }
 
@@ -49,5 +49,5 @@ export async function toPngBlob(source, env = {}) {
   canvas.width = width;
   canvas.height = height;
   canvas.getContext("2d").drawImage(image, 0, 0, width, height);
-  return canvasToPng(canvas);
+  return encodeCanvas(canvas);
 }

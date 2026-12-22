@@ -117,7 +117,7 @@
   export function commitCaption() { controller?.commitCaption(); }
   export function removeChip() { controller?.removeChip(); }
   export function replaceChipImage(...args) { return controller?.replaceChipImage(...args) ?? false; }
-  export function confirmFile(...args) { return controller?.confirmFile(...args) ?? false; }
+  export function confirmFiles(...args) { return controller?.confirmFiles(...args) ?? false; }
   export function selectedChip() { return controller?.selectedChip() ?? null; }
   export function holdPreview() { controller?.holdPreview(); }
   export function releasePreview() { controller?.releasePreview(); }

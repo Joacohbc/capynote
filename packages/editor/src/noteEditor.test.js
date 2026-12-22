@@ -402,13 +402,13 @@ describe("NoteEditor with a memory NoteHost", () => {
     const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent === label);
     const pointer = (node, type, clientX, clientY) => node.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY }));
 
-    async function openAnnotator() {
+    async function openAnnotator(options = {}) {
       vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function load() { queueMicrotask(() => this.onload?.()); });
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({ fillStyle: "#ff0000" }, { get: (o, k) => o[k] ?? (() => ({ width: 10 })), set: () => true }));
-      vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((resolve) => resolve(new Blob(["flat"])));
+      vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((resolve, type) => resolve(new Blob(["flat"], { type })));
       vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 640, height: 400 });
       HTMLCanvasElement.prototype.setPointerCapture ??= () => {};
-      const host = createMemoryHost({ file: fixtureFile("v3-text") });
+      const host = createMemoryHost({ file: fixtureFile("v3-text"), ...options });
       host.queuePick([{ name: "foto.jpg", bytes: new Uint8Array([1, 2, 3]) }]);
       const dirty = [];
       const { target, component } = mountEditor(host, { onDirtyChange: (value) => dirty.push(value) });
@@ -480,6 +480,26 @@ describe("NoteEditor with a memory NoteHost", () => {
       key(await area(), "s", { ctrlKey: true });
       const chip = await waitFor(() => target.querySelector('.doc .nchip[data-asset="foto.png"]'), "annotated chip");
       expect(JSON.parse(chip.dataset.extra).annotation.layers).toMatchObject([{ type: "text", x: 50, text: "hola" }]);
+    });
+
+    it.each([[false, 0], [true, 1]])("asks before replacing the original and mentions checkpoints only if there are any (%s)", async (history, mentions) => {
+      const { target, annotator, draw } = await openAnnotator(history ? { features: { history: true }, history: createFakeHistory() } : {});
+      button(annotator, "Pixelar").click();
+      await tick();
+      draw();
+      await tick();
+      const ask = async () => {
+        button(annotator, "Aplicar").click();
+        return waitFor(() => target.querySelector('[role="alertdialog"]'), "confirmation");
+      };
+      const dialog = await ask();
+      expect(dialog.textContent.match(/checkpoints anteriores/g) ?? []).toHaveLength(mentions);
+      button(dialog, "Seguir anotando").click();
+      await waitFor(() => !target.querySelector('[role="alertdialog"]') && !button(annotator, "Aplicar").disabled, "resumed annotator");
+      const before = target.querySelector(".doc .nchip").dataset.staged;
+      button(await ask(), "Reemplazar").click();
+      const chip = await waitFor(() => target.querySelector(`.doc .nchip:not([data-staged="${before}"])`), "replaced image");
+      expect([chip.dataset.asset, chip.dataset.files, chip.dataset.extra]).toEqual(["foto.jpg", undefined, undefined]);
     });
 
     it("counts drawn annotations as unsaved work and asks before discarding them", async () => {

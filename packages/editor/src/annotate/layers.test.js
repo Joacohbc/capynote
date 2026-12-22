@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLayerHistory, drawLayers, editableLayers, extendStroke, layerAt, originalFile, shapeFromDrag } from "@/annotate/layers.js";
+import { createAnnotationHistory, drawLayers, editableLayers, extendStroke, layerAt, layerBounds, moveLayer, originalFile, shapeFromDrag } from "@/annotate/layers.js";
 
 const style = { color: "#ff0000", width: 4 };
 const arrow = { type: "arrow", x1: 0, y1: 0, x2: 100, y2: 0, ...style };
@@ -66,6 +66,14 @@ it("hits pen strokes, single dots and the box of a text", () => {
   expect(layerAt(measuring, [text], { x: 60, y: 30 }, 0)).toBe(-1);
 });
 
+it("moves every kind of layer together with its bounds", () => {
+  for (const layer of [arrow, rect, pen, text]) {
+    const before = layerBounds(measuring, layer);
+    const after = layerBounds(measuring, moveLayer(layer, -3, 5));
+    expect(after).toEqual({ left: before.left - 3, top: before.top + 5, right: before.right - 3, bottom: before.bottom + 5 });
+  }
+});
+
 it("samples pen strokes by distance", () => {
   const points = [];
   for (const x of [1.04, 1.5, 3.26]) extendStroke(points, { x, y: 2 }, 1);
@@ -98,17 +106,17 @@ it("draws each line of a text on its own baseline and a dot for a single point",
 
 it("undoes, redoes, drops the redo branch and knows when nothing changed", () => {
   const initial = [arrow];
-  const history = createLayerHistory(initial);
+  const history = createAnnotationHistory(initial);
   history.push([arrow, rect]);
   expect(history.dirty).toBe(true);
   history.undo();
-  expect([history.layers, history.dirty, history.canUndo, history.canRedo]).toEqual([initial, false, false, true]);
+  expect([history.state, history.dirty, history.canUndo, history.canRedo]).toEqual([initial, false, false, true]);
   history.redo();
-  expect(history.layers).toHaveLength(2);
+  expect(history.state).toHaveLength(2);
   history.undo();
   history.push([]);
   expect(history.canRedo).toBe(false);
   history.undo();
   history.undo();
-  expect(history.layers).toBe(initial);
+  expect(history.state).toBe(initial);
 });

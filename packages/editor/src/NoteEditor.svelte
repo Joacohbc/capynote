@@ -655,12 +655,29 @@
     if (discard) closeAnnotator();
   }
 
-  async function applyAnnotation(layers, changed) {
+  /** Pixelating and cropping replace the original, but history keeps every earlier version. */
+  function confirmReplacingOriginal() {
+    const hasCheckpoints = historyAvailable ? historyStatus?.total > 0 : Boolean(bundle);
+    return askConfirm({
+      kind: "replaceOriginal",
+      message: tr("¿Reemplazar la imagen original?"),
+      detail: [
+        tr("Lo pixelado o recortado no se podrá recuperar desde esta imagen."),
+        ...(hasCheckpoints ? [tr("Los checkpoints anteriores de la nota todavía contienen la imagen original.")] : []),
+      ].join("\n"),
+      action: tr("Reemplazar"),
+      cancel: tr("Seguir anotando"),
+      danger: true,
+    });
+  }
+
+  async function applyAnnotation(state, changed) {
     if (!changed) return closeAnnotator();
     annotationBusy = true;
     try {
+      if (state.edits.length && !(await confirmReplacingOriginal())) return;
       const session = annotating;
-      const image = await annotateTools.annotatedImage(session, layers, { stageFile, confirmFile: editorRef.confirmFile });
+      const image = await annotateTools.annotatedImage(session, state, { stageFile, confirmFiles: editorRef.confirmFiles });
       if (disposed || !image) return;
       if (!editorRef.replaceChipImage(session.item.el, image)) throw new Error("the chip is gone");
       closeAnnotator();
