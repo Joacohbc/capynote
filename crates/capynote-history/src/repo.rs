@@ -58,7 +58,7 @@ pub struct JumpedSummary {
     pub assets: Vec<JumpedAssetSummary>,
 }
 
-/// Asset handed to [`checkpoint_prepared`]: `bytes` is `Some` only when the host could not reuse
+/// Asset handed to [`checkpoint_prepared_with_trailers`]: `bytes` is `Some` only when the host could not reuse
 /// an existing blob object, so unchanged assets are neither re-read nor re-hashed under a lock.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedCheckpointAsset {
@@ -525,8 +525,30 @@ pub fn checkpoint_with_trailers(
     commit_tree_checkpoint(repo, new_tree, message, trailers, clock_ms)
 }
 
-/// Checkpoint whose assets carry precomputed blob ids; assets with `bytes: None` reuse blob
-/// objects already present in the repository without hashing them again.
+/// Content of a checkpoint whose assets carry precomputed blob ids.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PreparedCheckpoint<'a> {
+    pub markdown: &'a str,
+    pub doc_json: &'a str,
+    pub title: &'a str,
+    pub message: &'a str,
+    pub trailers: &'a [Trailer],
+    pub assets: &'a [PreparedCheckpointAsset],
+}
+
+/// Checkpoint with structured trailers; assets with `bytes: None` reuse blob objects already
+/// present in the repository without hashing them again.
+pub fn checkpoint_prepared_with_trailers(
+    repo: &mut Repository,
+    input: PreparedCheckpoint,
+    clock_ms: u64,
+) -> Result<Option<String>, String> {
+    let new_tree =
+        build_tree_from_prepared(&mut repo.objects, input.markdown, input.doc_json, input.title, input.assets)?;
+    commit_tree_checkpoint(repo, new_tree, input.message, input.trailers, clock_ms)
+}
+
+/// [`checkpoint_prepared_with_trailers`] without trailers.
 pub fn checkpoint_prepared(
     repo: &mut Repository,
     markdown: &str,
@@ -536,8 +558,8 @@ pub fn checkpoint_prepared(
     assets: &[PreparedCheckpointAsset],
     clock_ms: u64,
 ) -> Result<Option<String>, String> {
-    let new_tree = build_tree_from_prepared(&mut repo.objects, markdown, doc_json, title, assets)?;
-    commit_tree_checkpoint(repo, new_tree, message, &[], clock_ms)
+    let input = PreparedCheckpoint { markdown, doc_json, title, message, trailers: &[], assets };
+    checkpoint_prepared_with_trailers(repo, input, clock_ms)
 }
 
 pub fn status(repo: &Repository) -> Status {

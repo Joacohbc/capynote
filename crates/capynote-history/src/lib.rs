@@ -23,10 +23,10 @@ pub use gix_hash::ObjectId;
 pub use gix_object::Kind as ObjectKind;
 pub use pack::ExportStats;
 pub use repo::{
-    blob_oid, checkpoint, checkpoint_prepared, checkpoint_with_trailers, export_bundle,
-    export_bundle_with_stats, format_commit_message, import_bundle, jump, jump_with, status, trim,
+    blob_oid, checkpoint, checkpoint_prepared, checkpoint_prepared_with_trailers,
+    checkpoint_with_trailers, export_bundle, export_bundle_with_stats, format_commit_message, import_bundle, jump, jump_with, status, trim,
     CheckpointAsset, CheckpointFiles, Commit, JumpedAssetSummary, JumpedFiles, JumpedSummary,
-    PreparedCheckpointAsset, Repository, Status,
+    PreparedCheckpoint, PreparedCheckpointAsset, Repository, Status,
 };
 pub use trailers::{format_trailers, format_message, parse_trailers, Trailer};
 

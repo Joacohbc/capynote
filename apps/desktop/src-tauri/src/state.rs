@@ -13,7 +13,7 @@ use crate::resources::{
     session_dir, validate_absolute_path, validate_archive_asset_name, validate_plain_name, validate_token,
     InodeFn, MemoryFn, SpaceFn,
 };
-use capynote_history::{self as history, CheckpointAsset, Repository, Status};
+use capynote_history::{self as history, CheckpointAsset, Repository, Status, Trailer};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -162,6 +162,8 @@ pub struct CheckpointInput {
     pub title: String,
     #[serde(default)]
     pub assets: Vec<CheckpointAssetInput>,
+    #[serde(default)]
+    pub trailers: Vec<Trailer>,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
@@ -825,13 +827,16 @@ impl AppState {
             .repo
             .as_mut()
             .ok_or_else(|| "el historial no está disponible".to_string())?;
-        history::checkpoint_prepared(
+        history::checkpoint_prepared_with_trailers(
             repo,
-            &input.markdown,
-            &input.doc_json,
-            &input.title,
-            &input.message,
-            &prepared,
+            history::PreparedCheckpoint {
+                markdown: &input.markdown,
+                doc_json: &input.doc_json,
+                title: &input.title,
+                message: &input.message,
+                trailers: &input.trailers,
+                assets: &prepared,
+            },
             clock,
         )?;
         for (staged, entry) in cache_updates {
@@ -1130,6 +1135,7 @@ mod tests {
             .history_checkpoint(
                 &doc.token,
                 CheckpointInput {
+                    trailers: vec![Trailer { key: "Asset".into(), value: "c1".into() }],
                     message: "Primera".into(),
                     clock_ms: Some(1_700_000_000_000),
                     markdown: "# Uno\n".into(),
@@ -1144,6 +1150,7 @@ mod tests {
             .unwrap();
         assert_eq!(status.total, 1);
         let first = status.commits[0].id.clone();
+        assert_eq!(status.commits[0].trailers[0].value, "c1");
         assert_eq!(status.commits[0].message, "Primera");
         let second = state
             .history_checkpoint(
@@ -1155,6 +1162,7 @@ mod tests {
                     doc_json: r#"{"version":3,"title":"Dos","blocks":[]}"#.into(),
                     title: "Dos".into(),
                     assets: vec![],
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -1600,6 +1608,7 @@ mod tests {
                         name: "01-foto.png".into(),
                         staged_name: Some(staged.staged_name.clone()),
                     }],
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -1614,6 +1623,7 @@ mod tests {
                     doc_json: r#"{"version":3,"title":"Dos","blocks":[]}"#.into(),
                     title: "Dos".into(),
                     assets: vec![],
+                    ..Default::default()
                 },
             )
             .unwrap()
