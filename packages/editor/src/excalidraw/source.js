@@ -4,7 +4,12 @@ import { SOURCE_ROLE, mermaidCode } from "@/mermaid/source.js";
 export const SCENE_KIND = "excalidraw";
 export const SCENE_VERSION = 1;
 
-export const sceneField = (previous) => ({ ...previous, kind: SCENE_KIND, version: SCENE_VERSION });
+/** Scene field of a chip, without the code of the Mermaid diagram it replaces. */
+export function sceneField(previous) {
+  const kept = { ...previous, kind: SCENE_KIND, version: SCENE_VERSION };
+  if (mermaidCode({ diagram: previous }) !== null) delete kept.code;
+  return kept;
+}
 
 /** Source file of an Excalidraw chip this version can edit, or null. */
 export function sceneFile(item) {

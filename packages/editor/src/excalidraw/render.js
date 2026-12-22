@@ -1,8 +1,13 @@
 // The only module that touches React and the Excalidraw package.
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { Excalidraw, MainMenu, exportToSvg, restore, serializeAsJSON } from "@excalidraw/excalidraw";
+import { Excalidraw, MainMenu, convertToExcalidrawElements, exportToSvg, restore, serializeAsJSON } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
+import { mermaidSkeletons } from "@/excalidraw/fromMermaid.js";
+
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  window.EXCALIDRAW_ASSET_PATH = new URL("./", document.baseURI).href;
+}
 
 const CANVAS_ACTIONS = {
   loadScene: false,
@@ -25,11 +30,7 @@ function localScene(elements, appState, files) {
   return JSON.stringify(scene, null, 2);
 }
 
-async function exportScene(api) {
-  if (!api) throw new Error("Excalidraw is not ready");
-  const elements = api.getSceneElements().filter((element) => !element.isDeleted);
-  const appState = api.getAppState();
-  const files = api.getFiles();
+async function exportParts(elements, appState, files) {
   const svg = await exportToSvg({
     elements,
     appState: {
@@ -43,9 +44,31 @@ async function exportScene(api) {
   return {
     svg: new XMLSerializer().serializeToString(svg),
     scene: localScene(elements, appState, files),
-    width: Number(svg.getAttribute("width")) || 0,
-    height: Number(svg.getAttribute("height")) || 0,
+    width: Math.round(Number(svg.getAttribute("width"))) || 0,
+    height: Math.round(Number(svg.getAttribute("height"))) || 0,
   };
+}
+
+async function exportScene(api) {
+  if (!api) throw new Error("Excalidraw is not ready");
+  const elements = api.getSceneElements().filter((element) => !element.isDeleted);
+  const appState = api.getAppState();
+  const files = api.getFiles();
+  return exportParts(elements, appState, files);
+}
+
+/** Scene with the shapes of a Mermaid SVG. */
+export function sceneFromMermaid(svg) {
+  const elements = convertToExcalidrawElements(mermaidSkeletons(svg));
+  return { type: "excalidraw", version: 2, source: "capynote", elements, appState: {}, files: {} };
+}
+
+/** Exports a stored scene without mounting React, forcing light colors on a white background. */
+export async function exportStoredScene(scene) {
+  const restored = restore(scene, null, null);
+  const elements = restored.elements.filter((element) => !element.isDeleted);
+  const appState = { ...restored.appState, theme: "light", viewBackgroundColor: "#ffffff" };
+  return exportParts(elements, appState, restored.files);
 }
 
 const VOLATILE_ELEMENT_FIELDS = new Set(["version", "versionNonce", "updated"]);
@@ -90,7 +113,6 @@ function initialData(scene) {
 }
 
 export async function mountScene(element, { theme, lang, scene = null, onDirty = () => {}, onOpenLink = () => {} }) {
-  window.EXCALIDRAW_ASSET_PATH = new URL("./", document.baseURI).href;
   let api = null;
   let baseline = null;
   let dirty = false;

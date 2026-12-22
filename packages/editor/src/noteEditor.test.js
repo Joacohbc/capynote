@@ -10,8 +10,8 @@ import { setLang, t } from "@/i18n.js";
 import NoteEditor from "@/NoteEditor.svelte";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.js";
 
-const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn() }));
-vi.mock("@/excalidraw/render.js", () => ({ mountScene: excalidrawRender.mountScene }));
+const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn(), exportStoredScene: vi.fn(), sceneFromMermaid: vi.fn() }));
+vi.mock("@/excalidraw/render.js", () => excalidrawRender);
 
 const packageDir = join(import.meta.dirname, "..");
 const fixturesDir = join(packageDir, "../../crates/capynote-core/tests/fixtures");
@@ -433,6 +433,8 @@ describe("NoteEditor with a memory NoteHost", () => {
         return [...target.querySelectorAll("button")].map((b) => b.title);
       };
       expect(await labels({ onEditDiagram() {} })).toEqual(["Copiar imagen", "Abrir", "Editar diagrama"]);
+      expect(await labels({ onEditDiagram() {}, onConvertDiagram() {} })).toEqual(["Copiar imagen", "Abrir", "Editar diagrama", "Convertir a Excalidraw"]);
+      expect(await labels({ onConvertDiagram() {}, readOnly: true })).toEqual(["Copiar imagen", "Abrir"]);
       expect(await labels({ onAnnotate() {}, readOnly: true })).toEqual(["Copiar imagen", "Abrir"]);
     });
   });
@@ -810,6 +812,172 @@ describe("NoteEditor with a memory NoteHost", () => {
         expect(event.defaultPrevented).toBe(true);
       }
       expect(host.calls.opened.slice(2)).toEqual(["https://example.com/b", "https://example.com/c"]);
+    });
+
+    describe("converting a Mermaid diagram", () => {
+      const CODE = "flowchart TD\n  A[Hola] --> B";
+      const CONVERTED = { type: "excalidraw", version: 2, elements: [{ id: "a", type: "rectangle" }], appState: {}, files: {} };
+      const LABEL = "Convertir a Excalidraw";
+
+      async function withMermaid(options) {
+        excalidrawRender.sceneFromMermaid.mockReset();
+        excalidrawRender.sceneFromMermaid.mockReturnValue(CONVERTED);
+        const editor = await openEditor(options);
+        const paste = new Event("paste", { bubbles: true, cancelable: true });
+        paste.clipboardData = { items: [], files: [], getData: (type) => (type === "text/plain" ? CODE : "") };
+        editor.root.dispatchEvent(paste);
+        const chip = await waitFor(() => editor.root.querySelector(".nchip"), "Mermaid chip");
+        await editor.component.saveNow();
+        const select = async (node = chip) => {
+          node.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1, button: 2 }));
+          return waitFor(() => editor.target.querySelector(".subbar"), "subbar");
+        };
+        return { ...editor, chip, select };
+      }
+
+      it("replaces it in one undo step, without edits, keeping its id and caption", async () => {
+        const { exportScene } = fakeScene();
+        const { target, root, component, chip, select } = await withMermaid();
+        const { nodeId } = chip.dataset;
+        const subbar = await select();
+        const caption = subbar.querySelector("input");
+        caption.value = "Mi flujo";
+        caption.dispatchEvent(new Event("input", { bubbles: true }));
+        caption.dispatchEvent(new Event("change", { bubbles: true }));
+        await component.saveNow();
+        const before = { ...root.querySelector(".nchip").dataset };
+        button(await select(root.querySelector(".nchip")), LABEL).click();
+        const dialog = await openedScene(target);
+        expect(excalidrawRender.sceneFromMermaid.mock.calls[0][0]).toMatch(/^<svg[^>]*aria-roledescription="flowchart"/);
+        expect(excalidrawRender.mountScene.mock.calls[0][1].scene).toEqual(CONVERTED);
+        const apply = button(dialog, "Aplicar");
+        await waitFor(() => !apply.disabled, "scene ready");
+        apply.click();
+        await waitFor(() => root.querySelector(".nchip").dataset.staged !== before.staged, "converted chip");
+        expect(exportScene).toHaveBeenCalledTimes(1);
+        const next = root.querySelector(".nchip").dataset;
+        expect([next.nodeId, next.caption]).toEqual([nodeId, "Mi flujo"]);
+        expect(JSON.parse(next.extra).diagram).toEqual({ kind: "excalidraw", version: 1 });
+        expect(JSON.parse(next.files)).toMatchObject([{ assetName: "diagrama.excalidraw", role: "source" }]);
+        expect(button(await select(root.querySelector(".nchip")), LABEL)).toBeUndefined();
+        target.querySelector('button[title="Deshacer (Ctrl+Z)"]').click();
+        await waitFor(() => root.querySelector(".nchip").dataset.staged === before.staged, "Mermaid again");
+        expect(root.querySelector(".nchip").dataset.extra).toBe(before.extra);
+      });
+
+      it("leaves it as it was when cancelled, without asking", async () => {
+        const { destroy } = fakeScene();
+        const { target, root, component, select } = await withMermaid();
+        const subbar = await select();
+        const before = root.innerHTML;
+        button(subbar, LABEL).click();
+        button(await openedScene(target), "Cancelar").click();
+        await waitFor(() => destroy.mock.calls.length === 1, "scene closed");
+        expect(root.innerHTML).toBe(before);
+        expect(component.isDirty()).toBe(false);
+      });
+
+      it("reports a diagram that cannot be converted and changes nothing", async () => {
+        const { host, target, root, select } = await withMermaid();
+        excalidrawRender.sceneFromMermaid.mockImplementation(() => { throw new Error("boom"); });
+        const subbar = await select();
+        const before = root.innerHTML;
+        button(subbar, LABEL).click();
+        await waitFor(() => host.calls.notices.includes("No se pudo convertir el diagrama"), "notice");
+        expect(target.querySelector(".scene")).toBeNull();
+        expect(root.innerHTML).toBe(before);
+      });
+    });
+
+    describe("importing a file", () => {
+      const STORED = JSON.stringify({ type: "excalidraw", version: 2, elements: [{ id: "a", type: "rectangle", link: "javascript:alert(1)" }], appState: {}, files: {} });
+      const fileOf = (name, body, type = "") => new File([body], name, { type });
+      const png = () => fileOf("foto.png", Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), "image/png");
+      const assets = (root) => [...root.querySelectorAll(".nchip")].map((chip) => chip.dataset.asset);
+
+      beforeEach(() => {
+        excalidrawRender.exportStoredScene.mockReset();
+        excalidrawRender.exportStoredScene.mockImplementation(async (scene) => ({ ...EXPORTED, scene: JSON.stringify(scene) }));
+      });
+
+      it("inserts it as an editable diagram next to images, in order and in one undo step", async () => {
+        const { host, target, root, component } = await openEditor();
+        const before = root.innerHTML;
+        await component.insertFiles([png(), fileOf("plano.excalidraw", STORED), png()]);
+        await waitFor(() => root.querySelectorAll(".nchip").length === 3, "chips");
+        expect(assets(root)).toEqual(["foto.png", "plano.svg", "foto.png"]);
+        const chip = root.querySelectorAll(".nchip")[1];
+        expect(JSON.parse(chip.dataset.extra).diagram).toEqual({ kind: "excalidraw", version: 1 });
+        expect(JSON.parse(chip.dataset.files)).toMatchObject([{ assetName: "plano.excalidraw", role: "source" }]);
+        expect(excalidrawRender.exportStoredScene.mock.calls[0][0].elements[0].link).toBeNull();
+        expect(excalidrawRender.mountScene).not.toHaveBeenCalled();
+
+        await component.saveNow();
+        const saved = await coreOpen(host.calls.saves.at(-1).bytes);
+        const { index } = saved.assets.find(({ name }) => name.endsWith("plano.excalidraw"));
+        expect(JSON.parse(new TextDecoder().decode(await assetBytes(host.calls.saves.at(-1).bytes, index))).elements[0].link).toBeNull();
+
+        fakeScene();
+        click(root.querySelectorAll(".nchip")[1]);
+        const dialog = await openedScene(target);
+        expect(excalidrawRender.mountScene.mock.calls[0][1].scene.elements[0].id).toBe("a");
+        button(dialog, "Cancelar").click();
+        await tick();
+        target.querySelector('button[title^="Deshacer"]').click();
+        await tick();
+        expect(root.innerHTML).toBe(before);
+      });
+
+      it("reports a file it cannot read and still inserts the others", async () => {
+        const { host, root, component } = await openEditor();
+        await component.insertFiles([fileOf("roto.excalidraw", "{no"), png()]);
+        await waitFor(() => root.querySelectorAll(".nchip").length === 1, "image chip");
+        expect(assets(root)).toEqual(["foto.png"]);
+        expect(host.calls.notices).toContain("roto.excalidraw: no es un dibujo de Excalidraw que se pueda abrir");
+        expect(excalidrawRender.exportStoredScene).not.toHaveBeenCalled();
+      });
+
+      it("reports a scene Excalidraw cannot draw and inserts nothing", async () => {
+        excalidrawRender.exportStoredScene.mockRejectedValue(new Error("boom"));
+        const { host, root, component } = await openEditor();
+        await component.insertFiles([fileOf("plano.excalidraw", STORED)]);
+        await waitFor(() => host.calls.notices.length === 1, "notice");
+        expect(host.calls.notices).toEqual(["plano.excalidraw: no es un dibujo de Excalidraw que se pueda abrir"]);
+        expect(root.querySelector(".nchip")).toBeNull();
+        expect(component.isDirty()).toBe(false);
+      });
+
+      it("takes it when pasted or dropped, although the browser gives it no type", async () => {
+        const { root } = await openEditor();
+        const files = [fileOf("plano.excalidraw", STORED)];
+        const paste = new Event("paste", { bubbles: true, cancelable: true });
+        paste.clipboardData = { items: [{ kind: "file", type: "", getAsFile: () => files[0] }], files, getData: () => "" };
+        root.dispatchEvent(paste);
+        await waitFor(() => root.querySelectorAll(".nchip").length === 1, "pasted chip");
+        const drop = new Event("drop", { bubbles: true, cancelable: true });
+        drop.dataTransfer = { files, getData: () => "" };
+        root.dispatchEvent(drop);
+        await waitFor(() => root.querySelectorAll(".nchip").length === 2, "dropped chip");
+        expect(assets(root)).toEqual(["plano.svg", "plano.svg"]);
+      });
+
+      it("offers it in the file picker and warns once about its size", async () => {
+        const { host, target, root } = await openEditor({ features: { nativeConfirm: true }, confirmResult: false });
+        const filters = [];
+        host.bytes.pickFile = async (options) => {
+          filters.push(...options.filters);
+          return [{ name: "grande.excalidraw", blob: fileOf("grande.excalidraw", STORED) }];
+        };
+        excalidrawRender.exportStoredScene.mockImplementation(async (scene) => ({ ...EXPORTED, svg: EXPORTED.svg + " ".repeat(11 * 1024 * 1024), scene: JSON.stringify(scene) }));
+        const confirms = host.calls.confirms.length;
+        [...target.querySelectorAll(".toolbar button")].find((b) => b.textContent.trim() === "Imagen").click();
+        await waitFor(() => host.calls.confirms.length > confirms, "size warning");
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(host.calls.confirms.length).toBe(confirms + 1);
+        expect(filters[0].extensions).toContain("excalidraw");
+        expect(filters.find(({ name }) => name === "Dibujos de Excalidraw").extensions).toEqual(["excalidraw"]);
+        expect(root.querySelector(".nchip")).toBeNull();
+      });
     });
 
     describe("closing without applying", () => {

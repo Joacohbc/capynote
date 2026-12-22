@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   exportToSvg: vi.fn(),
   serializeAsJSON: vi.fn(),
   restore: vi.fn(),
+  convertToExcalidrawElements: vi.fn(),
 }));
 
 vi.mock("react", () => ({
@@ -29,10 +30,11 @@ vi.mock("@excalidraw/excalidraw", () => ({
   exportToSvg: mocks.exportToSvg,
   serializeAsJSON: mocks.serializeAsJSON,
   restore: mocks.restore,
+  convertToExcalidrawElements: mocks.convertToExcalidrawElements,
 }));
 
 import { Excalidraw } from "@excalidraw/excalidraw";
-import { mountScene } from "@/excalidraw/render.js";
+import { exportStoredScene, mountScene, sceneFromMermaid } from "@/excalidraw/render.js";
 
 describe("mountScene", () => {
   beforeEach(() => {
@@ -42,6 +44,7 @@ describe("mountScene", () => {
     mocks.exportToSvg.mockReset();
     mocks.serializeAsJSON.mockReset();
     mocks.restore.mockReset();
+    mocks.convertToExcalidrawElements.mockReset();
   });
 
   it("exports non-deleted elements with the one-object exportToSvg call", async () => {
@@ -228,6 +231,74 @@ describe("mountScene", () => {
     change([rect], background, {});
     expect(onDirty).toHaveBeenLastCalledWith(false);
     expect(onDirty).toHaveBeenCalledTimes(2);
+  });
+
+  it("exports a stored scene without mounting React, on a light white canvas", async () => {
+    const active = { id: "a1", type: "text", isDeleted: false, text: "hola" };
+    const deleted = { id: "d1", type: "rectangle", isDeleted: true };
+    const files = { f1: { id: "f1" } };
+    const scene = {
+      type: "excalidraw",
+      version: 2,
+      elements: [active, deleted],
+      appState: { viewBackgroundColor: "#123456", theme: "dark", custom: 1 },
+      files,
+    };
+    mocks.restore.mockReturnValue({
+      elements: [active, deleted],
+      appState: { viewBackgroundColor: "#123456", theme: "dark", custom: 1 },
+      files,
+    });
+    mocks.serializeAsJSON.mockImplementation((elements, state, sceneFiles, type) => JSON.stringify({
+      type: "excalidraw",
+      version: 2,
+      source: "http://localhost/app/",
+      elements,
+      appState: state,
+      files: sceneFiles,
+      exportedAs: type,
+    }, null, 2));
+    mocks.exportToSvg.mockImplementation(async ({ elements }) => {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("width", String(40 * elements.length));
+      svg.setAttribute("height", "30.4");
+      return svg;
+    });
+
+    const exported = await exportStoredScene(scene);
+
+    expect(mocks.rendered).toBeNull();
+    expect(mocks.restore).toHaveBeenCalledWith(scene, null, null);
+    const [options] = mocks.exportToSvg.mock.calls[0];
+    expect(mocks.exportToSvg.mock.calls[0]).toHaveLength(1);
+    expect(options.elements).toEqual([active]);
+    expect(options.files).toBe(files);
+    expect(options.appState).toMatchObject({
+      theme: "light",
+      viewBackgroundColor: "#ffffff",
+      custom: 1,
+      exportBackground: true,
+      exportWithDarkMode: false,
+      exportEmbedScene: false,
+    });
+    expect(exported.width).toBe(40);
+    expect(exported.height).toBe(30);
+    expect(JSON.parse(exported.scene)).toMatchObject({
+      source: "capynote",
+      elements: [active],
+      appState: { theme: "light", viewBackgroundColor: "#ffffff" },
+    });
+  });
+
+  it("converts a Mermaid SVG into a capynote scene through the mocked package", () => {
+    const elements = [{ id: "converted", type: "rectangle" }];
+    mocks.convertToExcalidrawElements.mockReturnValue(elements);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="#ffffff"/><rect x="10" y="20" width="30" height="40" fill="#123456" stroke="#654321"/></svg>';
+    const scene = sceneFromMermaid(svg);
+    expect(scene).toEqual({ type: "excalidraw", version: 2, source: "capynote", elements, appState: {}, files: {} });
+    expect(mocks.convertToExcalidrawElements).toHaveBeenCalledWith([
+      expect.objectContaining({ type: "rectangle", x: 10, y: 20, width: 30, height: 40, backgroundColor: "#123456", strokeColor: "#654321" }),
+    ]);
   });
 
   it("prevents the default and opens links through the host", async () => {

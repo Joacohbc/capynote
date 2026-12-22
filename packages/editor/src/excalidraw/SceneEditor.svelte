@@ -3,7 +3,7 @@
   import { isDarkBackground } from "@/editor/theme.js";
   import { mountScene } from "@/excalidraw/render.js";
 
-  let { t, lang, scene = null, busy = false, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
+  let { t, lang, scene = null, isApplied = true, busy = false, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
 
   let dialog = $state();
   let stage = $state();
@@ -95,7 +95,7 @@
 
   async function apply() {
     if (busy || exporting || !instance) return;
-    if (scene !== null && !dirty) return onCancel();
+    if (scene !== null && isApplied && !dirty) return onCancel();
     if (!instance.hasElements()) return onApply(null);
     exporting = true;
     error = "";

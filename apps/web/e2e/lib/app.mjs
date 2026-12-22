@@ -333,6 +333,40 @@ export async function openChip(cdp, deadline) {
   await waitSceneReady(cdp, deadline);
 }
 
+/** Script that dispatches a drop or a paste on the note, with data filled by `fill`. */
+const transfer = (constructor, type, field, fill) => `(() => {
+  const data = new DataTransfer();
+  ${fill}
+  const note = document.querySelector(".doc");
+  const box = note.getBoundingClientRect();
+  const place = { clientX: box.x + 40, clientY: box.y + 20 };
+  note.dispatchEvent(new ${constructor}("${type}", { ${field}: data, bubbles: true, cancelable: true, ...place }));
+})()`;
+
+export async function dropFile(cdp, name, content, deadline) {
+  const fill = `data.items.add(new File([${JSON.stringify(content)}], ${JSON.stringify(name)}));`;
+  await evaluate(cdp, transfer("DragEvent", "drop", "dataTransfer", fill), deadline, `dropping ${name}`);
+}
+
+export async function pasteText(cdp, text, deadline) {
+  const fill = `data.setData("text/plain", ${JSON.stringify(text)});`;
+  await evaluate(cdp, transfer("ClipboardEvent", "paste", "clipboardData", fill), deadline, "pasting text");
+}
+
+/** Converts the Mermaid chip under `selector` from its preview and waits for the drawing. */
+export async function convertChip(cdp, selector, deadline) {
+  await evaluate(cdp, `document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`, deadline, "showing the chip");
+  const center = await evaluate(cdp, `(() => {
+    const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  })()`, deadline, "Mermaid chip position");
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: center[0], y: center[1] }, undefined, 5000);
+  const label = "^(?:Convertir a Excalidraw|Convert to Excalidraw)$";
+  await waitFor(cdp, `[...document.querySelectorAll("button")].some((button) => new RegExp(${JSON.stringify(label)}).test(button.title))`, "convert action", deadline);
+  await clickButton(cdp, "body", label, deadline);
+  await waitSceneReady(cdp, deadline);
+}
+
 export async function getChips(cdp, deadline) {
   return evaluate(
     cdp,

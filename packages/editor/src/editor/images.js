@@ -20,6 +20,8 @@ export function createImageTools({
   decorate,
   saveRange,
   restoreRange,
+  importExcalidraw = null,
+  contentGeneration = () => 0,
 }) {
   const imageUrls = new Map();
 
@@ -92,22 +94,22 @@ export function createImageTools({
     return insertChips([image]);
   }
 
-  async function insertImages(staged, { skipConfirm = false } = {}) {
+  async function insertImages(staged, { skipConfirm = false, warningFiles = null, expectedGeneration = null } = {}) {
     if (isReadOnly() || !staged.length) return false;
-    const count = root.querySelectorAll(".nchip").length;
-    const beforeBytes = currentAssetBytes();
-    const newBytes = staged.reduce((n, s) => n + (Number(s.sizeBytes) || 0), 0);
-    const warnings = thresholdWarnings(
-      { attachments: count, totalBytes: beforeBytes },
-      {
-        attachments: count + staged.length,
-        files: staged.map((s) => ({ name: s.assetName, bytes: Number(s.sizeBytes) || 0 })),
-        totalBytes: beforeBytes + newBytes,
-      },
-    );
+    const generation = expectedGeneration ?? contentGeneration();
+    if (isReadOnly() || contentGeneration() !== generation) return false;
+    const files = warningFiles ?? staged.map((s) => (s.chip
+      ? { name: s.chip.assetName, bytes: Number(s.chip.sizeBytes) || 0 }
+      : { name: s.assetName, bytes: Number(s.sizeBytes) || 0 }));
+    const warnings = stagedFileWarnings(files, staged.length);
     if (!skipConfirm && !(await confirmThresholds(warnings))) return false;
+    if (isReadOnly() || contentGeneration() !== generation) return false;
     const chips = [];
     for (const s of staged) {
+      if (s.chip) {
+        chips.push(s.chip);
+        continue;
+      }
       const dims = s.dims ?? (await urlFor(s.stagedName).catch(() => ({ dims: { width: 0, height: 0 } }))).dims;
       chips.push({
         assetName: s.assetName,
@@ -118,6 +120,7 @@ export function createImageTools({
         media: mediaOf(s.assetName),
       });
     }
+    if (isReadOnly() || contentGeneration() !== generation) return false;
     return insertChips(chips);
   }
 
@@ -139,17 +142,53 @@ export function createImageTools({
       && typeof value.size === "number";
   }
 
+  async function readText(file) {
+    const blob = file?.blob ?? file?.file ?? (isBlobLike(file) ? file : null);
+    let bytes;
+    if (blob) bytes = new Uint8Array(await blob.arrayBuffer());
+    else if (file?.bytes instanceof Uint8Array) bytes = file.bytes;
+    else if (file?.bytes instanceof ArrayBuffer) bytes = new Uint8Array(file.bytes);
+    else if (ArrayBuffer.isView(file?.bytes)) bytes = new Uint8Array(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength);
+    else if (file?.bytes && typeof file.bytes.byteLength === "number") bytes = new Uint8Array(file.bytes);
+    else throw new Error("unreadable file");
+    return new TextDecoder().decode(bytes);
+  }
+
   async function stageFiles(files) {
-    if (isReadOnly()) return;
+    if (isReadOnly()) return false;
+    const generation = contentGeneration();
     const staged = [];
+    const warningFiles = [];
     for (const file of files ?? []) {
+      if (isReadOnly() || contentGeneration() !== generation) return false;
       const sourceName = nameOf(file);
+      const displayName = sourceName.split(/[\\/]/).pop() || sourceName;
       const ext = extensionOf(sourceName);
-      if (!isAllowedMediaExt(ext)) {
-        onNotice(t("{name}: formato no soportado", { name: sourceName.split("/").pop() }));
+      if (ext === "excalidraw") {
+        const addedFiles = [];
+        try {
+          const text = await readText(file);
+          if (typeof importExcalidraw !== "function") throw new Error("no importer");
+          const image = await importExcalidraw(text, displayName, async (added) => {
+            if (Array.isArray(added)) addedFiles.push(...added);
+            return true;
+          });
+          if (!image) {
+            onNotice(t("{name}: no es un dibujo de Excalidraw que se pueda abrir", { name: displayName }));
+            continue;
+          }
+          staged.push({ chip: image });
+          warningFiles.push(...(addedFiles.length ? addedFiles : [{ name: image.assetName, bytes: Number(image.sizeBytes) || 0 }]));
+        } catch {
+          onNotice(t("{name}: no es un dibujo de Excalidraw que se pueda abrir", { name: displayName }));
+        }
         continue;
       }
-      const assetName = sanitizeAssetName(sourceName.split("/").pop(), ext);
+      if (!isAllowedMediaExt(ext)) {
+        onNotice(t("{name}: formato no soportado", { name: displayName }));
+        continue;
+      }
+      const assetName = sanitizeAssetName(displayName, ext);
       try {
         const blob = file?.blob ?? file?.file ?? (isBlobLike(file) ? file : null);
         const bytes = !blob && file?.bytes instanceof Uint8Array ? file.bytes : null;
@@ -158,11 +197,13 @@ export function createImageTools({
           ...(blob ? { blob, sizeBytes: blob.size } : { bytes: bytes ?? new Uint8Array() }),
         });
         staged.push({ ...res, assetName });
+        warningFiles.push({ name: assetName, bytes: Number(res.sizeBytes) || 0 });
       } catch (error) {
         onNotice(String(error));
       }
     }
-    await insertImages(staged);
+    if (!staged.length) return false;
+    return insertImages(staged, { warningFiles, expectedGeneration: generation });
   }
 
   async function stageBlob(blob, name) {

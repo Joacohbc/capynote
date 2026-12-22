@@ -14,12 +14,11 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 ## Visión
 
 - v1: editor en web (vista y edición), escritorio y capy con el mismo código; historial solo en los hosts nativos (el web conserva `history.bundle` intacto como bytes opacos); copiar imagen, anotar imágenes e historial por adjunto.
-- Después de v1: importar escenas de Excalidraw y convertir desde Mermaid.
 - Más adelante: cortar y comprimir video, grabar la pantalla (en web pediría `ffmpeg.wasm` o WebCodecs).
 
 ## Backlog
 
-Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: P0 → N10, N8, N9; N4b, N13, N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: P0 → N10, N8, N9; N13, N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy (después de v1)
 
@@ -27,9 +26,6 @@ Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de 
 
 ### Funciones nuevas (después de v1)
 
-- **N4b — Diagramas con Excalidraw: importar y convertir.**
-  - Seguridad de importación: un `.excalidraw` importado limita imágenes incrustadas y solo acepta enlaces `http`, `https` y `mailto`.
-  - «Convertir a Excalidraw» con `@excalidraw/mermaid-to-excalidraw`.
 - **N13 — Anotador: cuentagotas, más colores, iconos y atajos.**
   - Cuentagotas: tomar el color de un punto de la imagen con un clic. Lee los píxeles del lienzo propio, sin la API `EyeDropper` (solo existe en Chromium), para que funcione igual en web y escritorio.
   - Más colores: además de los seis actuales, elegir cualquiera con un selector y escribirlo en hexadecimal (`#RRGGBB`). Las capas ya guardan ese formato, así que el archivo no cambia.
