@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fontStack, followFonts, isFontInstalled, isFontName } from "@/fonts.js";
 import { setLang } from "@/i18n.js";
 import PreferencesDialog from "@/PreferencesDialog.svelte";
@@ -69,11 +69,11 @@ describe("fonts", () => {
 });
 
 describe("fonts in the preferences dialog", () => {
-  async function open(text) {
+  async function open(text, listFonts) {
     const { file, preferences } = await loaded(text);
     const target = document.createElement("div");
     document.body.append(target);
-    const component = mount(PreferencesDialog, { target, props: { preferences } });
+    const component = mount(PreferencesDialog, { target, props: { preferences, listFonts } });
     flushSync();
     const row = (label) => target.querySelector(`select[aria-label="${label}"]`);
     return { file, preferences, target, row, close: () => unmount(component) };
@@ -117,6 +117,31 @@ describe("fonts in the preferences dialog", () => {
     await write("  Fira Code ");
     expect(JSON.parse(file.text)).toEqual({ codeFont: "Fira Code" });
     expect(input.getAttribute("aria-invalid")).not.toBe("true");
+    close();
+  });
+
+  it("suggests the fonts of the computer and asks for them once, when a name is needed", async () => {
+    const listFonts = vi.fn(async () => ["Noto Sans", "Inter", "Inter", ".Oculta", "a;b"]);
+    const { row, target, close } = await open(undefined, listFonts);
+    expect(listFonts).not.toHaveBeenCalled();
+    await choose(row("Tipografía del código"), "other");
+    await choose(row("Tipografía del texto"), "other");
+    const inputs = [...target.querySelectorAll(".font input")];
+    inputs[0].dispatchEvent(new Event("focus"));
+    await settle();
+    expect(listFonts).toHaveBeenCalledTimes(1);
+    for (const input of inputs) {
+      const list = target.querySelector(`datalist#${input.getAttribute("list")}`);
+      expect([...list.querySelectorAll("option")].map((option) => option.value)).toEqual(["Inter", "Noto Sans"]);
+    }
+    close();
+  });
+
+  it("still takes a name by hand when the fonts cannot be listed", async () => {
+    const { row, target, close } = await open(undefined, async () => { throw new Error("denied"); });
+    await choose(row("Tipografía del código"), "other");
+    expect(target.querySelector(".font input")).not.toBeNull();
+    expect(target.querySelectorAll("datalist option")).toHaveLength(0);
     close();
   });
 

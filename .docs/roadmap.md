@@ -18,17 +18,13 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 
 ## Backlog
 
-Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1, los puntos nuevos son independientes; se empieza por N15. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1, los puntos nuevos son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy (después de v1)
 
 - **K1 — capy adopta v1.** Actualizar `.capynote-rev` al commit del tag y adoptar `writeImage` y los trailers del checkpoint en `CapyHost` / `crates/capy-note`. Añadir `excalidrawOffline()` (`capynote-editor/vite`) a su configuración de Vite: sin él, Excalidraw pide fuentes a un CDN.
 
 ### Funciones nuevas (después de v1)
-
-#### Próximas mejoras
-
-- **N15 — Autocompletar fuentes del sistema.** En Preferencias, «Otra instalada…» sugiere las fuentes del equipo mientras se escribe su nombre. Necesita una capacidad nueva del host: en escritorio la lista la da Rust; en la web depende de `queryLocalFonts` (solo Chromium y con permiso). Sin lista se sigue escribiendo el nombre a mano.
 
 #### Mejoras post-v1 no prioritarias
 

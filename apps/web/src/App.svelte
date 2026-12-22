@@ -1,6 +1,7 @@
 <script>
   import { onDestroy, onMount } from "svelte";
   import { IconButton, NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, t } from "capynote-editor";
+  import { createFontLister } from "@/lib/fonts.js";
   import { chooseNoteFile, createWebHost } from "@/lib/webHost.js";
 
   let { env = globalThis, preferences = null } = $props();
@@ -212,7 +213,7 @@
   </main>
 
   {#if showPreferences && preferences}
-    <PreferencesDialog {preferences} onClose={() => { showPreferences = false; }} />
+    <PreferencesDialog {preferences} listFonts={createFontLister(env)} onClose={() => { showPreferences = false; }} />
   {/if}
 </div>
 

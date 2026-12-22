@@ -361,6 +361,12 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("open_url", { url: "https://example.com" });
   });
 
+  it("lists the fonts of the computer", async () => {
+    const { host, invoke } = makeHost();
+    await host.system.listFonts();
+    expect(invoke).toHaveBeenCalledWith("system_fonts");
+  });
+
   it("passes the UI locale to dialog commands and syncs set_locale", async () => {
     const { host, invoke } = makeHost({ lang: "en" });
     expect(await host.setLocale()).toBe("en");

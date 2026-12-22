@@ -19,6 +19,11 @@ export function isFontName(value) {
   return typeof value === "string" && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._+-]{0,79}$/u.test(value);
 }
 
+/** Names to suggest: each valid one once, in alphabetical order. */
+export function fontSuggestions(names) {
+  return [...new Set(names)].filter(isFontName).sort((a, b) => a.localeCompare(b));
+}
+
 export function fontStack(value, fallback) {
   if (isBuiltInFont(value)) return FONTS[value];
   return isFontName(value) ? `"${value}", ${fallback}` : null;
