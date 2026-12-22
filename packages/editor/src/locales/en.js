@@ -17,6 +17,7 @@ export default {
   "Vista previa": "Preview",
   "El código tiene un error": "The code has an error",
   "No se pudo abrir el diagrama": "Could not open the diagram",
+  "El diagrama está vacío": "The diagram is empty",
   "No se pudo guardar el diagrama": "Could not save the diagram",
   "No se pudo insertar el diagrama": "Could not insert the diagram",
   "¿Descartar los cambios del diagrama?": "Discard the diagram changes?",

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import ChipView from "@/ChipView.svelte";
-import { defaultCore, initCore, open as coreOpen, bundleBytes } from "@/core.js";
+import { assetBytes, defaultCore, initCore, open as coreOpen, bundleBytes } from "@/core.js";
 import { formatHistoryTime } from "@/history.js";
 import { setLang, t } from "@/i18n.js";
 import NoteEditor from "@/NoteEditor.svelte";
@@ -510,8 +510,8 @@ describe("NoteEditor with a memory NoteHost", () => {
       return { destroy, exportScene };
     }
 
-    async function openEditor() {
-      const host = createMemoryHost({ file: fixtureFile("v3-text") });
+    async function openEditor(options = {}) {
+      const host = createMemoryHost({ file: fixtureFile("v3-text"), ...options });
       const mountedEditor = mountEditor(host);
       const root = await waitFor(() => mountedEditor.target.querySelector(".doc"), "editor");
       const paragraph = await waitFor(() => root.querySelector("p"), "paragraph");
@@ -627,6 +627,118 @@ describe("NoteEditor with a memory NoteHost", () => {
       await waitFor(() => host.calls.notices.includes("No se pudo insertar el diagrama"), "insert notice");
       expect(target.querySelector('.scene[role="dialog"]')).toBeTruthy();
       expect(target.querySelector(".doc .nchip")).toBeNull();
+    });
+
+    const SCENE_V2 = { ...EXPORTED, scene: EXPORTED.scene.replace('"elements":[]', '"elements":[{"id":"nuevo"}]'), width: 300 };
+    const click = (chip) => chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }));
+    const readScene = async (host, name) => {
+      const saved = await coreOpen(host.calls.saves.at(-1).bytes);
+      const { index } = saved.assets.find((asset) => asset.name === name);
+      return new TextDecoder().decode(await assetBytes(host.calls.saves.at(-1).bytes, index));
+    };
+
+    // happy-dom keeps a closed dialog in the tree, so an open one is told apart by its mounted scene.
+    async function openedScene(target) {
+      await waitFor(() => excalidrawRender.mountScene.mock.calls.length === 1, "mounted scene");
+      const dialog = [...target.querySelectorAll('.scene[role="dialog"]')].at(-1);
+      await waitFor(() => !button(dialog, "Aplicar").disabled, "scene ready");
+      return dialog;
+    }
+
+    /** Inserts a diagram and saves it, so the next click edits an existing one. */
+    async function withDiagram(options) {
+      const { destroy } = fakeScene();
+      const opened = await openEditor(options);
+      opened.target.querySelector('button[title="Dibujar un diagrama"]').click();
+      const dialog = await waitFor(() => opened.target.querySelector('.scene[role="dialog"]'), "scene dialog");
+      await waitFor(() => !button(dialog, "Aplicar").disabled, "scene ready");
+      button(dialog, "Aplicar").click();
+      const chip = await waitFor(() => opened.root.querySelector(".nchip"), "diagram chip");
+      await waitFor(() => destroy.mock.calls.length === 1, "closed scene");
+      await opened.component.saveNow();
+      excalidrawRender.mountScene.mockClear();
+      return { ...opened, chip };
+    }
+
+    it("edits a saved scene with one click and keeps what it does not know", async () => {
+      const { host, target, root, component, chip } = await withDiagram();
+      const { nodeId, staged } = chip.dataset;
+      chip.dataset.caption = "Mi pie";
+      chip.dataset.extra = JSON.stringify({ ...JSON.parse(chip.dataset.extra), future: { a: 1 }, diagram: { kind: "excalidraw", version: 1, later: 2 } });
+      chip.dataset.files = JSON.stringify([...JSON.parse(chip.dataset.files), { archivePath: "assets/extra.bin", assetName: "extra.bin", stagedName: "stage-x", stagedSize: 1, role: "other" }]);
+      const { exportScene } = fakeScene();
+      exportScene.mockResolvedValue(SCENE_V2);
+      click(chip);
+      const dialog = await openedScene(target);
+      expect(excalidrawRender.mountScene.mock.calls[0][1].scene).toEqual(JSON.parse(EXPORTED.scene));
+      button(dialog, "Aplicar").click();
+      await waitFor(() => root.querySelector(".nchip").dataset.staged !== staged, "new drawing");
+      const edited = root.querySelector(".nchip").dataset;
+      expect([edited.nodeId, edited.caption, edited.w]).toEqual([nodeId, "Mi pie", "300"]);
+      expect(JSON.parse(edited.extra)).toEqual({ future: { a: 1 }, diagram: { kind: "excalidraw", version: 1, later: 2 } });
+      const files = JSON.parse(edited.files);
+      expect(files.map(({ role }) => role).sort()).toEqual(["other", "source"]);
+      target.querySelector('button[title="Deshacer (Ctrl+Z)"]').click();
+      await waitFor(() => root.querySelector(".nchip").dataset.staged === staged, "one undo step");
+      expect(component.isDisposed()).toBe(false);
+      expect(host.calls.notices).toEqual([]);
+    });
+
+    it("opens the scene of a note read again from its file and saves the new one", async () => {
+      const first = await withDiagram();
+      const bytes = first.host.calls.saves.at(-1).bytes;
+      const host = createMemoryHost({ file: { bytes, version: "1" } });
+      const { target, component } = mountEditor(host);
+      const chip = await waitFor(() => target.querySelector(".doc .nchip"), "chip");
+      const { exportScene, destroy } = fakeScene();
+      exportScene.mockResolvedValue(SCENE_V2);
+      click(chip);
+      const dialog = await openedScene(target);
+      expect(excalidrawRender.mountScene.mock.calls.at(-1)[1].scene).toEqual(JSON.parse(EXPORTED.scene));
+      button(dialog, "Aplicar").click();
+      await waitFor(() => destroy.mock.calls.length === 1, "closed scene");
+      await component.saveNow();
+      expect(await readScene(host, "01-diagrama.excalidraw")).toBe(SCENE_V2.scene);
+    });
+
+    it("keeps the drawing when an existing diagram is applied empty", async () => {
+      const { host, target, root, chip } = await withDiagram();
+      const { exportScene, destroy } = fakeScene({ hasElements: false });
+      click(chip);
+      const dialog = await openedScene(target);
+      button(dialog, "Aplicar").click();
+      await waitFor(() => host.calls.notices.includes("El diagrama está vacío"), "notice");
+      expect(exportScene).not.toHaveBeenCalled();
+      expect(destroy).not.toHaveBeenCalled();
+      expect(root.querySelector(".nchip")).toBe(chip);
+    });
+
+    it.each([
+      ["a newer version", { diagram: { kind: "excalidraw", version: 2 } }, null],
+      ["another kind", { diagram: { kind: "otro", version: 1 } }, null],
+      ["no scene file", null, []],
+    ])("only shows a diagram with %s", async (_name, extra, files) => {
+      const { target, chip } = await withDiagram();
+      if (extra) chip.dataset.extra = JSON.stringify(extra);
+      if (files) chip.dataset.files = JSON.stringify(files);
+      click(chip);
+      const subbar = await waitFor(() => target.querySelector(".subbar"), "subbar");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(button(subbar, "Editar diagrama")).toBeUndefined();
+      expect(excalidrawRender.mountScene).not.toHaveBeenCalled();
+    });
+
+    it("reports a scene it cannot read and leaves the note as it was", async () => {
+      const { host, target, root, component, chip } = await withDiagram();
+      const scene = await host.bytes.stageAsset({ name: "diagrama.excalidraw", blob: new Blob(["{no"]) });
+      const [source] = JSON.parse(chip.dataset.files);
+      chip.dataset.files = JSON.stringify([{ ...source, stagedName: scene.stagedName }]);
+      const before = root.innerHTML;
+      click(chip);
+      await waitFor(() => host.calls.notices.includes("No se pudo abrir el diagrama"), "notice");
+      expect(excalidrawRender.mountScene).not.toHaveBeenCalled();
+      expect(root.innerHTML.replace(" selected", "")).toBe(before);
+      expect(component.isDirty()).toBe(false);
     });
   });
 

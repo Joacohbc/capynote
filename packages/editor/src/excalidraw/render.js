@@ -1,7 +1,7 @@
 // The only module that touches React and the Excalidraw package.
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { Excalidraw, MainMenu, exportToSvg, serializeAsJSON } from "@excalidraw/excalidraw";
+import { Excalidraw, MainMenu, exportToSvg, restore, serializeAsJSON } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 
 const CANVAS_ACTIONS = {
@@ -48,7 +48,19 @@ async function exportScene(api) {
   };
 }
 
-export async function mountScene(element, { theme, lang }) {
+function initialData(scene) {
+  if (!scene) return null;
+  const restored = restore(scene, null, null);
+  const background = restored.appState?.viewBackgroundColor;
+  return {
+    elements: restored.elements,
+    files: restored.files,
+    appState: background === undefined ? {} : { viewBackgroundColor: background },
+    scrollToContent: true,
+  };
+}
+
+export async function mountScene(element, { theme, lang, scene = null }) {
   window.EXCALIDRAW_ASSET_PATH = new URL("./", document.baseURI).href;
   let api = null;
   const root = createRoot(element);
@@ -59,6 +71,7 @@ export async function mountScene(element, { theme, lang }) {
     aiEnabled: false,
     validateEmbeddable: false,
     renderEmbeddable: () => null,
+    initialData: initialData(scene),
     UIOptions: { canvasActions: CANVAS_ACTIONS },
   }, menu()));
   return {

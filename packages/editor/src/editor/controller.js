@@ -31,7 +31,7 @@ import { createClipboardTools } from "@/editor/clipboard.js";
 import { createImageTools } from "@/editor/images.js";
 import { createTableTools } from "@/editor/tables.js";
 import { createUndoStack } from "@/editor/undo.js";
-import { mermaidCode } from "@/mermaid/source.js";
+import { isEditableDiagram } from "@/excalidraw/source.js";
 
 const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", strike: "strikeThrough" };
 
@@ -125,7 +125,7 @@ export function createEditorController({
       chipBar: chipBar
         ? {
           media: chipBar.img.dataset.media || "image",
-          isDiagram: mermaidCode(chipInfo(chipBar.img).extra) !== null,
+          isDiagram: isEditableDiagram(chipInfo(chipBar.img)),
           caption: chipBar.caption,
           name: chipBar.img.dataset.asset || chipBar.img.dataset.staged || "",
         }
@@ -856,7 +856,7 @@ export function createEditorController({
         selectChip(img);
         // Not on click: the chip bar that appears moves the chip away before the button is released.
         const info = selectedChip();
-        if (!readOnly && e.button === 0 && mermaidCode(info.extra) !== null) onDiagramOpen(info);
+        if (!readOnly && e.button === 0 && isEditableDiagram(info)) onDiagramOpen(info);
       }
       return;
     }
