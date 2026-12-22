@@ -10,7 +10,10 @@ const LINE_HEIGHT = 1.15;
 // Distance from the top of a line to its baseline, in font sizes, for Nunito with that line height.
 const BASELINE = 0.9;
 const HANGING_TO_BASELINE = 0.75;
-const CHAR_WIDTH = 0.55;
+const CHAR_WIDTH = 0.6;
+// Excalidraw leaves this much on each side of a text and wraps it inside the largest box of a shape.
+const LABEL_PADDING = 5;
+const LABEL_SCALE = { rectangle: 1, ellipse: Math.SQRT2, diamond: 2 };
 const SAMPLE_LENGTH = 5;
 const SHARP_RADIUS = 10;
 const MAX_VALUE_LENGTH = 1000;
@@ -244,10 +247,15 @@ function textOf(element, props) {
   };
 }
 
+function textSize({ text, fontSize }) {
+  const lines = text.split("\n");
+  return { width: Math.max(...lines.map((line) => line.length)) * fontSize * CHAR_WIDTH, height: lines.length * fontSize * LINE_HEIGHT };
+}
+
 function textSkeleton(element, props) {
   const content = textOf(element, props);
   if (!content.text) return null;
-  const { text, fontSize } = content;
+  const { fontSize } = content;
   const positioned = element.hasAttribute("x") ? element : element.querySelector("tspan") ?? element;
   const isHanging = inherited(element, "dominant-baseline") === "hanging";
   const x = own(positioned, "x");
@@ -259,9 +267,7 @@ function textSkeleton(element, props) {
     const [left, y] = place(matrix, [x, top]);
     return { type: "text", ...content, x: left, y, textAlign, angle: 0 };
   }
-  const lines = text.split("\n");
-  const width = Math.max(...lines.map((line) => line.length)) * fontSize * CHAR_WIDTH;
-  const height = lines.length * fontSize * LINE_HEIGHT;
+  const { width, height } = textSize(content);
   const center = x + { left: width / 2, center: 0, right: -width / 2 }[textAlign];
   const [cx, cy] = place(matrix, [center, top + height / 2]);
   return { type: "text", ...content, x: cx, y: cy - height / 2, textAlign: "center", angle };
@@ -308,6 +314,16 @@ function isRhombus(points) {
   return points.every(([px, py]) => Math.abs(Math.abs((px - x) / width - 0.5) + Math.abs((py - y) / height - 0.5) - 0.5) < 0.05);
 }
 
+/** The box, larger from its center when the text would not fit in it. */
+function fitLabel(box, type, label) {
+  if (!label) return box;
+  const size = textSize(label);
+  const needed = (length) => (length + 2 * LABEL_PADDING) * LABEL_SCALE[type];
+  let [width, height] = [Math.max(box.width, needed(size.width)), Math.max(box.height, needed(size.height))];
+  if (box.width === box.height) width = height = Math.max(width, height);
+  return { ...box, x: box.x - (width - box.width) / 2, y: box.y - (height - box.height) / 2, width, height };
+}
+
 /** Box of a node or subgraph with its text inside. Its extra inner lines are left out. */
 function container(group, id, props, verticalAlign) {
   const drawn = drawnElements(group);
@@ -318,13 +334,14 @@ function container(group, id, props, verticalAlign) {
   if (outline && !outline.length) return null;
   const type = shape.localName === "circle" || shape.localName === "ellipse" ? "ellipse" : outline && isRhombus(outline) ? "diamond" : "rectangle";
   const texts = drawn.filter(({ localName }) => localName === "text").map((element) => textOf(element, props)).filter(({ text }) => text);
+  const label = texts.length ? { ...texts[0], text: texts.map(({ text }) => text).join("\n"), verticalAlign } : null;
   return {
     type,
     id,
-    ...placeBox(ownBox(shape) ?? boxOf(outline), matrix),
+    ...fitLabel(placeBox(ownBox(shape) ?? boxOf(outline), matrix), type, label),
     ...(styleOf(shape, props) ?? { strokeColor: TRANSPARENT, backgroundColor: TRANSPARENT }),
     ...roundnessOf(shape),
-    ...(texts.length ? { label: { ...texts[0], text: texts.map(({ text }) => text).join("\n"), verticalAlign } } : {}),
+    ...(label ? { label } : {}),
   };
 }
 
@@ -357,6 +374,15 @@ function simplified(points) {
   return kept;
 }
 
+/** The end of an arrow moved back along its last segment until it is outside the box. */
+function outside(point, from, box) {
+  const inside = box && point[0] > box.x && point[0] < box.x + box.width && point[1] > box.y && point[1] < box.y + box.height;
+  if (!inside) return point;
+  const isHorizontal = Math.abs(point[0] - from[0]) >= Math.abs(point[1] - from[1]);
+  if (isHorizontal) return [from[0] < point[0] ? Math.max(from[0], box.x) : Math.min(from[0], box.x + box.width), point[1]];
+  return [point[0], from[1] < point[1] ? Math.max(from[1], box.y) : Math.min(from[1], box.y + box.height)];
+}
+
 function arrow(edge, ends, label, props) {
   const lines = drawnElements(edge);
   const path = lines.find((element) => !element.classList.contains("marker"));
@@ -375,6 +401,8 @@ function arrow(edge, ends, label, props) {
   const matrix = matrixOf(path);
   points = simplified(points.map((point) => place(matrix, point)));
   if (points.length < 2) return null;
+  points[0] = outside(points[0], points[1], ends[0]);
+  points[points.length - 1] = outside(points.at(-1), points.at(-2), ends[1]);
   return {
     type: "arrow",
     ...lineFrom(points),
@@ -383,8 +411,8 @@ function arrow(edge, ends, label, props) {
     strokeWidth: edge.classList.contains("edge-thickness-thick") ? 4 : 2,
     startArrowhead: heads.start,
     endArrowhead: heads.end,
-    ...(ends[0] ? { start: { id: ends[0] } } : {}),
-    ...(ends[1] ? { end: { id: ends[1] } } : {}),
+    ...(ends[0] ? { start: { id: ends[0].id } } : {}),
+    ...(ends[1] ? { end: { id: ends[1].id } } : {}),
     ...(label ? { label } : {}),
   };
 }
@@ -393,7 +421,7 @@ function flowchart(root, props) {
   const boxes = (selector, prefix, verticalAlign) => [...root.querySelectorAll(selector)].flatMap((group) =>
     container(group, `${prefix}${group.getAttribute("data-id")}`, props, verticalAlign) ?? []);
   const containers = [...boxes("g.cluster", "s:", "top"), ...boxes("g.node", "n:", "middle")];
-  const ids = new Set(containers.map(({ id }) => id));
+  const byId = new Map(containers.map((container) => [container.id, container]));
   const labels = new Map([...root.querySelectorAll("g.edgeLabel")].flatMap((group) => {
     const text = group.querySelector("text");
     const label = text && textOf(text, props);
@@ -401,7 +429,7 @@ function flowchart(root, props) {
   }));
   const arrows = [...root.querySelectorAll("g.edge")].flatMap((edge) => {
     const ends = (edge.getAttribute("data-ast") ?? "").replace(/^e:/, "").split(">")
-      .map((name) => [`n:${name}`, `s:${name}`].find((id) => ids.has(id)));
+      .map((name) => byId.get(`n:${name}`) ?? byId.get(`s:${name}`));
     return arrow(edge, ends, labels.get(edge.getAttribute("data-id")), props) ?? [];
   });
   return [...containers, ...arrows.map((item, i) => ({ ...item, id: `e:${i}` }))];
