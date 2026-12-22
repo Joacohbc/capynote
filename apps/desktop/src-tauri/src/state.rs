@@ -760,6 +760,22 @@ impl AppState {
         export::write_export(&root, request, &sources)
     }
 
+    /// `path` is the one picked in the save dialog, which already asked before replacing a file. A
+    /// name without extension gets `.zip`, and that other file was not confirmed.
+    pub fn save_export(&self, path: PathBuf, bytes: &[u8]) -> Result<String, String> {
+        let path = if path.extension().is_some() {
+            path
+        } else {
+            let path = path.with_extension("zip");
+            crate::atomic::check_expected_version(&path, None)?;
+            path
+        };
+        let folder = path.parent().ok_or("la ruta no es válida")?;
+        self.ensure_space(folder, bytes.len() as u64)?;
+        crate::atomic::atomic_write_replacing(&path, bytes)?;
+        Ok(path.to_string_lossy().into_owned())
+    }
+
     pub fn prune_exports(&self) {
         export::prune(&self.exports_root(), std::time::SystemTime::now());
     }
@@ -1239,6 +1255,23 @@ mod tests {
             bytes,
             fs::read(fixture("v3-history/expected.capynote")).unwrap()
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn saves_an_exported_zip_without_replacing_an_unconfirmed_file() {
+        let root = temp_root("save-export");
+        let state = permissive_state(&root);
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("nota.zip");
+        assert_eq!(
+            state.save_export(root.join("nota"), b"one").unwrap(),
+            path.to_string_lossy()
+        );
+        assert!(state.save_export(root.join("nota"), b"two").is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"one");
+        state.save_export(path.clone(), b"two").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"two");
         let _ = fs::remove_dir_all(&root);
     }
 

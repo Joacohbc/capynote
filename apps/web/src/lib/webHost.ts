@@ -17,6 +17,7 @@ import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.ts";
 import type { Capabilities, FileIoMode } from "@/lib/capabilities.ts";
 import type { WebEnv, WebFileHandle } from "@/lib/env.ts";
 import {
+  download,
   openWithFsa,
   openWithInput,
   pickMediaWithInput,
@@ -274,6 +275,11 @@ export function createWebHost({
       notice,
       confirm: systemConfirm,
       listFonts: createFontLister(env),
+      async saveExport(file) {
+        download(env as WebEnv & Required<Pick<WebEnv, "document" | "Blob">>, file);
+        return { path: file.name };
+      },
+      print: () => env.print?.(),
       openUrl(url: string) {
         if (!isAllowedUrl(url)) return;
         const open = env.open ?? env.window?.open ?? globalThis.open;

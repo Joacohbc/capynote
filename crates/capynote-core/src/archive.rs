@@ -1358,10 +1358,10 @@ pub fn needed_memory_to_open(bytes: &[u8]) -> Result<u64, String> {
 
 /// Validates unsafe names and returns each asset once. Identical duplicate destinations are skipped;
 /// the same destination with different content is an error.
-fn unique_pack_assets(input: &PackInput) -> Result<Vec<&PackAsset>, String> {
+fn unique_pack_assets(assets: &[PackAsset]) -> Result<Vec<&PackAsset>, String> {
     let mut seen: HashMap<&str, &PackAsset> = HashMap::new();
     let mut out = Vec::new();
-    for asset in &input.assets {
+    for asset in assets {
         if !is_plain_name(&asset.export_name) {
             return Err(format!("nombre de imagen inválido: {}", asset.export_name));
         }
@@ -1391,7 +1391,7 @@ pub fn pack_with_capacity(
     output_capacity: Option<usize>,
 ) -> Result<Vec<u8>, String> {
     ensure_writable(&input)?;
-    let assets = unique_pack_assets(&input)?;
+    let assets = unique_pack_assets(&input.assets)?;
     check_version(input.source_version)?;
     let meta = merged_meta(&input.meta, &input.title, now_ms)?;
     let mut output = Vec::new();
@@ -1416,6 +1416,37 @@ pub fn pack_with_capacity(
         zip.start_file("history.bundle", stored).map_err(err)?;
         zip.write_all(bundle).map_err(io)?;
     }
+    write_assets(&mut zip, assets)?;
+    let cursor = zip.finish().map_err(err)?;
+    Ok(cursor.into_inner())
+}
+
+/// Plain zip to share a note with other programs: `nota.md` and the files it shows in `assets/`.
+/// It is not a `.capynote`: it has no `doc.json`, metadata or history.
+pub fn export_zip(markdown: &str, assets: &[PackAsset]) -> Result<Vec<u8>, String> {
+    let assets = unique_pack_assets(assets)?;
+    let size = assets.iter().map(|a| a.bytes.len()).sum::<usize>() + markdown.len();
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(size)
+        .map_err(|_| "no hay memoria suficiente para empaquetar la nota".to_string())?;
+    let mut zip = ZipWriter::new(Cursor::new(output));
+    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    zip.start_file("nota.md", deflated)
+        .map_err(|e| e.to_string())?;
+    zip.write_all(markdown.as_bytes())
+        .map_err(|e| e.to_string())?;
+    write_assets(&mut zip, assets)?;
+    let cursor = zip.finish().map_err(|e| e.to_string())?;
+    Ok(cursor.into_inner())
+}
+
+fn write_assets(
+    zip: &mut ZipWriter<Cursor<Vec<u8>>>,
+    assets: Vec<&PackAsset>,
+) -> Result<(), String> {
+    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     for asset in assets {
         let options = if ALREADY_COMPRESSED.contains(&extension(&asset.export_name).as_str()) {
             stored
@@ -1423,11 +1454,10 @@ pub fn pack_with_capacity(
             deflated
         };
         zip.start_file(format!("assets/{}", asset.export_name), options)
-            .map_err(err)?;
-        zip.write_all(&asset.bytes).map_err(io)?;
+            .map_err(|e| e.to_string())?;
+        zip.write_all(&asset.bytes).map_err(|e| e.to_string())?;
     }
-    let cursor = zip.finish().map_err(err)?;
-    Ok(cursor.into_inner())
+    Ok(())
 }
 
 struct ByteReader<'a, R: Read> {

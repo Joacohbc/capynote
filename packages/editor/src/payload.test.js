@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { archiveStagedName, createAssetStore, safeStagedComponent } from "@/assetStore.ts";
 import { initCore, limits } from "@/core.ts";
 import { makeImageChip, serializeDocJson } from "@/doc.ts";
-import { buildPayload, checkpointRequestOf, collectPayloadAssets, exportRequestOf, packInputOf } from "@/payload.ts";
+import { buildPayload, checkpointRequestOf, collectPayloadAssets, exportRequestOf, packInputOf, zipExportOf } from "@/payload.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
 beforeAll(async () => { await initCore(wasmBytes); });
@@ -26,6 +26,10 @@ describe("payload", () => {
     expect(request.assets.map(({ stagedName }) => stagedName)).toEqual(["edited", "svg", "scene"]);
     expect(request.markdown).toBe("![foto.png](token/01-foto.png)![dibujo.svg](token/02-dibujo.svg)");
     expect(collectPayloadAssets(doc).map(({ stagedName }) => stagedName)).toContain("secret");
+
+    const zip = zipExportOf(doc);
+    expect(zip.assets.map(({ stagedName }) => stagedName)).toEqual(["edited", "svg"]);
+    expect(zip.markdown).toBe("![foto.png](assets/01-foto.png)![dibujo.svg](assets/02-dibujo.svg)\n");
   });
 
   it("keeps v3 meta untouched and bumps meta version only for media chips", () => {

@@ -206,6 +206,10 @@ export interface NoteHostSystem {
    * them. The editor hides the action when the host cannot do it.
    */
   copyAsExport?(request: NoteExportRequest): Promise<{ folder: string }>;
+  /** Saves an exported file where the user chooses, or downloads it. */
+  saveExport?(file: { name: string; type: string; bytes: Uint8Array }): Promise<{ path?: string; cancelled?: boolean }>;
+  /** Opens the system print dialog, which can save as PDF, for the page that the editor prepared. */
+  print?(): Awaitable<void>;
   /** Older name of `drafts`. */
   draft?: { save?(snapshot: string | null): Awaitable<void>; load?(): Promise<string | null> };
 }

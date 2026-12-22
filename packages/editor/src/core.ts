@@ -5,6 +5,7 @@ import {
   assetBytes as wasmAssetBytes,
   bundleBytes as wasmBundleBytes,
   checkArchiveSize as wasmCheckArchiveSize,
+  exportZip as wasmExportZip,
   init as wasmInit,
   inspect as wasmInspect,
   limits as wasmLimits,
@@ -60,6 +61,10 @@ export function pack(input: PackInput, assets: Uint8Array[] = [], bundle?: Uint8
   return callCore(wasmPack, input, assets, bundle);
 }
 
+export function exportZip(markdown: string, names: string[], assets: Uint8Array[]) {
+  return callCore(wasmExportZip, markdown, names, assets);
+}
+
 export function assetBytes(bytes: Uint8Array, index: number) {
   return callCore(wasmAssetBytes, bytes, index);
 }
@@ -83,6 +88,7 @@ export const defaultCore = Object.freeze({
   open,
   inspect,
   pack,
+  exportZip,
   assetBytes,
   bundleBytes,
   thresholdWarnings,

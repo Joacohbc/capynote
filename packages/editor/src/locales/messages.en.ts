@@ -263,6 +263,8 @@ export default {
   "solo se pueden abrir enlaces http, https o mailto":
     "only http, https or mailto links can be opened",
   "no se pudo abrir el enlace: {error}": "could not open the link: {1}",
+  "no se pudo abrir la impresión: {error}": "could not open the print dialog: {1}",
+  "la ruta no es válida": "the path is not valid",
   "no se pudo copiar el texto al portapapeles: {error}": "could not copy the text to the clipboard: {1}",
   "{} no es una carpeta privada de este usuario": "{1} is not a private folder of this user",
   "no se pudo crear la carpeta de la exportación": "could not create the export folder",

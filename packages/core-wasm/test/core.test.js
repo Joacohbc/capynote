@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { assetBytes, bundleBytes, init, inspect, limits, open, pack, sourceVersion, thresholdWarnings } from "../index.ts";
+import { assetBytes, bundleBytes, exportZip, init, inspect, limits, open, pack, sourceVersion, thresholdWarnings } from "../index.ts";
 
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fixturesDir = resolve(packageDir, "../../crates/capynote-core/tests/fixtures");
@@ -252,5 +252,15 @@ describe("limits and thresholds", () => {
     const warnings = thresholdWarnings({ blocks: 80 }, { blocks: 81 });
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatchObject({ key: "blocks", n: 81, limit: 80 });
+  });
+});
+
+describe("exportZip", () => {
+  it("writes a zip and rejects anything that is not bytes", () => {
+    const zip = exportZip("hola", ["01-a.png"], [new Uint8Array([1, 2, 3])]);
+    expect([...zip.slice(0, 4)]).toEqual([0x50, 0x4b, 3, 4]);
+    expect(new TextDecoder("latin1").decode(zip)).toContain("assets/01-a.png");
+    expect(() => exportZip("hola", ["01-a.png"], [[1]])).toThrowError(/Uint8Array/);
+    expect(() => exportZip("hola", ["../a.png"], [new Uint8Array()])).toThrowError();
   });
 });

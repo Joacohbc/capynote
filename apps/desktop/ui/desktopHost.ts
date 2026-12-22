@@ -726,6 +726,13 @@ export function createDesktopHost({
       await invoke("open_url", { url });
     },
     listFonts: () => invoke("system_fonts"),
+    async saveExport({ name, bytes }) {
+      const path = await invoke("note_save_export", toBody(bytes), { headers: { name: encodeURIComponent(name), locale: currentLang } });
+      return path ? { path } : { cancelled: true };
+    },
+    async print() {
+      await invoke("note_print");
+    },
     async copyAsExport({ title, markdown, assetPrefix, assets }: NoteExportRequest) {
       const name = `${title.slice(0, 50)} ${localStamp(new Date())}`;
       return invoke("note_copy_export", { token: await ensureToken(), request: { name, markdown, assetPrefix, assets } });

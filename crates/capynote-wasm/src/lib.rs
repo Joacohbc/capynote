@@ -194,3 +194,35 @@ pub fn pack_js(
     )
     .map_err(js_error)
 }
+
+/// `names` has one export name for each entry of `assets`.
+#[wasm_bindgen(js_name = exportZip)]
+pub fn export_zip_js(
+    markdown: &str,
+    names: Vec<String>,
+    assets: Array,
+) -> Result<Vec<u8>, JsValue> {
+    const EXPECTED: &str = "cada adjunto de pack debe ser un Uint8Array";
+    let mut lengths = Vec::with_capacity(names.len());
+    for index in 0..names.len() as u32 {
+        lengths.push(uint8_array_length(&assets.get(index), EXPECTED)?);
+    }
+    glue::preflight_pack_sizes(
+        markdown.len() as u64,
+        0,
+        0,
+        0,
+        &lengths,
+        None,
+        glue::Ceilings::WASM,
+    )
+    .map_err(js_error)?;
+    let mut files = Vec::with_capacity(names.len());
+    for (index, export_name) in names.into_iter().enumerate() {
+        files.push(core::PackAsset {
+            export_name,
+            bytes: uint8_array(assets.get(index as u32), EXPECTED)?,
+        });
+    }
+    core::export_zip(markdown, &files).map_err(js_error)
+}

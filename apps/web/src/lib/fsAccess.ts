@@ -86,9 +86,17 @@ export function saveWithDownload(
   { path, bytes }: { path?: string | null; bytes: Uint8Array },
 ) {
   const name = downloadName(path);
+  download(env, { name, type: "application/zip", bytes });
+  return { path: name };
+}
+
+export function download(
+  env: WebEnv & Required<Pick<WebEnv, "document" | "Blob">>,
+  { name, type, bytes }: { name: string; type: string; bytes: Uint8Array },
+): void {
   const doc = env.document;
   const urlApi = env.URL ?? URL;
-  const blob = new env.Blob([bytes as BlobPart], { type: "application/zip" });
+  const blob = new env.Blob([bytes as BlobPart], { type });
   const url = urlApi.createObjectURL(blob);
   const anchor = doc.createElement("a");
   anchor.href = url;
@@ -99,7 +107,6 @@ export function saveWithDownload(
   anchor.click();
   anchor.remove();
   (env.setTimeout ?? setTimeout)(() => urlApi.revokeObjectURL(url), 0);
-  return { path: name };
 }
 
 function waitForInput(input: HTMLInputElement, env: WebEnv): Promise<File[] | null> {

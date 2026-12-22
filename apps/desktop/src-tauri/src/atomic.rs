@@ -214,6 +214,11 @@ pub fn atomic_write_private(target: &Path, bytes: &[u8]) -> Result<(), String> {
     write_inner(target, bytes, true, None, None)
 }
 
+/// Atomic write of an exported file that the user chose to replace in the save dialog.
+pub fn atomic_write_replacing(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_inner(target, bytes, false, None, None)
+}
+
 /// Atomic save of a user note: re-checks the expected `(mtime, hash)` both before writing and
 /// right before the rename, so a change on disk between the initial check and the replace is
 /// never overwritten.

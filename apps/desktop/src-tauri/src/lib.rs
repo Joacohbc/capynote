@@ -22,9 +22,9 @@ use commands::{
     document_prepare_save, document_save_bytes, draft_asset_read, draft_asset_save, draft_read,
     draft_save, file_pick_media, file_pick_open, file_pick_save, history_checkpoint,
     history_export, history_jump, history_read_doc, history_stage_assets, history_status,
-    note_copy_export, open_url, preferences_read, preferences_write, read_picked_file,
-    read_staged_asset, set_locale, stage_asset, system_fonts, take_pending_open, trash_file,
-    window_close,
+    note_copy_export, note_print, note_save_export, open_url, preferences_read, preferences_write,
+    read_picked_file, read_staged_asset, set_locale, stage_asset, system_fonts, take_pending_open,
+    trash_file, window_close,
 };
 use state::AppState;
 use update::{app_restart, update_check, update_install};
@@ -194,6 +194,8 @@ pub fn run() {
             history_stage_assets,
             history_export,
             note_copy_export,
+            note_print,
+            note_save_export,
             clipboard_write_image,
             clipboard_read_image,
             clipboard_read_text,

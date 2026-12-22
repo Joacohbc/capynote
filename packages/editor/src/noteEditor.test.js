@@ -2568,6 +2568,46 @@ describe("NoteEditor review fixes", () => {
     });
   });
 
+  describe("export as PDF and ZIP", () => {
+    const button = (target, label) => target.querySelector(`button[aria-label="${label}"]:not(:disabled)`);
+
+    it("prints and zips the current content without saving the note", async () => {
+      const print = vi.fn(() => {
+        expect(document.querySelectorAll(".cn-print .print-image")).toHaveLength(2);
+      });
+      const saveExport = vi.fn(async ({ name }) => ({ path: `/x/${name}` }));
+      const host = createMemoryHost({ file: fixtureFile("v3-images"), print, saveExport });
+      const { target } = mountEditor(host);
+      await waitFor(() => target.querySelectorAll(".nchip").length === 2, "chips");
+      (await waitFor(() => button(target, "Exportar como PDF"), "pdf")).click();
+      await waitFor(() => print.mock.calls.length === 1, "print");
+      window.dispatchEvent(new Event("afterprint"));
+      expect(document.querySelector(".cn-print")).toBeNull();
+
+      (await waitFor(() => button(target, "Exportar como ZIP"), "zip")).click();
+      await waitFor(() => host.calls.notices.some((text) => text.includes("/x/")), "zip notice");
+      const [{ name, bytes }] = saveExport.mock.calls[0];
+      expect(name).toMatch(/\.zip$/);
+      const listing = new TextDecoder("latin1").decode(bytes);
+      for (const entry of ["nota.md", "assets/01-foto.png", "assets/02-diagrama.jpg"]) expect(listing).toContain(entry);
+      expect(listing).not.toContain("doc.json");
+      expect(host.calls.saves).toHaveLength(0);
+    });
+
+    it("says nothing when the dialog is cancelled, reports failures and hides what the host cannot do", async () => {
+      const results = [async () => ({ cancelled: true }), async () => { throw new Error("sin espacio"); }];
+      const saveExport = vi.fn(() => results.shift()());
+      const host = createMemoryHost({ file: fixtureFile("v3-text"), saveExport });
+      const { target } = mountEditor(host);
+      (await waitFor(() => button(target, "Exportar como ZIP"), "zip")).click();
+      const again = await waitFor(() => saveExport.mock.calls.length === 1 && button(target, "Exportar como ZIP"), "zip again");
+      expect(host.calls.notices).toEqual([]);
+      again.click();
+      await waitFor(() => host.calls.notices.some((text) => text.includes("sin espacio")), "failure");
+      expect(target.querySelector('[aria-label="Exportar como PDF"]')).toBeNull();
+    });
+  });
+
   it("insertFiles accepts a file array or a host drop descriptor {path,name,bytes}", async () => {
     const host = createMemoryHost();
     const changes = [];

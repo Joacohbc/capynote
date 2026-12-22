@@ -112,6 +112,8 @@ export interface Commands {
   history_jump: JumpedDocument;
   history_export: unknown;
   note_copy_export: { folder: string };
+  note_print: unknown;
+  note_save_export: string | null;
   clipboard_write_image: void;
   clipboard_read_image: unknown;
   clipboard_read_text: string;

@@ -1683,3 +1683,23 @@ fn old_reader_ignores_unknown_entries_and_pack_drops_unreferenced_assets() {
         "{names:?}"
     );
 }
+
+#[test]
+fn export_zip_has_only_the_markdown_and_its_files() {
+    let asset = |name: &str, bytes: &[u8]| PackAsset {
+        export_name: name.into(),
+        bytes: bytes.into(),
+    };
+    let bytes = archive::export_zip("hola", &[asset("01-a.png", b"png")]).unwrap();
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let names: Vec<String> = zip.file_names().map(String::from).collect();
+    assert_eq!(names, ["nota.md", "assets/01-a.png"]);
+    let mut text = String::new();
+    zip.by_name("nota.md")
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
+    assert_eq!(text, "hola");
+    assert!(archive::export_zip("", &[asset("../a.png", b"")]).is_err());
+    assert!(archive::export_zip("", &[asset("a.png", b"1"), asset("a.png", b"2")]).is_err());
+}

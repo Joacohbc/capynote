@@ -27,6 +27,7 @@
     parseMetaJson,
     readImageDimensionsFromBytes,
     serializeDocJson,
+    serializeToMarkdown,
     slugifyTitle,
   } from "@/doc.ts";
   import { emptyHistoryStatus, normalizeHistoryStatus } from "@/history.ts";
@@ -38,8 +39,10 @@
     checkpointRequestOf,
     collectPayloadAssets,
     packInputOf,
+    zipExportOf,
     exportRequestOf,
   } from "@/payload.ts";
+  import { printPage, printableNote } from "@/print.ts";
   import { inspectRequest, thresholdRequest } from "@/warnings.ts";
   import { getLang, t as packageT } from "@/i18n.ts";
   import { createShortcuts } from "@/shortcuts.ts";
@@ -761,6 +764,40 @@
     }
   }
 
+  const canPrint = $derived(typeof host?.system?.print === "function");
+  const canSaveExport = $derived(typeof host?.system?.saveExport === "function");
+
+  /** Exports the content of the editor as it is now; `work` gets the file name without extension. */
+  async function exportNote(work: (doc: NoteDoc, stem: string) => Promise<void>): Promise<void> {
+    if (exporting || loading || error || !editorRef || !assetStore) return;
+    const doc = currentDoc();
+    if (!serializeToMarkdown(doc).trim()) return notice(tr("No hay nada que exportar"));
+    exporting = true;
+    try {
+      await work(doc, defaultFilenameFor(doc).replace(/\.capynote$/i, ""));
+    } catch (cause) {
+      notice(tr("No se pudo exportar: {error}", { error: cause instanceof Error ? cause.message : String(cause) }));
+    } finally {
+      exporting = false;
+    }
+  }
+
+  const exportPdf = () => exportNote(async (_doc, stem) => {
+    const page = await printableNote(editorRef?.content() as HTMLElement, {
+      title: title.trim() === tr("sin-titulo") ? "" : title,
+      urlFor: (stagedName) => (assetStore as AssetStore).urlFor(stagedName),
+    });
+    await printPage(page, stem, () => host.system.print?.());
+  });
+
+  const exportZip = () => exportNote(async (doc, stem) => {
+    const { markdown, assets } = zipExportOf(doc);
+    const files = await Promise.all(assets.map(({ stagedName }) => (assetStore as AssetStore).bytesOf(stagedName)));
+    const bytes = core.exportZip(markdown, assets.map(({ exportName }) => exportName), files);
+    const saved = await host.system.saveExport?.({ name: `${stem}.zip`, type: "application/zip", bytes });
+    if (saved && !saved.cancelled) notice(tr("Exportado en {path}", { path: saved.path ?? `${stem}.zip` }));
+  });
+
   async function annotate(item: ChipInfo | null | undefined): Promise<void> {
     if (!item || readOnly || annotating || annotationBusy) return;
     annotationBusy = true;
@@ -1387,6 +1424,12 @@
     } else if (action === "copyExport" && canCopyAsExport) {
       event.preventDefault();
       void copyAsExport();
+    } else if (action === "exportPdf" && canPrint) {
+      event.preventDefault();
+      void exportPdf();
+    } else if (action === "exportZip" && canSaveExport) {
+      event.preventDefault();
+      void exportZip();
     } else if (action === "history" && historyAvailable) {
       event.preventDefault();
       toggleHistory();
@@ -1435,7 +1478,13 @@
       <IconButton icon="history" label={`${tr("Historial")} (${historyStatus?.total ?? 0})`} title={shortcuts.title(tr("Checkpoints guardados en la nota"), "history")} on={showHistory} onclick={toggleHistory}>{historyStatus?.total ?? 0}</IconButton>
     {/if}
     {#if canCopyAsExport}
-      <IconButton icon="folderOutput" label={tr("Copiar como exportación")} title={shortcuts.title(tr("Copia la nota, o lo seleccionado, con sus imágenes y recursos en una carpeta temporal"), "copyExport")} disabled={exporting || loading || Boolean(error)} onmousedown={(event) => event.preventDefault()} onclick={copyAsExport} />
+      <IconButton icon="folderOutput" label={tr("Copiar como exportación")} title={shortcuts.title(tr("Copia la nota, o lo seleccionado, con sus imágenes y recursos en una carpeta de la app"), "copyExport")} disabled={exporting || loading || Boolean(error)} onmousedown={(event) => event.preventDefault()} onclick={copyAsExport} />
+    {/if}
+    {#if canPrint}
+      <IconButton icon="filePdf" label={tr("Exportar como PDF")} title={shortcuts.title(tr("Abre la impresión del sistema para guardar la nota como PDF"), "exportPdf")} disabled={exporting || loading || Boolean(error)} onclick={exportPdf} />
+    {/if}
+    {#if canSaveExport}
+      <IconButton icon="fileZip" label={tr("Exportar como ZIP")} title={shortcuts.title(tr("Guarda la nota en Markdown y sus archivos en un ZIP"), "exportZip")} disabled={exporting || loading || Boolean(error)} onclick={exportZip} />
     {/if}
     <span class="spacer"></span>
     {#each hostActions as action (action.id)}

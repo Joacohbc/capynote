@@ -489,6 +489,41 @@ pub async fn clipboard_write_image(
     .map_err(|error| error.to_string())?
 }
 
+/// Asks where to save an exported zip and writes it. The path never comes from the webview.
+#[tauri::command]
+pub async fn note_save_export(
+    app: tauri::AppHandle,
+    state: SharedState<'_>,
+    request: Request<'_>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let bytes = raw_body(&request)?;
+    let name = percent_decode(&header(&request, "name")?)?;
+    let labels = command_locale(header(&request, "locale").ok());
+    let state = state.inner().clone();
+    blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .add_filter(labels.zip_filter(), &["zip"])
+            .set_file_name(name)
+            .blocking_save_file();
+        let Some(file) = picked else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|error| error.to_string())?;
+        state.save_export(path, &bytes).map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn note_print(window: tauri::WebviewWindow) -> Result<(), String> {
+    window
+        .print()
+        .map_err(|error| format!("no se pudo abrir la impresión: {error}"))
+}
+
 #[tauri::command]
 pub async fn note_copy_export(
     app: tauri::AppHandle,

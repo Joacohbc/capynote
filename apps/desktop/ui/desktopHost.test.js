@@ -372,6 +372,17 @@ describe("DesktopHost contract", () => {
     });
   });
 
+  it("saves an exported file through the Rust dialog and prints", async () => {
+    const { host, invoke } = makeHost();
+    const bytes = new Uint8Array([1, 2]);
+    await host.system.saveExport({ name: "reunión.zip", type: "application/zip", bytes });
+    const [command, body, options] = invoke.mock.lastCall;
+    expect([command, [...new Uint8Array(body)]]).toEqual(["note_save_export", [1, 2]]);
+    expect(options.headers).toEqual({ name: "reuni%C3%B3n.zip", locale: "es" });
+    await host.system.print();
+    expect(invoke.mock.lastCall[0]).toBe("note_print");
+  });
+
   it("lists the fonts of the computer", async () => {
     const { host, invoke } = makeHost();
     await host.system.listFonts();
