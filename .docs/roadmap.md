@@ -18,7 +18,7 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 
 ## Backlog
 
-Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: P0 → N10, N8, N9; N13, N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: P0 → N10, N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy (después de v1)
 
@@ -26,11 +26,6 @@ Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de 
 
 ### Funciones nuevas (después de v1)
 
-- **N13 — Anotador: cuentagotas, más colores, iconos y atajos.**
-  - Cuentagotas: tomar el color de un punto de la imagen con un clic. Lee los píxeles del lienzo propio, sin la API `EyeDropper` (solo existe en Chromium), para que funcione igual en web y escritorio.
-  - Más colores: además de los seis actuales, elegir cualquiera con un selector y escribirlo en hexadecimal (`#RRGGBB`). Las capas ya guardan ese formato, así que el archivo no cambia.
-  - Iconos en lugar de palabras para las herramientas y los grosores, con su nombre y su atajo en `title` y `aria-label`.
-  - Atajos de una tecla para cada herramienta (flecha, rectángulo, lápiz, texto, pixelar, recortar, borrar y cuentagotas). No actúan mientras se escribe texto. Se definen en una tabla que N9 pueda reutilizar para reasignarlos.
 - **P0 — Panel de preferencias.** Panel de preferencias persistido a través de `NoteHost` en todos los hosts; N8, N9 y N10 dependen de él.
 
 #### Mejoras post-v1 no prioritarias
