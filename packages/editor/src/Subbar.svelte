@@ -1,4 +1,5 @@
 <script>
+  import IconButton from "@/IconButton.svelte";
   import { mediaLabel } from "@/media.js";
 
   let {
@@ -24,6 +25,8 @@
     onTableOp = () => {},
     onToggleTableWrap = () => {},
   } = $props();
+
+  const keepSelection = (event) => event.preventDefault();
 </script>
 
 {#if linkBar}
@@ -40,9 +43,9 @@
         else if (e.key === "Escape") onCancelLink();
       }}
     />
-    <button disabled={readOnly} onclick={onApplyLink}>{t("Aplicar")}</button>
-    {#if linkBar.editing}<button disabled={readOnly} onclick={onRemoveLink}>{t("Quitar link")}</button>{/if}
-    <button onclick={onCancelLink}>{t("Cancelar")}</button>
+    <IconButton icon="check" label={t("Aplicar")} disabled={readOnly} onclick={onApplyLink} />
+    {#if linkBar.editing}<IconButton icon="unlink" label={t("Quitar link")} disabled={readOnly} onclick={onRemoveLink} />{/if}
+    <IconButton icon="close" label={t("Cancelar")} onclick={onCancelLink} />
   </div>
 {:else if chipBar}
   <div class="subbar">
@@ -55,28 +58,31 @@
       onchange={onCommitCaption}
       onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); onCommitCaption(); } }}
     />
-    <button onclick={onOpenChip}>{chipBar.media === "image" ? t("Abrir") : t("Reproducir")}</button>
-    {#if onCopyImage && chipBar.media === "image"}<button onclick={onCopyImage}>{t("Copiar imagen")}</button>{/if}
-    {#if onEditDiagram}<button disabled={readOnly} onclick={onEditDiagram}>{t("Editar diagrama")}</button>
-    {:else if chipBar.media === "image"}<button disabled={readOnly} onclick={onAnnotate}>{t("Anotar")}</button>{/if}
-    {#if onConvertDiagram}<button disabled={readOnly} onclick={onConvertDiagram}>{t("Convertir a Excalidraw")}</button>{/if}
-    {#if onChipHistory && chipBar.media === "image"}<button onclick={onChipHistory} title={t("Versiones de esta imagen")}>{t("Historial")}</button>{/if}
-    <button disabled={readOnly} onclick={onRemoveChip}>{t("Quitar")}</button>
+    <IconButton icon={chipBar.media === "image" ? "open" : "play"} label={chipBar.media === "image" ? t("Abrir") : t("Reproducir")} onclick={onOpenChip} />
+    {#if onCopyImage && chipBar.media === "image"}<IconButton icon="copy" label={t("Copiar imagen")} onclick={onCopyImage} />{/if}
+    {#if onEditDiagram}<IconButton icon="pencil" label={t("Editar diagrama")} disabled={readOnly} onclick={onEditDiagram} />
+    {:else if chipBar.media === "image"}<IconButton icon="pencil" label={t("Anotar")} disabled={readOnly} onclick={onAnnotate} />{/if}
+    {#if onConvertDiagram}<IconButton icon="shapes" label={t("Convertir a Excalidraw")} disabled={readOnly} onclick={onConvertDiagram} />{/if}
+    {#if onChipHistory && chipBar.media === "image"}<IconButton icon="history" label={t("Versiones de esta imagen")} onclick={onChipHistory} />{/if}
+    <IconButton icon="trash" label={t("Quitar")} disabled={readOnly} onclick={onRemoveChip} />
   </div>
 {:else if tableActive}
   <div class="subbar">
     <span>{t("Tabla")}</span>
-    <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onTableOp("addRow")}>{t("+ fila")}</button>
-    <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onTableOp("addCol")}>{t("+ columna")}</button>
-    <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onTableOp("delRow")}>{t("− fila")}</button>
-    <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onTableOp("delCol")}>{t("− columna")}</button>
-    <button
-      disabled={readOnly}
+    <IconButton icon="rowAdd" label={t("Agregar fila")} disabled={readOnly} onmousedown={keepSelection} onclick={() => onTableOp("addRow")} />
+    <IconButton icon="columnAdd" label={t("Agregar columna")} disabled={readOnly} onmousedown={keepSelection} onclick={() => onTableOp("addCol")} />
+    <IconButton icon="rowRemove" label={t("Quitar fila")} disabled={readOnly} onmousedown={keepSelection} onclick={() => onTableOp("delRow")} />
+    <IconButton icon="columnRemove" label={t("Quitar columna")} disabled={readOnly} onmousedown={keepSelection} onclick={() => onTableOp("delCol")} />
+    <IconButton
+      icon="wrap"
+      label={t("Ajustar texto")}
       title={tableWrap === "truncate" ? t("Las celdas se cortan en una línea; clic para ajustar el texto") : t("Las celdas se ajustan en varias líneas; clic para cortar en una línea")}
-      onmousedown={(e) => e.preventDefault()}
+      on={tableWrap !== "truncate"}
+      disabled={readOnly}
+      onmousedown={keepSelection}
       onclick={onToggleTableWrap}
-    >{tableWrap === "truncate" ? t("Cortar") : t("Ajustar texto")}</button>
-    <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onTableOp("remove")}>{t("Quitar tabla")}</button>
+    />
+    <IconButton icon="trash" label={t("Quitar tabla")} disabled={readOnly} onmousedown={keepSelection} onclick={() => onTableOp("remove")} />
   </div>
 {/if}
 
@@ -103,19 +109,4 @@
     padding: 0 8px;
   }
   .subbar input:focus { border-color: var(--cn-accent); outline: none; }
-  .subbar button {
-    background: none;
-    border: 1px solid transparent;
-    color: var(--cn-fg-muted);
-    border-radius: var(--cn-radius-ctl);
-    padding: 2px 7px;
-    font: inherit;
-    font-size: 12px;
-    cursor: pointer;
-    min-width: 26px;
-    height: 26px;
-    transition: background var(--cn-ease), color var(--cn-ease);
-  }
-  .subbar button:hover:not(:disabled) { background: var(--cn-bg-hover); color: var(--cn-fg); }
-  .subbar button:disabled { opacity: 0.4; cursor: default; }
 </style>

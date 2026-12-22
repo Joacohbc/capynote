@@ -441,7 +441,7 @@ describe("NoteEditor with a memory NoteHost", () => {
   });
 
   describe("Mermaid diagram", () => {
-    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent === label);
+    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
     const CODE = "flowchart TD\n  A[Hola] --> B";
 
     async function pasteText(text, options = {}) {
@@ -514,7 +514,7 @@ describe("NoteEditor with a memory NoteHost", () => {
   });
 
   describe("Excalidraw diagram", () => {
-    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent === label);
+    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
     const EXPORTED = {
       svg: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"></svg>',
       scene: '{"type":"excalidraw","version":2,"source":"capynote","elements":[],"appState":{},"files":{}}',
@@ -555,7 +555,7 @@ describe("NoteEditor with a memory NoteHost", () => {
       fakeScene();
       const { host, target, component, root } = await openEditor();
       const draw = target.querySelector('button[title="Dibujar un diagrama"]');
-      expect(draw.textContent).toBe("Diagrama");
+      expect(draw.getAttribute("aria-label")).toBe("Dibujar un diagrama");
       draw.click();
       const dialog = await waitFor(() => target.querySelector('.scene[role="dialog"]'), "scene dialog");
       const apply = button(dialog, "Aplicar");
@@ -782,7 +782,7 @@ describe("NoteEditor with a memory NoteHost", () => {
       expect(last().trailers).toEqual([{ key: "Asset", value: id }]);
       expect(last().assets.map(({ name }) => name)).toEqual([expect.stringMatching(/diagrama\.svg$/), expect.stringMatching(/diagrama\.excalidraw$/)]);
 
-      button(target.querySelector(".subbar"), "Historial").click();
+      button(target.querySelector(".subbar"), "Versiones de esta imagen").click();
       const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
       [...panel.querySelectorAll("button[title]")].at(-1).click();
       await waitFor(() => last().message === "Restaurar imagen #1", "restore checkpoint");
@@ -1038,7 +1038,7 @@ describe("NoteEditor with a memory NoteHost", () => {
         };
         excalidrawRender.exportStoredScene.mockImplementation(async (scene) => ({ ...EXPORTED, svg: EXPORTED.svg + " ".repeat(11 * 1024 * 1024), scene: JSON.stringify(scene) }));
         const confirms = host.calls.confirms.length;
-        [...target.querySelectorAll(".toolbar button")].find((b) => b.textContent.trim() === "Imagen").click();
+        target.querySelector('.toolbar button[title="Insertar imagen (también pegar o arrastrar)"]').click();
         await waitFor(() => host.calls.confirms.length > confirms, "size warning");
         await new Promise((resolve) => setTimeout(resolve, 30));
         expect(host.calls.confirms.length).toBe(confirms + 1);
@@ -1127,7 +1127,7 @@ describe("NoteEditor with a memory NoteHost", () => {
   });
 
   describe("annotate image", () => {
-    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent.trim() === label || b.title.startsWith(`${label} (`));
+    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent.trim() === label || b.getAttribute("aria-label") === label || b.title.startsWith(`${label} (`));
     const pointer = (node, type, clientX, clientY) => node.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY }));
 
     let pixel;
@@ -1432,7 +1432,7 @@ describe("NoteEditor with a memory NoteHost", () => {
       const chip = target.querySelector(".doc .nchip");
       chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }));
       await tick();
-      button(target.querySelector(".subbar"), "Historial").click();
+      button(target.querySelector(".subbar"), "Versiones de esta imagen").click();
       const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
       const entries = [...panel.querySelectorAll("button[title]")];
       expect(entries.map((entry) => entry.querySelector(".msg").textContent)).toEqual(["Editar imagen #1", "Imagen"]);

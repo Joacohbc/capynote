@@ -2,6 +2,8 @@
 import "@/theme.css";
 
 export { default as NoteEditor } from "@/NoteEditor.svelte";
+export { default as Icon } from "@/Icon.svelte";
+export { default as IconButton } from "@/IconButton.svelte";
 export { default as PreferencesDialog } from "@/PreferencesDialog.svelte";
 export { defaultCore, initCore, isCoreReady, limits, open, inspect, pack, assetBytes, bundleBytes, thresholdWarnings, checkArchiveSize } from "@/core.js";
 export { t, tn, setLang, getLang, resolveLang, createTranslator, translateMessage, translateError, LANGUAGES } from "@/i18n.js";

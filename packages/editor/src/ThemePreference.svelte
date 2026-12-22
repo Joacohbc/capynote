@@ -1,4 +1,5 @@
 <script>
+  import Icon from "@/Icon.svelte";
   import { hexColor } from "@/annotate/color.js";
   import { t } from "@/i18n.js";
   import { THEME_COLORS, activeTheme, customColors, isReadable, themeColors, withColor } from "@/themes.js";
@@ -39,7 +40,7 @@
       <span class="label">{nameOf(name)}</span>
       <span class="control">
         {#if custom[name]}
-          <button type="button" title={t("Restaurar")} aria-label={t("Restaurar")} onclick={() => setColor(name, null)}>↺</button>
+          <button type="button" title={t("Restaurar")} aria-label={t("Restaurar")} onclick={() => setColor(name, null)}><Icon name="reset" size={13} /></button>
         {/if}
         <input type="color" aria-label={nameOf(name)} value={colors[name]} oninput={(event) => setColor(name, event.currentTarget.value)} />
         <input

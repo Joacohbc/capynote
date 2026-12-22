@@ -4,7 +4,7 @@
 // changes and shows host notices.
 
 import { flushSync, mount, unmount } from "svelte";
-import { NoteEditor, createShortcuts, defaultCore, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
+import { Icon, NoteEditor, createShortcuts, defaultCore, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
 import "./style.css";
 
 /** Sets the editor UI language from the system locale; exported so the entry point and tests share it. */
@@ -81,7 +81,7 @@ export function createDesktopApp({
   const updateDismiss = document.createElement("button");
   updateDismiss.type = "button";
   updateDismiss.className = "app-update-dismiss";
-  updateDismiss.textContent = "×";
+  mount(Icon, { target: updateDismiss, props: { name: "close", size: 14 } });
   updateDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
   updateDismiss.addEventListener("click", () => {
     updateDismissedVersion = updateState?.info?.latest ?? null;

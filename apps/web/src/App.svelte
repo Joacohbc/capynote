@@ -1,6 +1,6 @@
 <script>
   import { onDestroy, onMount } from "svelte";
-  import { NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, t } from "capynote-editor";
+  import { IconButton, NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, t } from "capynote-editor";
   import { chooseNoteFile, createWebHost } from "@/lib/webHost.js";
 
   let { env = globalThis, preferences = null } = $props();
@@ -172,10 +172,10 @@
       <button onclick={() => editor?.saveAs?.()} disabled={busy}>
         {!currentFile?.hasHandle && host.ioMode === "fsa" ? tr("Elegir archivo destino") : tr("Guardar como…")}
       </button>
-      <button onclick={openNote} disabled={busy}>{tr("Abrir")}</button>
-      <button onclick={newNote} disabled={busy}>{tr("Nueva nota")}</button>
+      <IconButton icon="folder" label={tr("Abrir nota")} onclick={openNote} disabled={busy} />
+      <IconButton icon="fileAdd" label={tr("Nueva nota")} onclick={newNote} disabled={busy} />
     {:else if preferences}
-      <button onclick={() => { showPreferences = true; }} title={tr("Preferencias")} aria-label={tr("Preferencias")}>{tr("Preferencias")}</button>
+      <IconButton icon="settings" label={tr("Preferencias")} onclick={() => { showPreferences = true; }} />
     {/if}
   </header>
 

@@ -444,7 +444,7 @@ describe("desktop UI", () => {
     expect(state.saved.path).toBe("/notas/guardada.capynote");
     await waitFor(() => state.drafts.size === 0, "saved draft cleared");
     await waitFor(
-      () => !target.querySelector('button[title="Guardar (Ctrl+S)"]')?.textContent.includes("guardando"),
+      () => !target.querySelector(".actions-bar")?.textContent.includes("guardando"),
       "save finished",
     );
 
@@ -620,7 +620,7 @@ describe("desktop UI", () => {
     }, "update banner");
     const close = banner.querySelector('button[aria-label="Cerrar aviso"]');
     expect(close).toBeTruthy();
-    expect(close.textContent).toBe("×");
+    expect(close.querySelector("svg.icon")).toBeTruthy();
     close.click();
     expect(banner.hidden).toBe(true);
   });

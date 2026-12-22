@@ -1,6 +1,7 @@
 <script>
   import { getLang } from "@/i18n.js";
   import Icon from "@/Icon.svelte";
+  import IconButton from "@/IconButton.svelte";
   import { createShortcuts } from "@/shortcuts.js";
 
   let {
@@ -24,6 +25,8 @@
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
+
+  const keepSelection = (event) => event.preventDefault();
 
   let fmtEl = $state();
   let fmtCanLeft = $state(false);
@@ -78,36 +81,36 @@
   <!-- One row that scrolls sideways with arrows when the panel is narrow, instead of wrapping. -->
   <div class="fmt-wrap">
     {#if fmtCanLeft}
-      <button class="fmt-arrow" onmousedown={(e) => e.preventDefault()} onclick={() => scrollFmt(-1)} aria-label={t("Desplazar barra a la izquierda")} title={t("Desplazar barra a la izquierda")}><Icon name="chevronLeft" size={12} /></button>
+      <button class="fmt-arrow" onmousedown={keepSelection} onclick={() => scrollFmt(-1)} aria-label={t("Desplazar barra a la izquierda")} title={t("Desplazar barra a la izquierda")}><Icon name="chevronLeft" size={12} /></button>
     {/if}
     <div class="fmt" bind:this={fmtEl} onwheel={scrollSideways} onscroll={syncFmtArrows}>
-      <button class:on={active.type === "paragraph"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("paragraph")} title={activeShortcuts.title(t("Texto"), "paragraph")}>P</button>
+      <button class:on={active.type === "paragraph"} disabled={readOnly} onmousedown={keepSelection} onclick={() => onSetBlockType("paragraph")} title={activeShortcuts.title(t("Texto"), "paragraph")}>P</button>
       {#each [1, 2, 3] as level}
-        <button class:on={active.type === "heading" && active.level === level} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("heading", level)} title={activeShortcuts.title(t("Título {level}", { level }), `heading${level}`)}>H{level}</button>
+        <button class:on={active.type === "heading" && active.level === level} disabled={readOnly} onmousedown={keepSelection} onclick={() => onSetBlockType("heading", level)} title={activeShortcuts.title(t("Título {level}", { level }), `heading${level}`)}>H{level}</button>
       {/each}
       <span class="sep"></span>
-      <button class="b" class:on={active.bold} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("bold")} title={activeShortcuts.title(t("Negrita"), "bold")}>B</button>
-      <button class="i" class:on={active.italic} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("italic")} title={activeShortcuts.title(t("Itálica"), "italic")}>I</button>
-      <button class="u" class:on={active.underline} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("underline")} title={activeShortcuts.title(t("Subrayado"), "underline")}>U</button>
-      <button class="s" class:on={active.strike} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("strike")} title={activeShortcuts.title(t("Tachado"), "strike")}>S</button>
-      <button class:on={active.code} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("code")} title={activeShortcuts.title(t("Código"), "code")}>&lt;/&gt;</button>
-      <button class:on={active.link} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onOpenLinkBar} title={activeShortcuts.title(t("Link"), "link")}>{t("Link")}</button>
-      <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onClearFormatting} title={activeShortcuts.title(t("Limpiar formato"), "clearFormatting")}>{t("Limpiar")}</button>
+      <IconButton icon="bold" label={t("Negrita")} title={activeShortcuts.title(t("Negrita"), "bold")} on={active.bold} disabled={readOnly} onmousedown={keepSelection} onclick={() => onToggleMark("bold")} />
+      <IconButton icon="italic" label={t("Itálica")} title={activeShortcuts.title(t("Itálica"), "italic")} on={active.italic} disabled={readOnly} onmousedown={keepSelection} onclick={() => onToggleMark("italic")} />
+      <IconButton icon="underline" label={t("Subrayado")} title={activeShortcuts.title(t("Subrayado"), "underline")} on={active.underline} disabled={readOnly} onmousedown={keepSelection} onclick={() => onToggleMark("underline")} />
+      <IconButton icon="strike" label={t("Tachado")} title={activeShortcuts.title(t("Tachado"), "strike")} on={active.strike} disabled={readOnly} onmousedown={keepSelection} onclick={() => onToggleMark("strike")} />
+      <IconButton icon="code" label={t("Código")} title={activeShortcuts.title(t("Código"), "code")} on={active.code} disabled={readOnly} onmousedown={keepSelection} onclick={() => onToggleMark("code")} />
+      <IconButton icon="link" label={t("Link")} title={activeShortcuts.title(t("Link"), "link")} on={active.link} disabled={readOnly} onmousedown={keepSelection} onclick={onOpenLinkBar} />
+      <IconButton icon="clearFormat" label={t("Limpiar formato")} title={activeShortcuts.title(t("Limpiar formato"), "clearFormatting")} disabled={readOnly} onmousedown={keepSelection} onclick={onClearFormatting} />
       <span class="sep"></span>
-      <button class:on={active.type === "bullet"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("bullet", 1, true)} title={activeShortcuts.title(t("Viñetas"), "bullet")}>•<span class="lbl sp">{t("Lista")}</span></button>
-      <button class:on={active.type === "numbered"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("numbered", 1, true)} title={activeShortcuts.title(t("Numerada"), "numbered")}>1.<span class="lbl sp">{t("Lista")}</span></button>
-      <button class:on={active.type === "check"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("check", 1, true)} title={activeShortcuts.title(t("Checks"), "check")}>☑<span class="lbl sp">{t("Tarea")}</span></button>
-      <button class:on={active.type === "quote"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("quote", 1, true)} title={t("Cita")}>❝</button>
-      <button class:on={active.type === "codeblock"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("codeblock", 1, true)} title={t("Bloque de código")}>{"{ }"}</button>
+      <IconButton icon="bullets" label={t("Viñetas")} title={activeShortcuts.title(t("Viñetas"), "bullet")} on={active.type === "bullet"} disabled={readOnly} onmousedown={keepSelection} onclick={() => onSetBlockType("bullet", 1, true)} />
+      <IconButton icon="numbers" label={t("Numerada")} title={activeShortcuts.title(t("Numerada"), "numbered")} on={active.type === "numbered"} disabled={readOnly} onmousedown={keepSelection} onclick={() => onSetBlockType("numbered", 1, true)} />
+      <IconButton icon="checks" label={t("Checks")} title={activeShortcuts.title(t("Checks"), "check")} on={active.type === "check"} disabled={readOnly} onmousedown={keepSelection} onclick={() => onSetBlockType("check", 1, true)} />
+      <IconButton icon="quote" label={t("Cita")} on={active.type === "quote"} disabled={readOnly} onmousedown={keepSelection} onclick={() => onSetBlockType("quote", 1, true)} />
+      <IconButton icon="braces" label={t("Bloque de código")} on={active.type === "codeblock"} disabled={readOnly} onmousedown={keepSelection} onclick={() => onSetBlockType("codeblock", 1, true)} />
       <span class="sep"></span>
-      <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onPickImages} title={t("Insertar imagen (también pegar o arrastrar)")}>{t("Imagen")}</button>
-      <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onDrawDiagram} title={t("Dibujar un diagrama")}>{t("Diagrama")}</button>
-      <button class:on={bigImages} onmousedown={(e) => e.preventDefault()} onclick={onToggleBig} title={t("Mostrar las imágenes dentro del texto en vez de «Imagen #N»")}>{t("Ver imágenes")}</button>
-      <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onInsertTable} title={t("Insertar tabla")}>{t("Tabla")}</button>
-      <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onInsertDivider} title={t("Insertar divisor")}>―</button>
+      <IconButton icon="image" label={t("Insertar imagen (también pegar o arrastrar)")} disabled={readOnly} onmousedown={keepSelection} onclick={onPickImages} />
+      <IconButton icon="shapes" label={t("Dibujar un diagrama")} disabled={readOnly} onmousedown={keepSelection} onclick={onDrawDiagram} />
+      <IconButton icon="eye" label={t("Mostrar las imágenes dentro del texto en vez de «Imagen #N»")} on={bigImages} onmousedown={keepSelection} onclick={onToggleBig} />
+      <IconButton icon="table" label={t("Insertar tabla")} disabled={readOnly} onmousedown={keepSelection} onclick={onInsertTable} />
+      <IconButton icon="minus" label={t("Insertar divisor")} disabled={readOnly} onmousedown={keepSelection} onclick={onInsertDivider} />
     </div>
     {#if fmtCanRight}
-      <button class="fmt-arrow" onmousedown={(e) => e.preventDefault()} onclick={() => scrollFmt(1)} aria-label={t("Desplazar barra a la derecha")} title={t("Desplazar barra a la derecha")}><Icon name="chevronRight" size={12} /></button>
+      <button class="fmt-arrow" onmousedown={keepSelection} onclick={() => scrollFmt(1)} aria-label={t("Desplazar barra a la derecha")} title={t("Desplazar barra a la derecha")}><Icon name="chevronRight" size={12} /></button>
     {/if}
   </div>
 </div>
@@ -136,13 +139,11 @@
     padding: 0;
     color: var(--cn-fg-muted);
   }
-  .sp { margin-left: 0.35em; }
   @container pane (max-width: 620px) {
     .toolbar { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px; }
     .toolbar .title { flex: none; width: 100%; }
     .wide-only { display: none; }
     .fmt-wrap { flex: none; width: 100%; max-width: 100%; }
-    .toolbar .lbl { display: none; }
   }
   .toolbar button {
     background: none;
@@ -160,10 +161,6 @@
   .toolbar button:hover:not(:disabled) { background: var(--cn-bg-hover); color: var(--cn-fg); }
   .toolbar button.on { background: var(--cn-bg-selected); color: var(--cn-fg); }
   .toolbar button:disabled { opacity: 0.4; cursor: default; }
-  .toolbar .b { font-weight: 700; }
-  .toolbar .i { font-style: italic; }
-  .toolbar .u { text-decoration: underline; }
-  .toolbar .s { text-decoration: line-through; }
   .sep { width: 1px; height: 16px; background: var(--cn-line); margin: 0 4px; }
   .title {
     flex: 0 1 220px;
