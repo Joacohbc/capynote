@@ -4,6 +4,7 @@ import {
   blockElement,
   blockTypeOf,
   blocksFromDom,
+  chipElement,
   codeText,
   ensureCaretSlot,
   removeChipNode,
@@ -548,6 +549,19 @@ export function createEditorController({
     changed("Quitar imagen");
   }
 
+  /** Points a chip at another image and its associated data, as one undoable step. */
+  function replaceChipImage(img, image) {
+    if (readOnly || !root.contains(img)) return false;
+    record("image");
+    const next = chipElement(root.ownerDocument, { id: img.dataset.nodeId, image: { ...image, caption: img.dataset.caption } }, token);
+    img.replaceWith(next);
+    decorate();
+    images.loadImages();
+    selectChip(next);
+    changed("Anotar imagen");
+    return true;
+  }
+
   async function openChip(img) {
     const info = chipInfo(img, [...root.querySelectorAll(".nchip")].indexOf(img));
     const { url } = await images.urlFor(img.dataset.staged).catch(() => ({ url: null }));
@@ -973,6 +987,8 @@ export function createEditorController({
     setChipCaption,
     commitCaption,
     removeChip,
+    replaceChipImage,
+    confirmFile: (name, bytes) => images.confirmFile(name, bytes),
     openChip,
     listAttachments,
     togglePasteItem,

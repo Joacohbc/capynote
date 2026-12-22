@@ -184,7 +184,13 @@ export function createImageTools({
     imageUrls.clear();
   }
 
+  /** Threshold warnings for a file that replaces the image of an existing chip. */
+  function confirmFile(name, bytes) {
+    return confirmThresholds(stagedFileWarnings([{ name, bytes }], 0));
+  }
+
   return {
+    confirmFile,
     urlFor,
     loadImages,
     insertImages,

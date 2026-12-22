@@ -11,6 +11,7 @@
     onClose = () => {},
     onRemove = null,
     onCopyImage = null,
+    onAnnotate = null,
     onHoverStart = () => {},
     onHoverEnd = () => {},
   } = $props();
@@ -31,6 +32,7 @@
         <span class="kind">{mediaLabel(media, t)}</span>
         {#if readOnly}<span class="readonly">{t("Solo lectura")}</span>{/if}
         {#if canCopy}<button onclick={onCopyImage}>{t("Copiar imagen")}</button>{/if}
+        {#if onAnnotate && !readOnly && media === "image"}<button onclick={onAnnotate}>{t("Anotar")}</button>{/if}
         <button onclick={onClose} title={t("Cerrar (Esc)")}>✕</button>
       </div>
       {#if media === "video"}

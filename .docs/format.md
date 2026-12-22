@@ -61,6 +61,11 @@ Son la condición para agregar funciones sin perder datos. Todo cambio del forma
 2. **Los campos desconocidos de bloques, chips y `meta.json` se conservan** al guardar.
 3. **Archivos asociados y entradas desconocidas.** Un chip declara los archivos que dependen de él (`files: [...]`). El empaquetado los conserva aunque no entienda el chip; en cambio descarta las entradas zip desconocidas y los `assets/*` que ningún chip referencia (solo sobreviven la imagen principal y los `files` referenciados), igual que capy. Los nombres de asset que capy acepta pero `is_plain_name` rechaza (por ejemplo `aux.png` o `a:b.png`) se leen sin cambios y se mapean a nombres de staging seguros; el host nunca escribe ese nombre tal cual en disco.
 4. **Las funciones nuevas viajan como chips de imagen.** `archivePath` apunta a la imagen final (SVG o PNG) y un campo propio guarda el origen. Una versión que no lo entiende muestra la imagen y conserva el resto. No se crean tipos de bloque nuevos: una versión vieja descarta los bloques que no conoce.
+   **Imagen anotada:** `archivePath` es el PNG aplanado, `files` incluye el original con `role: "original"` y el chip lleva `annotation: { "version": 1, "layers": [...] }`. Las coordenadas están en píxeles del original:
+   - `{ "type": "arrow", "x1", "y1", "x2", "y2", "color": "#rrggbb", "width" }`
+   - `{ "type": "rect", "x", "y", "w", "h", "color": "#rrggbb", "width" }`
+
+   Un tipo de capa nuevo no cambia `version`: quien no lo conoce no permite editar y conserva todo. Sin capas, el chip vuelve a apuntar al original y pierde `annotation`.
 5. **Los límites no bloquean; los avisos tampoco se pueden silenciar.** Los umbrales de [§3](#3-umbrales-de-aviso) solo avisan antes de continuar y dejan seguir sin recortar nada. Los archivos asociados no cuentan como adjuntos aparte, pero suman al tamaño total. Solo bloquean las comprobaciones de seguridad del dispositivo: rutas inseguras, archivos repetidos, falta de espacio libre o de memoria, cabeceras zip que mienten sobre el tamaño y escribir sobre una versión más nueva.
 
 ## 5. Salida estable
