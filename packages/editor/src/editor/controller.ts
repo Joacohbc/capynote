@@ -9,7 +9,7 @@ import {
   ensureCaretSlot,
   removeChipNode,
   renderBlocks,
-} from "@/dom.js";
+} from "@/dom.ts";
 import { normalizeLinkTarget } from "@/doc.ts";
 import {
   AUTO_PAIRS,
@@ -17,7 +17,7 @@ import {
   shouldAutoClose,
 } from "@/editing.ts";
 import { chipInfo } from "@/media.ts";
-import { clearResizeFocus, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.js";
+import { clearResizeFocus, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.ts";
 import {
   currentCell,
   placeCaret,
@@ -25,15 +25,24 @@ import {
   saveSel,
   selectionInside,
   topOf,
-} from "@/editor/selection.js";
-import { createBlockTools } from "@/editor/blocks.js";
-import { createClipboardTools } from "@/editor/clipboard.js";
-import { createImageTools } from "@/editor/images.js";
-import { createTableTools } from "@/editor/tables.js";
-import { createUndoStack } from "@/editor/undo.js";
+} from "@/editor/selection.ts";
+import { createBlockTools } from "@/editor/blocks.ts";
+import { createClipboardTools } from "@/editor/clipboard.ts";
+import { createImageTools } from "@/editor/images.ts";
+import { createTableTools } from "@/editor/tables.ts";
+import { createUndoStack } from "@/editor/undo.ts";
 import { isEditableDiagram } from "@/excalidraw/source.ts";
 import { mermaidCode } from "@/mermaid/source.ts";
 import { bindingOf, createShortcuts } from "@/shortcuts.ts";
+import type { Limits, ThresholdWarning } from "capynote-core-wasm";
+import type { ConfirmFiles } from "@/annotate/session.ts";
+import type { Block, Chip, ChipImage, Fields, NoteDoc, TextBlockType } from "@/model.ts";
+import type { ChipInfo } from "@/media.ts";
+import type { EditorServices, StageFileSource } from "@/editor/types.ts";
+import type { ClipboardTools } from "@/editor/clipboard.ts";
+import type { BlockTools } from "@/editor/blocks.ts";
+import type { SavedSelection } from "@/editor/selection.ts";
+import type { Shortcuts } from "@/shortcuts.ts";
 
 const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", strike: "strikeThrough" };
 const OWN_SHORTCUTS = new Set([
@@ -43,8 +52,110 @@ const OWN_SHORTCUTS = new Set([
   "bullet", "numbered", "check", "indent", "outdent",
 ]);
 // The browser runs these by itself in an editable element when no action uses them.
-const NATIVE_SHORTCUTS = new Set(["Mod+B", "Mod+I", "Mod+U", "Mod+Z", "Mod+Y", "Mod+Shift+Z"]);
+const NATIVE_SHORTCUTS = new Set<string | null>(["Mod+B", "Mod+I", "Mod+U", "Mod+Z", "Mod+Y", "Mod+Shift+Z"]);
 
+export type EditorMark = "bold" | "italic" | "underline" | "strike" | "code";
+
+export interface EditorActiveFormat {
+  type: TextBlockType | "table" | "divider";
+  level: number;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  code: boolean;
+  link: boolean;
+}
+
+export interface EditorLinkBar {
+  url: string;
+  editing: boolean;
+}
+
+export interface EditorChipBar {
+  media: string;
+  isDiagram: boolean;
+  isMermaid: boolean;
+  caption: string;
+  name: string;
+}
+
+export interface EditorState {
+  active: EditorActiveFormat;
+  canUndo: boolean;
+  canRedo: boolean;
+  tableActive: boolean;
+  tableWrap: "wrap" | "truncate";
+  linkBar: EditorLinkBar | null;
+  chipBar: EditorChipBar | null;
+}
+
+export type EditorChipActivation = ChipInfo & { url: string };
+
+export type EditorPreview = ChipInfo & {
+  url: string;
+  width: number;
+  left: number;
+  top: number | null;
+  bottom: number | null;
+};
+
+export type ChipAttachment = ChipInfo & { el: HTMLElement; paste?: undefined; lines?: undefined };
+
+export interface PasteAttachment {
+  el: HTMLElement;
+  paste: true;
+  n: number;
+  name: string;
+  caption: string;
+  lines: number;
+}
+
+export type AttachmentItem = ChipAttachment | PasteAttachment;
+
+export interface ChipInsertion {
+  stale(): boolean;
+  insert(image: Partial<ChipImage> | null | undefined): boolean;
+  confirmFiles: ConfirmFiles;
+}
+
+interface ChipBarSelection {
+  img: HTMLElement & { alt?: string };
+  caption: string;
+}
+
+interface UndoSnapshot {
+  html: string;
+  sel: SavedSelection | null;
+}
+
+export interface EditorControllerOptions {
+  root: EditorServices["root"];
+  token: EditorServices["token"];
+  readOnly?: boolean;
+  t: EditorServices["t"];
+  limits: Limits;
+  thresholdWarnings: EditorServices["thresholdWarnings"];
+  confirmThresholds: EditorServices["confirmThresholds"];
+  mediaDataFor: EditorServices["mediaDataFor"];
+  stageFile: EditorServices["stageFile"];
+  pickFiles: EditorServices["pickFiles"];
+  readClipboardImage?: EditorServices["readClipboardImage"];
+  readText?: EditorServices["readText"];
+  diagramFrom?: EditorServices["diagramFrom"];
+  importExcalidraw?: EditorServices["importExcalidraw"];
+  onDiagramOpen?: (item: ChipInfo) => void;
+  onChange?: (label: string) => void;
+  onNotice?: (message: string) => void;
+  onStateChange?: (state: EditorState) => void;
+  onChipActivate?: (item: EditorChipActivation) => void;
+  onPreview?: (preview: EditorPreview | null) => void;
+  onSave?: () => void;
+  openUrl?: (url: string) => void | Promise<void>;
+  exportSelection?: EditorServices["exportSelection"];
+  isBigImages?: () => boolean;
+  shortcuts?: Shortcuts | null;
+}
 
 export function createEditorController({
   root,
@@ -72,62 +183,62 @@ export function createEditorController({
   exportSelection = null,
   isBigImages = () => false,
   shortcuts = null,
-}) {
+}: EditorControllerOptions) {
   const view = root.ownerDocument.defaultView ?? globalThis;
   const activeShortcuts = shortcuts ?? createShortcuts(null);
-  const undoStack = createUndoStack();
+  const undoStack = createUndoStack<UndoSnapshot>();
   let readOnly = initialReadOnly;
-  function execCommand(command, showUi = false, value = null) {
+  function execCommand(command: string, showUi = false, value: string | null = null): boolean {
     const doc = root.ownerDocument;
     if (typeof doc.execCommand !== "function") return false;
     const own = ["insertText", "insertLineBreak", "delete"].includes(command);
     const previous = ownCommand;
     if (own) ownCommand = true;
     try {
-      return doc.execCommand(command, showUi, value);
+      return doc.execCommand(command, showUi, value as string);
     } finally {
       if (own) ownCommand = previous;
     }
   }
-  function commandState(command) {
+  function commandState(command: string): boolean {
     const doc = root.ownerDocument;
     return typeof doc.queryCommandState === "function" ? doc.queryCommandState(command) : false;
   }
-  let savedRange = null;
-  let linkBar = null;
-  let chipBar = null;
+  let savedRange: Range | null = null;
+  let linkBar: EditorLinkBar | null = null;
+  let chipBar: ChipBarSelection | null = null;
   let undoDepth = 0;
   let redoDepth = 0;
   let ownCommand = false;
   let pendingThreshold = false;
   let contentGeneration = 0;
-  let active = { type: "paragraph", level: 0, bold: false, italic: false, underline: false, strike: false, code: false, link: false };
+  let active: EditorActiveFormat = { type: "paragraph", level: 0, bold: false, italic: false, underline: false, strike: false, code: false, link: false };
   let tableActive = false;
-  let tableWrap = "wrap";
+  let tableWrap: "wrap" | "truncate" = "wrap";
   let stopped = false;
   let loadedOnce = false;
-  let resizeObserver = null;
+  let resizeObserver: ResizeObserver | null = null;
   let resizeFrame = 0;
-  const observedWidths = new WeakMap();
+  const observedWidths = new WeakMap<Element, number>();
 
-  function selection() {
+  function selection(): Selection | null {
     return selectionInside(root, view);
   }
 
-  function saveRange() {
+  function saveRange(): Range | null {
     const sel = selection();
     return sel?.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
   }
 
-  function restoreRange(saved) {
+  function restoreRange(saved: Range | null): void {
     root?.focus();
     if (!saved) return;
-    const sel = view.getSelection();
+    const sel = view.getSelection() as Selection;
     sel.removeAllRanges();
     sel.addRange(saved);
   }
 
-  function emitState() {
+  function emitState(): void {
     onStateChange({
       active: { ...active },
       canUndo: undoDepth > 0,
@@ -147,26 +258,26 @@ export function createEditorController({
     });
   }
 
-  function syncUndoFlags() {
+  function syncUndoFlags(): void {
     undoDepth = undoStack.canUndo ? 1 : 0;
     redoDepth = undoStack.canRedo ? 1 : 0;
   }
 
   // ---- document ----
 
-  function blocks() {
+  function blocks(): Block[] {
     return blocksFromDom(root, { token, assignIds: true });
   }
 
-  function getDoc(title, fallbackTitle = "Untitled Note") {
+  function getDoc(title: string, fallbackTitle = "Untitled Note"): NoteDoc {
     return { title: title.trim() || fallbackTitle || "Untitled Note", blocks: blocks() };
   }
 
-  function totalTextChars() {
-    return root ? root.textContent.replace(/\u200b/g, "").length : 0;
+  function totalTextChars(): number {
+    return root ? (root.textContent as string).replace(/\u200b/g, "").length : 0;
   }
 
-  async function confirmThresholds(warnings) {
+  async function confirmThresholds(warnings: ThresholdWarning[]): Promise<boolean> {
     if (!warnings.length) return true;
     const saved = saveRange();
     const generation = contentGeneration;
@@ -177,12 +288,12 @@ export function createEditorController({
     return true;
   }
 
-  function changed(label = "Editar") {
+  function changed(label = "Editar"): void {
     if (readOnly) return;
     onChange(t(label));
   }
 
-  function show(blocksToShow) {
+  function show(blocksToShow: readonly Block[]): void {
     contentGeneration += 1;
     renderBlocks(root, blocksToShow, token);
     images.loadImages();
@@ -190,7 +301,7 @@ export function createEditorController({
     decorateTables();
   }
 
-  function load(doc, { recordUndo = loadedOnce } = {}) {
+  function load(doc: Partial<NoteDoc> | null | undefined, { recordUndo = loadedOnce }: { recordUndo?: boolean } = {}): NoteDoc {
     if (recordUndo) record("load");
     else undoStack.clear();
     loadedOnce = true;
@@ -224,7 +335,7 @@ export function createEditorController({
     },
   });
 
-  let clipboard = null;
+  let clipboard: ClipboardTools | null = null;
   const images = createImageTools({
     root,
     token,
@@ -238,7 +349,7 @@ export function createEditorController({
     record: (kind) => record(kind),
     changed: (label) => changed(label),
     onNotice,
-    insertFragment: (frag) => clipboard.insertFragment(frag),
+    insertFragment: (frag) => (clipboard as ClipboardTools).insertFragment(frag),
     decorate,
     saveRange,
     restoreRange,
@@ -302,22 +413,22 @@ export function createEditorController({
   // ---- paste decorations ----
 
   /** Big pastes are code blocks tagged `paste`; they fold. */
-  function isPaste(el) {
-    if (el?.tagName !== "PRE" || !el.dataset.extra) return false;
-    try { return JSON.parse(el.dataset.extra).paste === true; } catch { return false; }
+  function isPaste(el: Element | null | undefined): el is HTMLElement {
+    if (el?.tagName !== "PRE" || !(el as HTMLElement).dataset.extra) return false;
+    try { return (JSON.parse((el as HTMLElement).dataset.extra as string) as Fields).paste === true; } catch { return false; }
   }
 
-  function kindLabel(media) {
+  function kindLabel(media: string): string {
     if (media === "video") return t("Video");
     if (media === "audio") return t("Audio");
     return t("Imagen");
   }
 
-  function decorate() {
-    for (const chip of root.querySelectorAll(".nchip")) {
+  function decorate(): void {
+    for (const chip of root.querySelectorAll<HTMLElement>(".nchip")) {
       chip.dataset.kind = kindLabel(chip.dataset.media || "image");
     }
-    for (const pre of root.querySelectorAll("pre[data-extra]")) {
+    for (const pre of root.querySelectorAll<HTMLElement>("pre[data-extra]")) {
       if (!isPaste(pre)) continue;
       const text = codeText(pre);
       const lines = text.split("\n").length;
@@ -330,44 +441,44 @@ export function createEditorController({
     }
   }
 
-  function togglePaste(pre) {
+  function togglePaste(pre: HTMLElement): void {
     if (pre.dataset.open === "true") delete pre.dataset.open;
     else pre.dataset.open = "true";
     decorate();
   }
 
   /** Redraws translated labels without touching the document or its undo history. */
-  function refreshLabels() {
+  function refreshLabels(): void {
     if (root) decorate();
   }
 
   // ---- selection and caret ----
 
-  function saveSelRoot() {
+  function saveSelRoot(): SavedSelection | null {
     return saveSel(root, view);
   }
 
-  function restoreSelRoot(saved) {
+  function restoreSelRoot(saved: SavedSelection | null): void {
     restoreSel(root, saved, view);
   }
 
-  function placeCaretRoot(node, offset = 0) {
+  function placeCaretRoot(node: Node, offset = 0): void {
     placeCaret(node, offset, view);
   }
 
   // ---- undo ----
 
-  function snapshot() {
+  function snapshot(): UndoSnapshot {
     return { html: snapshotInnerHtml(root), sel: saveSelRoot() };
   }
 
-  function record(kind) {
+  function record(kind: string): void {
     undoStack.record(snapshot(), kind, Date.now());
     syncUndoFlags();
     emitState();
   }
 
-  function apply(entry) {
+  function apply(entry: UndoSnapshot): void {
     contentGeneration += 1;
     root.innerHTML = entry.html;
     setChipBar(null);
@@ -379,7 +490,7 @@ export function createEditorController({
     refreshState();
   }
 
-  function undo() {
+  function undo(): void {
     if (readOnly) return;
     const current = snapshot();
     const entry = undoStack.undo(current);
@@ -390,7 +501,7 @@ export function createEditorController({
     refreshState();
   }
 
-  function redo() {
+  function redo(): void {
     if (readOnly) return;
     const current = snapshot();
     const entry = undoStack.redo(current);
@@ -403,7 +514,7 @@ export function createEditorController({
 
   // ---- inline formatting ----
 
-  function toggleMark(mark) {
+  function toggleMark(mark: EditorMark): void {
     if (!selection()) root.focus();
     record("format");
     if (mark === "code") toggleCode();
@@ -412,15 +523,15 @@ export function createEditorController({
     changed("Formato");
   }
 
-  function unwrap(el) {
+  function unwrap(el: Element): void {
     el.replaceWith(...el.childNodes);
   }
 
-  function toggleCode() {
+  function toggleCode(): void {
     const sel = selection();
     if (!sel) return;
     const range = sel.getRangeAt(0);
-    const inside = sel.anchorNode.parentElement?.closest("code");
+    const inside = (sel.anchorNode as Node).parentElement?.closest("code");
     if (inside && root.contains(inside)) {
       unwrap(inside);
       return;
@@ -429,58 +540,58 @@ export function createEditorController({
     if (range.collapsed) {
       code.textContent = "\u200b";
       range.insertNode(code);
-      placeCaretRoot(code.firstChild, 1);
+      placeCaretRoot(code.firstChild as Node, 1);
       return;
     }
     const frag = range.extractContents();
     frag.querySelectorAll("code").forEach(unwrap);
     code.append(frag);
     range.insertNode(code);
-    const sel2 = view.getSelection();
+    const sel2 = view.getSelection() as Selection;
     sel2.removeAllRanges();
     const r = root.ownerDocument.createRange();
     r.selectNodeContents(code);
     sel2.addRange(r);
   }
 
-  function clearFormatting() {
+  function clearFormatting(): void {
     if (!selection()) return;
     record("format");
     execCommand("removeFormat");
     execCommand("unlink");
-    const range = selection().getRangeAt(0);
+    const range = (selection() as Selection).getRangeAt(0);
     for (const code of [...root.querySelectorAll("code")]) if (range.intersectsNode(code)) unwrap(code);
     refreshState();
     changed("Formato");
   }
 
-  function openLinkBar() {
+  function openLinkBar(): void {
     const sel = selection();
     if (!sel) return;
     savedRange = sel.getRangeAt(0).cloneRange();
-    const anchor = sel.anchorNode.parentElement?.closest("a");
+    const anchor = (sel.anchorNode as Node).parentElement?.closest("a");
     linkBar = { url: anchor?.getAttribute("href") ?? "https://", editing: Boolean(anchor) };
     emitState();
   }
 
-  function setLinkUrl(url) {
+  function setLinkUrl(url: string): void {
     if (!linkBar) return;
     linkBar = { ...linkBar, url };
     emitState();
   }
 
-  function cancelLinkBar() {
+  function cancelLinkBar(): void {
     linkBar = null;
     root.focus();
     emitState();
   }
 
-  function applyLink() {
+  function applyLink(): void {
     const raw = linkBar?.url.trim();
     linkBar = null;
     if (!savedRange) return;
     root.focus();
-    const sel = view.getSelection();
+    const sel = view.getSelection() as Selection;
     sel.removeAllRanges();
     sel.addRange(savedRange);
     if (!raw || raw === "https://") {
@@ -505,13 +616,13 @@ export function createEditorController({
       a.href = url;
       a.textContent = url;
       savedRange.insertNode(a);
-      placeCaretRoot(a.parentNode, [...a.parentNode.childNodes].indexOf(a) + 1);
+      placeCaretRoot((a.parentNode as Node), [...(a.parentNode as Node).childNodes].indexOf(a) + 1);
     } else execCommand("createLink", false, url);
     changed("Link");
     emitState();
   }
 
-  function removeLink() {
+  function removeLink(): void {
     linkBar = null;
     if (!savedRange) {
       emitState();
@@ -530,41 +641,41 @@ export function createEditorController({
 
   // ---- chips ----
 
-  function setChipBar(next) {
+  function setChipBar(next: ChipBarSelection | null): void {
     if (chipBar?.img) chipBar.img.classList.remove("selected");
     chipBar = next;
     if (chipBar?.img) chipBar.img.classList.add("selected");
     emitState();
   }
 
-  function selectChip(img) {
+  function selectChip(img: HTMLElement): void {
     root?.focus({ preventScroll: true });
     const range = root.ownerDocument.createRange();
     range.selectNode(img);
-    const sel = view.getSelection();
+    const sel = view.getSelection() as Selection;
     sel.removeAllRanges();
     sel.addRange(range);
     setChipBar({ img, caption: img.dataset.caption ?? "" });
   }
 
-  function setChipCaption(caption) {
+  function setChipCaption(caption: string): void {
     if (!chipBar) return;
     chipBar = { ...chipBar, caption };
     emitState();
   }
 
-  function commitCaption() {
+  function commitCaption(): void {
     if (!chipBar || readOnly) return;
     const { img, caption } = chipBar;
     if ((img.dataset.caption ?? "") === caption.trim()) return;
     record("caption");
     img.dataset.caption = caption.trim();
-    img.title = caption.trim() || img.dataset.asset;
+    img.title = caption.trim() || img.dataset.asset as string;
     img.alt = img.title || t("Imagen");
     changed("Pie de imagen");
   }
 
-  function removeChip() {
+  function removeChip(): void {
     if (!chipBar || readOnly) return;
     const img = chipBar.img;
     const block = topOf(root, img);
@@ -580,10 +691,10 @@ export function createEditorController({
   }
 
   /** Points a chip at another image and its associated data, as one undoable step. */
-  function replaceChipImage(img, image) {
+  function replaceChipImage(img: HTMLElement, image: Partial<ChipImage>): boolean {
     if (readOnly || !root.contains(img)) return false;
     record("image");
-    const next = chipElement(root.ownerDocument, { id: img.dataset.nodeId, image: { ...image, caption: img.dataset.caption } }, token);
+    const next = chipElement(root.ownerDocument, { id: img.dataset.nodeId, image: { ...image, caption: img.dataset.caption } } as Chip, token);
     img.replaceWith(next);
     decorate();
     images.loadImages();
@@ -592,9 +703,9 @@ export function createEditorController({
     return true;
   }
 
-  async function openChip(img) {
-    const info = chipInfo(img, [...root.querySelectorAll(".nchip")].indexOf(img));
-    const { url } = await images.urlFor(img.dataset.staged).catch(() => ({ url: null }));
+  async function openChip(img: HTMLElement): Promise<void> {
+    const info = chipInfo(img, [...root.querySelectorAll<HTMLElement>(".nchip")].indexOf(img));
+    const { url } = await images.urlFor(img.dataset.staged as string).catch(() => ({ url: null }));
     if (!url) {
       onNotice(t("No se pudo leer el adjunto"));
       return;
@@ -602,7 +713,7 @@ export function createEditorController({
     onChipActivate({ ...info, url });
   }
 
-  const MEDIA_LABEL = {
+  const MEDIA_LABEL: Record<string, string> = {
     get image() { return t("Imagen"); },
     get video() { return t("Video"); },
     get audio() { return t("Audio"); },
@@ -612,23 +723,23 @@ export function createEditorController({
   const PREVIEW_GRACE_MS = 150;
   let previewTimer = 0;
 
-  function holdPreview() {
+  function holdPreview(): void {
     clearTimeout(previewTimer);
     previewTimer = 0;
   }
 
-  function releasePreview() {
+  function releasePreview(): void {
     holdPreview();
     previewTimer = setTimeout(() => onPreview(null), PREVIEW_GRACE_MS);
   }
 
-  function selectedChip() {
+  function selectedChip(): ChipInfo | null {
     if (!chipBar) return null;
-    return chipInfo(chipBar.img, [...root.querySelectorAll(".nchip")].indexOf(chipBar.img));
+    return chipInfo(chipBar.img, [...root.querySelectorAll<HTMLElement>(".nchip")].indexOf(chipBar.img));
   }
 
-  async function showPreview(el) {
-    const all = [...root.querySelectorAll(".nchip")];
+  async function showPreview(el: HTMLElement): Promise<void> {
+    const all = [...root.querySelectorAll<HTMLElement>(".nchip")];
     const info = chipInfo(el, all.indexOf(el));
     const rect = el.getBoundingClientRect();
     const { url } = await images.urlFor(info.staged).catch(() => ({ url: null }));
@@ -640,24 +751,24 @@ export function createEditorController({
     onPreview({ ...info, url, width, left, top: below ? rect.bottom + 6 : null, bottom: below ? null : view.innerHeight - rect.top + 6 });
   }
 
-  function onMouseOver(e) {
+  function onMouseOver(e: MouseEvent): void {
     handleTableTooltipHover(e);
     if (isBigImages()) return;
-    const el = e.target.closest?.(".nchip");
+    const el = (e.target as Element).closest?.<HTMLElement>(".nchip");
     if (el) showPreview(el);
   }
 
-  function onMouseOut(e) {
+  function onMouseOut(e: MouseEvent): void {
     handleTableTooltipHover(e);
-    const el = e.target.closest?.(".nchip");
-    if (el && !el.contains(e.relatedTarget)) releasePreview();
+    const el = (e.target as Element).closest?.<HTMLElement>(".nchip");
+    if (el && !el.contains(e.relatedTarget as Node | null)) releasePreview();
   }
 
-  function listAttachments() {
-    const pastes = [...root.querySelectorAll("pre[data-extra]")].filter(isPaste);
+  function listAttachments(): AttachmentItem[] {
+    const pastes = [...root.querySelectorAll<HTMLElement>("pre[data-extra]")].filter(isPaste);
     return [
-      ...[...root.querySelectorAll(".nchip")].map((el, index) => chipInfo(el, index)),
-      ...pastes.map((el, index) => ({
+      ...[...root.querySelectorAll<HTMLElement>(".nchip")].map((el, index) => chipInfo(el, index) as ChipAttachment),
+      ...pastes.map((el, index): PasteAttachment => ({
         el,
         paste: true,
         n: index + 1,
@@ -668,23 +779,23 @@ export function createEditorController({
     ];
   }
 
-  function togglePasteItem(item) {
+  function togglePasteItem(item: AttachmentItem): void {
     if (item.paste && item.el.dataset.open !== "true") togglePaste(item.el);
   }
 
-  function selectChipItem(item) {
+  function selectChipItem(item: AttachmentItem): void {
     if (!item.paste) selectChip(item.el);
   }
 
-  function focusRoot() {
+  function focusRoot(): void {
     root.focus();
   }
 
   /** Saves the caret before an editor overlay opens and inserts one chip image there if still valid. */
-  function beginChipInsertion() {
+  function beginChipInsertion(): ChipInsertion {
     const saved = saveRange();
     if (saved) {
-      const caret = clipboard.keepCaret();
+      const caret = (clipboard as ClipboardTools).keepCaret();
       return {
         stale: () => caret.stale(),
         insert: (image) => {
@@ -712,13 +823,13 @@ export function createEditorController({
 
   // ---- input pipeline ----
 
-  function inCode() {
+  function inCode(): boolean {
     const sel = selection();
-    const el = sel?.anchorNode?.nodeType === 1 ? sel.anchorNode : sel?.anchorNode?.parentElement;
+    const el = sel?.anchorNode?.nodeType === 1 ? (sel.anchorNode as Element) : sel?.anchorNode?.parentElement;
     return Boolean(el?.closest("pre, code"));
   }
 
-  function onBeforeInput(e) {
+  function onBeforeInput(e: InputEvent): void {
     if (ownCommand) return;
     const kind = e.inputType;
     if (kind === "historyUndo") {
@@ -770,16 +881,16 @@ export function createEditorController({
       const sel = selection();
       const node = sel?.anchorNode;
       if (sel?.isCollapsed && node?.nodeType === 3) {
-        if (isOvertypeCloser(node.data, sel.anchorOffset, e.data)) {
+        if (isOvertypeCloser((node as Text).data, sel.anchorOffset, e.data)) {
           e.preventDefault();
           placeCaretRoot(node, sel.anchorOffset + 1);
           return;
         }
-        if (AUTO_PAIRS[e.data] && shouldAutoClose(node.data, sel.anchorOffset, e.data)) {
+        if (AUTO_PAIRS[e.data] && shouldAutoClose((node as Text).data, sel.anchorOffset, e.data)) {
           e.preventDefault();
           record("type");
           const at = sel.anchorOffset;
-          node.insertData(at, e.data + AUTO_PAIRS[e.data]);
+          (node as Text).insertData(at, e.data + AUTO_PAIRS[e.data]);
           placeCaretRoot(node, at + 1);
           changed("Escribir");
           return;
@@ -789,7 +900,7 @@ export function createEditorController({
     record(kind?.startsWith("delete") ? "delete" : "type");
   }
 
-  function onInput(e) {
+  function onInput(e: InputEvent): void {
     decorate();
     if (ownCommand) {
       refreshState();
@@ -804,31 +915,31 @@ export function createEditorController({
   }
 
   /** WebKit keeps the look of merged blocks with styled spans; doc.json has no place for them. */
-  function cleanStyleSpans() {
+  function cleanStyleSpans(): void {
     for (const span of [...root.querySelectorAll("span:not([class]), font")]) unwrap(span);
   }
 
-  function afterDelete() {
+  function afterDelete(): void {
     cleanStyleSpans();
     restoreEmptyRoot();
     if (chipBar && !chipBar.img.isConnected) setChipBar(null);
   }
 
   /** Engines may delete the last block; the editor always keeps one to type in. */
-  function restoreEmptyRoot() {
-    if (root.textContent.replace(/\u200b/g, "") || [...root.children].some((el) => el.tagName !== "BR")) return;
+  function restoreEmptyRoot(): void {
+    if ((root.textContent as string).replace(/\u200b/g, "") || [...root.children].some((el) => el.tagName !== "BR")) return;
     const p = blockElement(root.ownerDocument, "paragraph");
     ensureCaretSlot(p);
     root.replaceChildren(p);
     placeCaretRoot(p, 0);
   }
 
-  function runShortcut(action) {
+  function runShortcut(action: string) {
     switch (action) {
       case "save": return onSave();
       case "undo": return undo();
       case "redo": return redo();
-      case "pastePlain": return clipboard.pastePlain();
+      case "pastePlain": return (clipboard as ClipboardTools).pastePlain();
       case "bold": return toggleMark("bold");
       case "italic": return toggleMark("italic");
       case "underline": return toggleMark("underline");
@@ -852,7 +963,7 @@ export function createEditorController({
     }
   }
 
-  function onKeyDown(e) {
+  function onKeyDown(e: KeyboardEvent): void {
     if (readOnly) {
       const isBrowserSave = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s";
       if (isBrowserSave || activeShortcuts.actionFor(e) === "save") e.preventDefault();
@@ -869,12 +980,12 @@ export function createEditorController({
     }
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
-    if (ctrl && !e.altKey && !e.shiftKey && k === "v") clipboard.onPasteKey();
+    if (ctrl && !e.altKey && !e.shiftKey && k === "v") (clipboard as ClipboardTools).onPasteKey();
     if (ctrl && NATIVE_SHORTCUTS.has(bindingOf(e))) {
       e.preventDefault();
       return;
     }
-    const run = (fn) => {
+    const run = (fn: () => void): void => {
       e.preventDefault();
       e.stopPropagation();
       fn();
@@ -888,9 +999,9 @@ export function createEditorController({
     }
   }
 
-  function onMouseDown(e) {
+  function onMouseDown(e: MouseEvent): void {
     if (tables.startTableColumnDrag(e)) return;
-    const img = e.target.closest?.(".nchip");
+    const img = (e.target as Element).closest?.<HTMLElement>(".nchip");
     if (img) {
       e.preventDefault();
       if (e.detail >= 2) openChip(img);
@@ -898,18 +1009,18 @@ export function createEditorController({
         selectChip(img);
         // Not on click: the chip bar that appears moves the chip away before the button is released.
         const info = selectedChip();
-        if (!readOnly && e.button === 0 && isEditableDiagram(info)) onDiagramOpen(info);
+        if (!readOnly && e.button === 0 && isEditableDiagram(info)) onDiagramOpen(info as ChipInfo);
       }
       return;
     }
     setChipBar(null);
-    const pre = e.target.closest?.("pre");
+    const pre = (e.target as Element).closest?.<HTMLElement>("pre");
     if (isPaste(pre) && (pre.dataset.open !== "true" || e.clientY - pre.getBoundingClientRect().top < 28)) {
       e.preventDefault();
       togglePaste(pre);
       return;
     }
-    const item = e.target.closest?.('.nlist[data-type="check"]');
+    const item = (e.target as Element).closest?.<HTMLElement>('.nlist[data-type="check"]');
     if (!readOnly && item && e.target === item) {
       const rect = item.getBoundingClientRect();
       const pad = parseFloat(view.getComputedStyle(item).paddingLeft);
@@ -923,8 +1034,8 @@ export function createEditorController({
     }
   }
 
-  function onClick(e) {
-    const anchor = e.target.closest?.("a[href]");
+  function onClick(e: MouseEvent): void {
+    const anchor = (e.target as Element).closest?.("a[href]");
     if (!anchor || !root.contains(anchor)) return;
     e.preventDefault();
     const shouldOpen = readOnly || e.ctrlKey || e.metaKey;
@@ -938,11 +1049,11 @@ export function createEditorController({
     }
   }
 
-  function refreshState() {
+  function refreshState(): void {
     const sel = selection();
     if (!sel) return;
     const block = topOf(root, sel.anchorNode);
-    const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+    const el = (sel.anchorNode as Node).nodeType === 1 ? (sel.anchorNode as Element) : (sel.anchorNode as Node).parentElement;
     const cell = currentCell(root, view);
     tableActive = Boolean(cell);
     if (cell) tableWrap = tables.currentTableWrap();
@@ -959,22 +1070,22 @@ export function createEditorController({
     emitState();
   }
 
-  function onSelectionChange() {
+  function onSelectionChange(): void {
     if (!selection()) return;
     refreshState();
     tables.rememberCursor();
   }
 
-  function scheduleTableRefit() {
+  function scheduleTableRefit(): void {
     if (resizeFrame) return;
-    const raf = view.requestAnimationFrame ?? ((cb) => setTimeout(cb, 16));
+    const raf = view.requestAnimationFrame ?? ((cb: FrameRequestCallback) => setTimeout(cb, 16));
     resizeFrame = raf(() => {
       resizeFrame = 0;
       tables.refitFittedTables();
     });
   }
 
-  function startResizeObserver() {
+  function startResizeObserver(): void {
     if (resizeObserver || typeof view.ResizeObserver === "undefined") return;
     resizeObserver = new view.ResizeObserver((entries) => {
       let resized = false;
@@ -990,12 +1101,12 @@ export function createEditorController({
     if (root) resizeObserver.observe(root);
   }
 
-  function start() {
+  function start(): void {
     root.ownerDocument.addEventListener("selectionchange", onSelectionChange);
     startResizeObserver();
   }
 
-  function destroy() {
+  function destroy(): void {
     stopped = true;
     holdPreview();
     contentGeneration += 1;
@@ -1012,13 +1123,13 @@ export function createEditorController({
     if (chipBar?.img) chipBar.img.classList.remove("selected");
   }
 
-  function focusFirstBlock() {
+  function focusFirstBlock(): void {
     root.focus();
     const first = root.firstElementChild;
     if (first) placeCaretRoot(first, 0);
   }
 
-  function revealItem(item) {
+  function revealItem(item: AttachmentItem): void {
     item.el.scrollIntoView({ block: "center" });
     root.focus();
     if (item.paste) togglePasteItem(item);
@@ -1027,16 +1138,16 @@ export function createEditorController({
     setTimeout(() => item.el.classList.remove("flash"), 900);
   }
 
-  function setTableChipState(next) {
+  function setTableChipState(next: unknown): void {
     emitState();
   }
 
-  function applyReadOnlyCursor() {
+  function applyReadOnlyCursor(): void {
     refreshState();
   }
 
   // Keep `stopped` observable for tests that dispose and then dispatch input.
-  function isStopped() {
+  function isStopped(): boolean {
     return stopped;
   }
 
@@ -1048,8 +1159,8 @@ export function createEditorController({
     focusFirstBlock,
     undo,
     redo,
-    setBlockType: (...args) => blockTools.setBlockType(...args),
-    indent: (...args) => blockTools.indent(...args),
+    setBlockType: (...args: Parameters<BlockTools["setBlockType"]>) => blockTools.setBlockType(...args),
+    indent: (...args: Parameters<BlockTools["indent"]>) => blockTools.indent(...args),
     toggleMark,
     clearFormatting,
     openLinkBar,
@@ -1059,20 +1170,20 @@ export function createEditorController({
     cancelLinkBar,
     insertTable: () => blockTools.insertTable(),
     insertDivider: () => blockTools.insertDivider(),
-    tableOp: (op) => tables.tableOp(op),
+    tableOp: (op: string) => tables.tableOp(op),
     toggleTableWrap: () => tables.toggleTableWrap(),
     focusColumnResize: () => tables.focusColumnResize(),
     decorateTables,
     pickImages: () => images.pickImages(),
-    stageFiles: (files) => images.stageFiles(files),
-    insertFiles: (files) => images.stageFiles(Array.isArray(files) ? files : (files ? [files] : [])),
+    stageFiles: (files: Parameters<typeof images.stageFiles>[0]) => images.stageFiles(files),
+    insertFiles: (files: StageFileSource | readonly StageFileSource[] | null | undefined) => images.stageFiles(Array.isArray(files) ? files : (files ? [files] : [])),
     selectChip,
     setChipCaption,
     commitCaption,
     removeChip,
     replaceChipImage,
     beginChipInsertion,
-    confirmFiles: (files) => images.confirmFiles(files),
+    confirmFiles: (files: Parameters<typeof images.confirmFiles>[0]) => images.confirmFiles(files),
     openChip,
     listAttachments,
     togglePasteItem,
@@ -1082,9 +1193,9 @@ export function createEditorController({
     onBeforeInput,
     onInput,
     onKeyDown,
-    onPaste: (e) => clipboard.onPaste(e),
-    onCut: (e) => clipboard.onCut(e),
-    onCopy: (e) => clipboard.onCopy(e),
+    onPaste: (e: ClipboardEvent) => (clipboard as ClipboardTools).onPaste(e),
+    onCut: (e: ClipboardEvent) => (clipboard as ClipboardTools).onCut(e),
+    onCopy: (e: ClipboardEvent) => (clipboard as ClipboardTools).onCopy(e),
     onMouseDown,
     onMouseOver,
     onMouseOut,
@@ -1092,11 +1203,11 @@ export function createEditorController({
     releasePreview,
     selectedChip,
     onClick,
-    onDoubleClick: (e) => tables.onTableDoubleClick(e),
-    onDrop: (e) => clipboard.onDrop(e),
+    onDoubleClick: (e: MouseEvent) => tables.onTableDoubleClick(e),
+    onDrop: (e: DragEvent) => (clipboard as ClipboardTools).onDrop(e),
     start,
     destroy,
-    setReadOnly: (value) => { readOnly = Boolean(value); },
+    setReadOnly: (value: boolean) => { readOnly = Boolean(value); },
     isStopped,
     applyReadOnlyCursor,
     setTableChipState,
@@ -1109,6 +1220,8 @@ export function createEditorController({
       linkBar: linkBar ? { ...linkBar } : null,
       chipBar: chipBar ? { media: chipBar.img.dataset.media || "image", caption: chipBar.caption, name: chipBar.img.dataset.asset || "" } : null,
     }),
-    mediaLabel: (media) => MEDIA_LABEL[media] ?? MEDIA_LABEL.image,
+    mediaLabel: (media: string) => MEDIA_LABEL[media] ?? MEDIA_LABEL.image,
   };
 }
+
+export type EditorController = ReturnType<typeof createEditorController>;

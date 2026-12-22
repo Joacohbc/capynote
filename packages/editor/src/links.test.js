@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { initCore, limits } from "@/core.ts";
 import { hydrateDocJson, normalizeLinkTarget, parseMarkdownToBlocks } from "@/doc.ts";
-import { appendRuns, renderBlock, runsOf } from "@/dom.js";
-import { createEditorController } from "@/editor/controller.js";
+import { appendRuns, renderBlock, runsOf } from "@/dom.ts";
+import { createEditorController } from "@/editor/controller.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
 beforeAll(async () => { await initCore(wasmBytes); });

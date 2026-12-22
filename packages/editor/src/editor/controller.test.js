@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { blockTypeOf } from "@/dom.js";
-import { createEditorController } from "@/editor/controller.js";
-import { pointAt } from "@/editor/selection.js";
+import { blockTypeOf } from "@/dom.ts";
+import { createEditorController } from "@/editor/controller.ts";
+import { pointAt } from "@/editor/selection.ts";
 
 const text = (value) => ({ type: "text", text: value });
 const paragraph = (value = "") => ({

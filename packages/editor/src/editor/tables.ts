@@ -19,7 +19,9 @@ import {
   measureNaturalColumnWidths,
   readTableWidths,
   writeTableWidths,
-} from "@/tableDom.js";
+} from "@/tableDom.ts";
+import type { EditorServices } from "@/editor/types.ts";
+import type { SavedSelection } from "@/editor/selection.ts";
 
 export function createTableTools({
   root,
@@ -37,13 +39,13 @@ export function createTableTools({
   confirmThresholds,
   onNotice,
   createParagraph,
-}) {
-  let stopColDrag = null;
-  let columnResizeReturn = null;
-  let lastTableCursor = null;
+}: Pick<EditorServices, "root" | "isReadOnly" | "t" | "selection" | "saveSel" | "restoreSel" | "placeCaret" | "currentCell" | "record" | "changed" | "refreshState" | "thresholdWarnings" | "confirmThresholds" | "onNotice" | "createParagraph">) {
+  let stopColDrag: (() => void) | null = null;
+  let columnResizeReturn: { cell: HTMLTableCellElement | null; saved: SavedSelection | null } | null = null;
+  let lastTableCursor: { cell: HTMLTableCellElement; saved: SavedSelection } | null = null;
 
-  function tableAvailableWidth(table) {
-    const host = table?.closest?.(".doc") ?? table?.parentElement;
+  function tableAvailableWidth(table: HTMLTableElement | null | undefined): number {
+    const host = table?.closest?.<HTMLElement>(".doc") ?? table?.parentElement;
     const rect = host?.getBoundingClientRect?.();
     const width = rect && rect.width > 0 ? rect.width : host?.clientWidth ?? 0;
     if (!(width > 0)) return 0;
@@ -52,12 +54,12 @@ export function createTableTools({
     return Math.max(0, width - pad);
   }
 
-  function fittedTruncateWidths(table) {
+  function fittedTruncateWidths(table: HTMLTableElement): number[] {
     const { headers, contents } = measureNaturalColumnWidths(table);
     return fitTruncateWidths(contents, headers, tableAvailableWidth(table));
   }
 
-  function decorateTables() {
+  function decorateTables(): void {
     if (!root) return;
     clearResizeFocus(root);
     for (const table of root.querySelectorAll("table")) {
@@ -74,14 +76,14 @@ export function createTableTools({
     }
   }
 
-  function tableInfoFromHandle(handle) {
-    const table = handle?.closest?.("table");
+  function tableInfoFromHandle(handle: HTMLElement | null | undefined): { table: HTMLTableElement; col: number } | null {
+    const table = handle?.closest?.<HTMLTableElement>("table");
     const col = Number(handle?.dataset.col);
     if (!table || !Number.isInteger(col) || col < 0) return null;
     return { table, col };
   }
 
-  function stepTableColumn(table, col, delta) {
+  function stepTableColumn(table: HTMLTableElement, col: number, delta: number): void {
     if (isReadOnly()) return;
     const base = materializeColumnWidths(readTableWidths(table), measureColumnWidths(table));
     record("table");
@@ -92,7 +94,7 @@ export function createTableTools({
     changed("Tabla");
   }
 
-  function resetTableColumn(table, col) {
+  function resetTableColumn(table: HTMLTableElement, col: number): void {
     if (isReadOnly()) return;
     const widths = readTableWidths(table);
     if (!widths || !hasFixedWidths(widths) || widths[col] == null) return;
@@ -104,7 +106,7 @@ export function createTableTools({
     changed("Tabla");
   }
 
-  function restoreColumnFocus(fallbackCell = null) {
+  function restoreColumnFocus(fallbackCell: HTMLTableCellElement | null = null): boolean {
     const ret = columnResizeReturn;
     columnResizeReturn = null;
     const cell = ret?.cell?.isConnected ? ret.cell : fallbackCell?.isConnected ? fallbackCell : null;
@@ -114,8 +116,8 @@ export function createTableTools({
     return true;
   }
 
-  function focusResizeHandle(handle) {
-    const clear = () => {
+  function focusResizeHandle(handle: HTMLElement): void {
+    const clear = (): void => {
       handle.classList.remove("kbd-focus");
       handle.removeEventListener("blur", clear);
     };
@@ -124,7 +126,7 @@ export function createTableTools({
     handle.focus({ preventScroll: true });
   }
 
-  function firstVisibleTable() {
+  function firstVisibleTable(): HTMLTableElement | null {
     if (!root) return null;
     const host = root.closest(".scroll") ?? root.parentElement;
     const bounds = host?.getBoundingClientRect?.();
@@ -138,9 +140,9 @@ export function createTableTools({
     return null;
   }
 
-  function startTableColumnDrag(e) {
+  function startTableColumnDrag(e: MouseEvent): boolean {
     if (isReadOnly() || e.button !== 0) return false;
-    const handle = e.target?.closest?.(".col-resize");
+    const handle = (e.target as Element | null)?.closest?.<HTMLElement>(".col-resize");
     const info = tableInfoFromHandle(handle);
     if (!info) return false;
     if (stopColDrag) {
@@ -157,7 +159,7 @@ export function createTableTools({
     const startX = e.clientX;
     const startWidths = materializeColumnWidths(readTableWidths(info.table), measureColumnWidths(info.table));
     let recorded = false;
-    const move = (ev) => {
+    const move = (ev: MouseEvent): void => {
       const dx = ev.clientX - startX;
       if (!recorded && dx === 0) return;
       if (!recorded) {
@@ -168,7 +170,7 @@ export function createTableTools({
       writeTableWidths(info.table, next);
       applyTableColumnWidths(info.table, next);
     };
-    const up = () => {
+    const up = (): void => {
       win.removeEventListener("mousemove", move);
       win.removeEventListener("mouseup", up);
       stopColDrag = null;
@@ -176,7 +178,7 @@ export function createTableTools({
       refreshState();
       changed("Tabla");
     };
-    stopColDrag = () => {
+    stopColDrag = (): void => {
       win.removeEventListener("mousemove", move);
       win.removeEventListener("mouseup", up);
     };
@@ -185,13 +187,13 @@ export function createTableTools({
     return true;
   }
 
-  function handleTableResizeKey(e) {
-    const info = tableInfoFromHandle(e.target?.closest?.(".col-resize"));
+  function handleTableResizeKey(e: KeyboardEvent): boolean {
+    const info = tableInfoFromHandle((e.target as Element | null)?.closest?.<HTMLElement>(".col-resize"));
     if (!info) return false;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      return restoreColumnFocus(e.target?.closest?.(".col-resize")?.closest("th, td") ?? null);
+      return restoreColumnFocus((e.target as Element | null)?.closest?.<HTMLElement>(".col-resize")?.closest<HTMLTableCellElement>("th, td") ?? null);
     }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
@@ -209,11 +211,11 @@ export function createTableTools({
     return false;
   }
 
-  function focusColumnResize() {
+  function focusColumnResize(): boolean {
     if (isReadOnly()) return false;
     const liveSel = selection();
     let cell = currentCell();
-    let saved = null;
+    let saved: SavedSelection | null = null;
     if (cell?.closest("table")) saved = saveSel();
     else cell = null;
     if (!cell && !liveSel && lastTableCursor?.cell?.isConnected) {
@@ -222,20 +224,20 @@ export function createTableTools({
     }
     if (!cell) {
       const table = firstVisibleTable();
-      let handle = table?.querySelector(".col-resize") ?? null;
+      let handle: HTMLElement | null = table?.querySelector<HTMLElement>(".col-resize") ?? null;
       if (!handle && table) {
         ensureColumnHandles(table, { label: t("Redimensionar columna") });
-        handle = table.querySelector(".col-resize");
+        handle = table.querySelector<HTMLElement>(".col-resize");
       }
       if (!handle) {
         onNotice?.(t("No hay tablas visibles"));
         return false;
       }
-      columnResizeReturn = { cell: handle.closest("th, td"), saved: null };
+      columnResizeReturn = { cell: handle.closest<HTMLTableCellElement>("th, td"), saved: null };
       focusResizeHandle(handle);
       return true;
     }
-    const table = cell.closest("table");
+    const table = cell.closest<HTMLTableElement>("table");
     const col = columnIndexOfCell(cell);
     if (!table || col < 0) return false;
     let handle = handleForColumn(table, col);
@@ -249,20 +251,20 @@ export function createTableTools({
     return true;
   }
 
-  function onTableDoubleClick(e) {
-    const info = tableInfoFromHandle(e.target?.closest?.(".col-resize"));
+  function onTableDoubleClick(e: MouseEvent): void {
+    const info = tableInfoFromHandle((e.target as Element | null)?.closest?.<HTMLElement>(".col-resize"));
     if (!info) return;
     e.preventDefault();
     e.stopPropagation();
     resetTableColumn(info.table, info.col);
   }
 
-  async function tableOp(op) {
+  async function tableOp(op: string): Promise<void> {
     if (isReadOnly()) return;
     const cell = currentCell();
     if (!cell) return;
-    const row = cell.parentElement;
-    const table = cell.closest("table");
+    const row = cell.parentElement as HTMLElement;
+    const table = cell.closest("table") as HTMLTableElement;
     const rows = [...table.querySelectorAll("tr")];
     const col = [...row.children].indexOf(cell);
     const emptyCell = () => {
@@ -283,7 +285,7 @@ export function createTableTools({
       const tr = cell.ownerDocument.createElement("tr");
       for (let i = 0; i < row.children.length; i++) tr.append(emptyCell());
       row.after(tr);
-      placeCaret(tr.firstChild, 0);
+      placeCaret(tr.firstChild as Node, 0);
     } else if (op === "addCol") {
       for (const r of rows) r.children[col].after(emptyCell());
       if (widths) {
@@ -292,7 +294,7 @@ export function createTableTools({
       }
       placeCaret(row.children[col + 1], 0);
     } else if (op === "delRow" && rows.length > 2) {
-      const target = row.nextElementSibling ?? row.previousElementSibling;
+      const target = row.nextElementSibling ?? row.previousElementSibling as Element;
       row.remove();
       placeCaret(target.children[Math.min(col, target.children.length - 1)], 0);
     } else if (op === "delCol" && row.children.length > 1) {
@@ -312,9 +314,9 @@ export function createTableTools({
     changed("Tabla");
   }
 
-  function toggleTableWrap() {
+  function toggleTableWrap(): void {
     if (isReadOnly()) return;
-    const table = currentCell()?.closest("table");
+    const table = currentCell()?.closest<HTMLTableElement>("table");
     if (!table) return;
     const next = table.dataset.cellWrap === "truncate" ? "wrap" : "truncate";
     record("table");
@@ -329,7 +331,7 @@ export function createTableTools({
     changed("Tabla");
   }
 
-  function refitFittedTables() {
+  function refitFittedTables(): void {
     if (!root) return;
     for (const table of root.querySelectorAll("table")) {
       if (table.dataset.cellWrap !== "truncate") continue;
@@ -338,7 +340,7 @@ export function createTableTools({
     }
   }
 
-  function rememberCursor() {
+  function rememberCursor(): void {
     const cell = currentCell();
     if (cell?.closest("table")) {
       const saved = saveSel();
@@ -348,12 +350,12 @@ export function createTableTools({
     }
   }
 
-  function currentTableWrap() {
-    const table = currentCell()?.closest("table");
+  function currentTableWrap(): "wrap" | "truncate" {
+    const table = currentCell()?.closest<HTMLTableElement>("table");
     return table?.dataset?.cellWrap === "truncate" ? "truncate" : "wrap";
   }
 
-  function destroy() {
+  function destroy(): void {
     stopColDrag?.();
     stopColDrag = null;
   }
@@ -373,3 +375,5 @@ export function createTableTools({
     destroy,
   };
 }
+
+export type TableTools = ReturnType<typeof createTableTools>;

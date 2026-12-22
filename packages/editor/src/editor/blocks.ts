@@ -14,9 +14,11 @@ import {
   removeChipNode,
   renderBlock,
   runsOf,
-} from "@/dom.js";
+} from "@/dom.ts";
 import { createTableBlock } from "@/doc.ts";
 import { detectInlineAutoformat, isEmptyAutoPair } from "@/editing.ts";
+import type { TextBlockType } from "@/model.ts";
+import type { EditorServices } from "@/editor/types.ts";
 import {
   atBlockStart,
   caretBlock,
@@ -24,7 +26,16 @@ import {
   selectedBlocks,
   textBeforeCaret,
   topOf,
-} from "@/editor/selection.js";
+} from "@/editor/selection.ts";
+
+type BlockOptions = {
+  level?: number;
+  indent?: number;
+  checked?: boolean;
+};
+
+type TriggerBlockType = "heading" | "bullet" | "numbered" | "check" | "quote";
+type BlockTrigger = readonly [RegExp, (match: RegExpExecArray) => readonly [TriggerBlockType, BlockOptions]];
 
 export function createBlockTools({
   root,
@@ -42,9 +53,9 @@ export function createBlockTools({
   execCommand,
   isPaste,
   inCode,
-}) {
+}: Pick<EditorServices, "root" | "token" | "thresholdWarnings" | "confirmThresholds" | "record" | "changed" | "refreshState" | "decorateTables" | "placeCaretRoot" | "selection" | "saveSelRoot" | "restoreSelRoot" | "execCommand" | "isPaste" | "inCode">) {
   const view = root.ownerDocument.defaultView ?? globalThis;
-  const BLOCK_TRIGGERS = [
+  const BLOCK_TRIGGERS: readonly BlockTrigger[] = [
     [/^(#{1,6}) $/, (m) => ["heading", { level: m[1].length }]],
     [/^[-*] $/, () => ["bullet", {}]],
     [/^1[.)] $/, () => ["numbered", {}]],
@@ -52,14 +63,14 @@ export function createBlockTools({
     [/^\[[xX]\] $/, () => ["check", { checked: true }]],
     [/^> $/, () => ["quote", {}]],
   ];
-  async function confirmBlockAddition() {
+  async function confirmBlockAddition(): Promise<boolean> {
     const before = root.children.length;
     const warnings = thresholdWarnings({ blocks: before }, { blocks: before + 1 });
     if (warnings.length && !(await confirmThresholds(warnings))) return false;
     return true;
   }
 
-  function optionsOf(el) {
+  function optionsOf(el: HTMLElement) {
     return {
       level: Number(el.tagName.slice(1)) || 1,
       indent: Number(el.dataset.indent) || 0,
@@ -67,7 +78,7 @@ export function createBlockTools({
     };
   }
 
-  function convert(el, type, opts = {}) {
+  function convert(el: HTMLElement, type: TextBlockType, opts: BlockOptions = {}): HTMLElement {
     if (type === "codeblock" && el.tagName === "PRE") return el;
     const doc = root.ownerDocument;
     const next = blockElement(doc, type, opts);
@@ -83,7 +94,7 @@ export function createBlockTools({
   }
 
   /** A code block only holds text, so the chips of the converted block go to a paragraph after it. */
-  function keepChipsBelow(el, code) {
+  function keepChipsBelow(el: Element, code: Element): void {
     const chips = el.querySelectorAll(".nchip");
     if (!chips.length) return;
     const doc = root.ownerDocument;
@@ -95,7 +106,7 @@ export function createBlockTools({
   }
 
   /** Runs a conversion to code, asking first when the paragraphs it adds for the chips cross a threshold. */
-  function withRoomForChips(blocks, run) {
+  function withRoomForChips(blocks: readonly Element[], run: () => void): void {
     const added = blocks.filter((b) => b.querySelector(".nchip")).length;
     const before = root.children.length;
     const warnings = added ? thresholdWarnings({ blocks: before }, { blocks: before + added }) : [];
@@ -104,16 +115,16 @@ export function createBlockTools({
   }
 
   /** Code has neither the chips nor the zero-width spaces that count in a saved point. */
-  function codeOffset(block, units) {
+  function codeOffset(block: Element, units: number): number {
     const range = root.ownerDocument.createRange();
     range.setStart(block, 0);
     range.setEnd(...pointAt(block, units));
     const before = range.cloneContents();
-    return units - before.querySelectorAll(".nchip").length - (before.textContent.match(/\u200b/g)?.length ?? 0);
+    return units - before.querySelectorAll(".nchip").length - ((before.textContent as string).match(/\u200b/g)?.length ?? 0);
   }
 
-  function setBlockType(type, level = 1, toggle = false) {
-    const selected = selectedBlocks(root, view).filter((b) => b.tagName !== "HR" && b.tagName !== "TABLE");
+  function setBlockType(type: TextBlockType, level = 1, toggle = false): void {
+    const selected = selectedBlocks(root, view).filter((b) => b.tagName !== "HR" && b.tagName !== "TABLE") as HTMLElement[];
     if (!selected.length) return;
     const allSame = selected.every((b) => blockTypeOf(b) === type && (type !== "heading" || Number(b.tagName[1]) === level));
     const target = toggle && allSame ? "paragraph" : type;
@@ -122,7 +133,7 @@ export function createBlockTools({
     else run();
   }
 
-  function convertBlocks(selected, target, level) {
+  function convertBlocks(selected: HTMLElement[], target: TextBlockType, level: number): void {
     const saved = saveSelRoot();
     record("format");
     for (const b of selected) {
@@ -144,8 +155,8 @@ export function createBlockTools({
     changed("Formato");
   }
 
-  function indent(delta) {
-    const selected = selectedBlocks(root, view).filter((b) => LIST_TYPES.includes(blockTypeOf(b)));
+  function indent(delta: number): boolean {
+    const selected = selectedBlocks(root, view).filter((b) => LIST_TYPES.includes(blockTypeOf(b))) as HTMLElement[];
     if (!selected.length) return false;
     record("indent");
     for (const b of selected) {
@@ -157,7 +168,7 @@ export function createBlockTools({
     return true;
   }
 
-  async function insertBlockAfter(after, el, { skipConfirm = false } = {}) {
+  async function insertBlockAfter(after: Element | null, el: Element, { skipConfirm = false }: { skipConfirm?: boolean } = {}): Promise<Element | null> {
     if (!skipConfirm) {
       const before = root.children.length;
       const warnings = thresholdWarnings({ blocks: before }, { blocks: before + 1 });
@@ -168,7 +179,7 @@ export function createBlockTools({
     return el;
   }
 
-  function ensureParagraphAfter(el) {
+  function ensureParagraphAfter(el: Element): Element {
     if (el.nextElementSibling) return el.nextElementSibling;
     const p = blockElement(root.ownerDocument, "paragraph");
     ensureCaretSlot(p);
@@ -176,7 +187,7 @@ export function createBlockTools({
     return p;
   }
 
-  function codeCaret(pre, range) {
+  function codeCaret(pre: Element, range: Range): { before: string; after: string } {
     const doc = root.ownerDocument;
     const beforeRange = doc.createRange();
     beforeRange.setStart(pre, 0);
@@ -192,15 +203,15 @@ export function createBlockTools({
     return { before: logical.slice(0, caret), after: logical.slice(caret) };
   }
 
-  function writeCodeText(pre, text, caret) {
+  function writeCodeText(pre: Element, text: string, caret: number): void {
     pre.textContent = rawCode(text);
-    const node = pre.firstChild;
+    const node = pre.firstChild as Text | null;
     if (node) placeCaretRoot(node, Math.min(caret, node.data.length));
     else placeCaretRoot(pre, 0);
   }
 
   /** Inserts literal text in a PRE by editing the DOM: engines disagree on newlines in execCommand. */
-  function insertCodeText(pre, text) {
+  function insertCodeText(pre: Element, text: string): boolean {
     const sel = selection();
     if (!sel?.rangeCount) return false;
     let range = sel.getRangeAt(0);
@@ -211,7 +222,7 @@ export function createBlockTools({
     return true;
   }
 
-  function collapseSelection(sel) {
+  function collapseSelection(sel: Selection): Range {
     const range = sel.getRangeAt(0);
     // A cross-block deletion moves the range up to the root, so keep the original start.
     const { startContainer, startOffset } = range;
@@ -227,12 +238,12 @@ export function createBlockTools({
     return caret;
   }
 
-  function atCodeExit(pre, range) {
+  function atCodeExit(pre: Element, range: Range): boolean {
     const { before, after } = codeCaret(pre, range);
     return after === "" && before.endsWith("\n");
   }
 
-  async function exitCode(pre, range) {
+  async function exitCode(pre: Element, range: Range): Promise<void> {
     const remaining = codeCaret(pre, range).before.replace(/\n$/, "");
     writeCodeText(pre, remaining, remaining.length);
     ensureCaretSlot(pre);
@@ -242,11 +253,11 @@ export function createBlockTools({
     placeCaretRoot(p, 0);
   }
 
-  async function enter(e) {
-    let block = caretBlock(root, view);
+  async function enter(e: KeyboardEvent): Promise<void> {
+    let block = caretBlock(root, view) as HTMLElement | null;
     if (!block) return;
-    const sel = selection();
-    const cell = sel.anchorNode.parentElement?.closest?.("td");
+    const sel = selection() as Selection;
+    const cell = (sel.anchorNode as Node).parentElement?.closest?.("td");
     if (e.shiftKey || cell) {
       record("enter");
       execCommand("insertLineBreak");
@@ -268,7 +279,7 @@ export function createBlockTools({
     record("enter");
     if (!activeSel.isCollapsed) {
       const caret = collapseSelection(activeSel);
-      block = topOf(root, caret.startContainer) ?? block;
+      block = (topOf(root, caret.startContainer) as HTMLElement | null) ?? block;
     }
     const range = activeSel.getRangeAt(0);
     const type = blockTypeOf(block);
@@ -300,7 +311,7 @@ export function createBlockTools({
     changed("Párrafo");
   }
 
-  function deleteRangeWithChip(e, block, sel) {
+  function deleteRangeWithChip(e: KeyboardEvent, block: Element, sel: Selection): boolean {
     const range = sel.getRangeAt(0);
     if (topOf(root, range.startContainer) !== block || topOf(root, range.endContainer) !== block) return false;
     if (!range.cloneContents().querySelector?.(".nchip")) return false;
@@ -313,15 +324,15 @@ export function createBlockTools({
   }
 
   /** Deletes the selection after a cut. Engines merge blocks well but handle chips poorly. */
-  function cutSelection() {
-    const sel = selection();
+  function cutSelection(): void {
+    const sel = selection() as Selection;
     const range = sel.getRangeAt(0);
     const block = topOf(root, range.startContainer);
     const start = range.startContainer;
     const chip = start === range.endContainer && range.endOffset - range.startOffset === 1
       ? start.childNodes?.[range.startOffset]
       : null;
-    const slot = (start.nodeType === 1 ? start : start.parentElement).closest("td") ?? block;
+    const slot = (start.nodeType === 1 ? start as Element : start.parentElement as Element).closest("td") ?? (block as Element);
     if (block && isChipNode(chip)) {
       const caret = removeChipNode(chip, slot);
       placeCaretRoot(caret.node, caret.offset);
@@ -333,7 +344,7 @@ export function createBlockTools({
     }
   }
 
-  function deleteAdjacentChip(e, block, sel, dir) {
+  function deleteAdjacentChip(e: KeyboardEvent, block: Element, sel: Selection, dir: number): boolean {
     const chip = adjacentChip(block, sel.anchorNode, sel.anchorOffset, dir);
     if (!chip) return false;
     e.preventDefault();
@@ -344,19 +355,19 @@ export function createBlockTools({
     return true;
   }
 
-  function backspace(e) {
-    const block = caretBlock(root, view);
+  function backspace(e: KeyboardEvent): void {
+    const block = caretBlock(root, view) as HTMLElement | null;
     const sel = selection();
     if (!block || !sel) return;
     if (!sel.isCollapsed) {
       deleteRangeWithChip(e, block, sel);
       return;
     }
-    const text = sel.anchorNode.nodeType === 3 ? sel.anchorNode.data : "";
+    const text = (sel.anchorNode as Node).nodeType === 3 ? (sel.anchorNode as Text).data : "";
     if (text && isEmptyAutoPair(text, sel.anchorOffset)) {
       e.preventDefault();
       record("delete");
-      sel.anchorNode.deleteData(sel.anchorOffset - 1, 2);
+      (sel.anchorNode as Text).deleteData(sel.anchorOffset - 1, 2);
       changed("Borrar");
       return;
     }
@@ -372,19 +383,19 @@ export function createBlockTools({
       return;
     }
     const prev = block.previousElementSibling;
-    if (prev?.tagName === "HR" || prev?.tagName === "TABLE" || (isPaste(prev) && prev.dataset.open !== "true")) {
+    if (prev?.tagName === "HR" || prev?.tagName === "TABLE" || (isPaste(prev) && (prev as HTMLElement).dataset.open !== "true")) {
       e.preventDefault();
       record("delete");
-      if (prev.tagName !== "TABLE") prev.remove();
+      if ((prev as HTMLElement).tagName !== "TABLE") (prev as HTMLElement).remove();
       else if (isEmptyBlock(block)) {
         block.remove();
-        placeCaretRoot(prev.querySelector("td:last-child") ?? prev, 0);
+        placeCaretRoot((prev as HTMLElement).querySelector("td:last-child") ?? (prev as HTMLElement), 0);
       }
       changed("Borrar");
     }
   }
 
-  function forwardDelete(e) {
+  function forwardDelete(e: KeyboardEvent): void {
     const block = caretBlock(root, view);
     const sel = selection();
     if (!block || !sel) return;
@@ -395,12 +406,12 @@ export function createBlockTools({
     deleteAdjacentChip(e, block, sel, 1);
   }
 
-  function tab(e) {
+  function tab(e: KeyboardEvent): void {
     const block = caretBlock(root, view);
     if (!block) return;
     e.preventDefault();
-    const sel = selection();
-    const cell = sel.anchorNode.parentElement?.closest?.("td") ?? (sel.anchorNode.nodeName === "TD" ? sel.anchorNode : null);
+    const sel = selection() as Selection;
+    const cell = (sel.anchorNode as Node).parentElement?.closest?.<HTMLTableCellElement>("td") ?? ((sel.anchorNode as Node).nodeName === "TD" ? sel.anchorNode as HTMLTableCellElement : null);
     if (cell) {
       const cells = [...block.querySelectorAll("td")];
       const next = cells[cells.indexOf(cell) + (e.shiftKey ? -1 : 1)];
@@ -412,12 +423,12 @@ export function createBlockTools({
       record("type");
       if (!e.shiftKey) execCommand("insertText", false, "  ");
       else {
-        const node = sel.anchorNode;
+        const node = sel.anchorNode as Node;
         if (node.nodeType === 3) {
-          const lineStart = node.data.lastIndexOf("\n", sel.anchorOffset - 1) + 1;
-          const spaces = /^ {1,2}/.exec(node.data.slice(lineStart))?.[0].length ?? 0;
+          const lineStart = (node as Text).data.lastIndexOf("\n", sel.anchorOffset - 1) + 1;
+          const spaces = /^ {1,2}/.exec((node as Text).data.slice(lineStart))?.[0].length ?? 0;
           if (spaces) {
-            node.deleteData(lineStart, spaces);
+            (node as Text).deleteData(lineStart, spaces);
             placeCaretRoot(node, Math.max(lineStart, sel.anchorOffset - spaces));
           }
         }
@@ -432,16 +443,16 @@ export function createBlockTools({
 
 
 
-  async function insertAfterCaret(el, { skipConfirm = false } = {}) {
+  async function insertAfterCaret(el: Element, { skipConfirm = false }: { skipConfirm?: boolean } = {}): Promise<boolean> {
     const block = caretBlock(root, view) ?? root.lastElementChild;
     if (!(await insertBlockAfter(block, el, { skipConfirm }))) return false;
     const next = ensureParagraphAfter(el);
     if (block && isEmptyBlock(block) && blockTypeOf(block) === "paragraph") block.remove();
-    placeCaretRoot(el.tagName === "TABLE" ? el.querySelector("td") : next, 0);
+    placeCaretRoot(el.tagName === "TABLE" ? el.querySelector("td") as Element : next, 0);
     return true;
   }
 
-  async function insertTable() {
+  async function insertTable(): Promise<void> {
     if (!(await confirmBlockAddition())) return;
     record("table");
     await insertAfterCaret(renderBlock(root.ownerDocument, createTableBlock(3, 3), token), { skipConfirm: true });
@@ -449,7 +460,7 @@ export function createBlockTools({
     changed("Tabla");
   }
 
-  async function insertDivider() {
+  async function insertDivider(): Promise<void> {
     if (!(await confirmBlockAddition())) return;
     record("divider");
     await insertAfterCaret(blockElement(root.ownerDocument, "divider"), { skipConfirm: true });
@@ -457,9 +468,9 @@ export function createBlockTools({
   }
 
 
-  function liveMarkdown(typed) {
-    const block = caretBlock(root, view);
-    const type = blockTypeOf(block);
+  function liveMarkdown(typed: string): void {
+    const block = caretBlock(root, view) as HTMLElement | null;
+    const type = blockTypeOf(block) as TextBlockType | "table" | "divider";
     if (!block || (type !== "paragraph" && !LIST_TYPES.includes(type))) return inlineMarkdown(typed);
     const before = textBeforeCaret(root, block, view);
     for (const [re, make] of BLOCK_TRIGGERS) {
@@ -480,7 +491,7 @@ export function createBlockTools({
       });
     } else if (before === "---" && typed === "-") {
       const hr = blockElement(root.ownerDocument, "divider");
-      const onlyPrefix = block.textContent.replace(/\u200b/g, "").trim() === "---";
+      const onlyPrefix = (block.textContent as string).replace(/\u200b/g, "").trim() === "---";
       const beforeCount = root.children.length;
       const warnings = thresholdWarnings({ blocks: beforeCount }, { blocks: beforeCount + (onlyPrefix ? 0 : 1) });
       const run = () => {
@@ -496,7 +507,7 @@ export function createBlockTools({
     } else inlineMarkdown(typed);
   }
 
-  function stripPrefix(block, units) {
+  function stripPrefix(block: Element, units: number): void {
     const range = root.ownerDocument.createRange();
     range.setStart(block, 0);
     const [node, offset] = pointAt(block, units);
@@ -505,18 +516,18 @@ export function createBlockTools({
     ensureCaretSlot(block);
   }
 
-  function inlineMarkdown(typed) {
+  function inlineMarkdown(typed: string): void {
     const sel = selection();
     const node = sel?.anchorNode;
     if (!node || node.nodeType !== 3 || inCode()) return;
-    const hit = detectInlineAutoformat(node.data, sel.anchorOffset, typed);
+    const hit = detectInlineAutoformat((node as Text).data, (sel as Selection).anchorOffset, typed);
     if (!hit) return;
-    const inner = node.data.slice(hit.start + hit.delim, hit.end - hit.delim);
+    const inner = (node as Text).data.slice(hit.start + hit.delim, hit.end - hit.delim);
     const range = root.ownerDocument.createRange();
     range.setStart(node, hit.start);
     range.setEnd(node, hit.end);
     range.deleteContents();
-    const tag = { bold: "strong", italic: "em", strike: "s", code: "code" }[hit.mark];
+    const tag = ({ bold: "strong", italic: "em", strike: "s", code: "code" } as Record<string, string>)[hit.mark];
     const el = root.ownerDocument.createElement(tag);
     el.textContent = inner;
     range.insertNode(el);
@@ -546,3 +557,5 @@ export function createBlockTools({
     liveMarkdown,
   };
 }
+
+export type BlockTools = ReturnType<typeof createBlockTools>;

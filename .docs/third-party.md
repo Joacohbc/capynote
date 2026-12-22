@@ -10,12 +10,12 @@ capy es el proyecto del mismo autor y la implementación de referencia del forma
 | --- | --- | --- | --- |
 | `crates/capy-note` (`archive.rs`, `history.rs`, `lib.rs`) | `crates/capynote-core` (archivo y límites) y `crates/capynote-history` (semántica del historial, commit, meta y trailers) | S1 y S2 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/doc.js` (commit `17da574`) | `packages/editor/src/doc.ts` | S4 | MIT (relicenciado por el mismo autor) |
-| `app/src/notes/dom.js` (commit `17da574`) | `packages/editor/src/dom.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/notes/dom.js` (commit `17da574`) | `packages/editor/src/dom.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/editing.js` (commit `17da574`) | `packages/editor/src/editing.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/NotePanel.svelte` (commit `17da574`) | `packages/editor/src/NoteEditor.svelte` y componentes `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel`, `WarningsDialog`; controladores `editor/*.js` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/notes.test.js` (commit `17da574`) | `packages/editor/src/notes.test.js` (adaptado a límites del core y a `@/`) | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/viewers/tableWidths.js` y `tableWidths.test.js` | `packages/editor/src/tableWidths.ts` y `tableWidths.test.js` | S4 | MIT (relicenciado por el mismo autor) |
-| `app/src/viewers/tableDom.js` y `tableDom.test.js` | `packages/editor/src/tableDom.js` y `tableDom.test.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/viewers/tableDom.js` y `tableDom.test.js` | `packages/editor/src/tableDom.ts` y `tableDom.test.js` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/lib/i18n.js` y las claves de notas de `app/src/lib/locales/en.js` | `packages/editor/src/i18n.ts` y `locales/en.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/lib/Icon.svelte` (geometría Lucide-style de los íconos usados) | `packages/editor/src/Icon.svelte` e `icons.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/theme.css` (tokens de color, tipografía y forma) | `packages/editor/src/theme.css` con prefijo `--cn-*` | S4 | MIT (relicenciado por el mismo autor) |

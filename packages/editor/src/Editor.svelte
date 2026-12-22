@@ -1,6 +1,6 @@
 <script>
   import { onDestroy, onMount } from "svelte";
-  import { createEditorController } from "@/editor/controller.js";
+  import { createEditorController } from "@/editor/controller.ts";
   import { getLang } from "@/i18n.ts";
 
   let {

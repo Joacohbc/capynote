@@ -6,7 +6,7 @@ import { initCore, limits as coreLimits } from "@/core.ts";
 import {
   computeAssetPlan, hydrateDocJson, isReadOnlyVersion, listImageChips, makeImageChip, mediaLimitBytes, mediaOf, parseMetaJson, serializeDocJson, serializeToMarkdown, thresholdWarnings,
 } from "@/doc.ts";
-import { adjacentChip, blocksFromDom, removeChipNode, renderBlocks } from "@/dom.js";
+import { adjacentChip, blocksFromDom, removeChipNode, renderBlocks } from "@/dom.ts";
 import { planPaste } from "@/editing.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
@@ -368,7 +368,7 @@ let b = 2;
   });
 
   it("serializes note snapshots without touching live focus and strips kbd-focus in decoration", () => {
-    const src = readFileSync(join(import.meta.dirname, "editor/controller.js"), "utf8");
+    const src = readFileSync(join(import.meta.dirname, "editor/controller.ts"), "utf8");
     const snapshot = src.slice(src.indexOf("function snapshot()"), src.indexOf("function record("));
     expect(snapshot).toContain("snapshotInnerHtml(root)");
     expect(snapshot).not.toContain("clearResizeFocus(root)");
