@@ -1,7 +1,7 @@
 // The only module that touches React and the Excalidraw package.
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { Excalidraw, MainMenu, convertToExcalidrawElements, exportToSvg, restore, serializeAsJSON } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, Excalidraw, MainMenu, convertToExcalidrawElements, exportToSvg, getCommonBounds, restore, serializeAsJSON } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import { mermaidSkeletons } from "@/excalidraw/fromMermaid.js";
 
@@ -61,6 +61,26 @@ async function exportScene(api) {
 export function sceneFromMermaid(svg) {
   const elements = convertToExcalidrawElements(mermaidSkeletons(svg));
   return { type: "excalidraw", version: 2, source: "capynote", elements, appState: {}, files: {} };
+}
+
+const INSERT_GAP = 80;
+
+/** Adds the shapes of a Mermaid SVG on the right of the drawing, selected and as one undo step. */
+function insertMermaid(api, svg) {
+  const added = convertToExcalidrawElements(mermaidSkeletons(svg));
+  const visible = api.getSceneElements();
+  let placed = added;
+  if (visible.length) {
+    const [, top, right] = getCommonBounds(visible);
+    const [left, addedTop] = getCommonBounds(added);
+    placed = added.map((element) => ({ ...element, x: element.x + right + INSERT_GAP - left, y: element.y + top - addedTop }));
+  }
+  api.updateScene({
+    elements: [...api.getSceneElementsIncludingDeleted(), ...placed],
+    appState: { selectedElementIds: Object.fromEntries(placed.map((element) => [element.id, true])) },
+    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+  });
+  api.scrollToContent(placed, { fitToContent: true });
 }
 
 /** Exports a stored scene without mounting React, forcing light colors on a white background. */
@@ -147,6 +167,7 @@ export async function mountScene(element, { theme, lang, scene = null, onDirty =
   return {
     hasElements: () => Boolean(api?.getSceneElements().some((element) => !element.isDeleted)),
     export: () => exportScene(api),
+    insertMermaid: (svg) => insertMermaid(api, svg),
     destroy: () => root.unmount(),
   };
 }
