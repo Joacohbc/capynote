@@ -19,6 +19,9 @@ const FALLBACK_PUSH = /r\.push\(new URL\(n,jn\.ASSETS_FALLBACK_URL\)\),r/;
 const FALLBACK_URL = /P\(jn,"ASSETS_FALLBACK_URL",`[^`]*`\+?[^)]*\)/;
 const WORKER_BRANCH = /var Vd=typeof Worker<"u"/;
 
+// Excalidraw shows the HTML of "iframe" elements, which any scene can carry, and offers no way to refuse.
+const EMBEDDABLES = /renderEmbeddables\(\)\{(?=let )/;
+
 const NO_MERMAID = "export const parseMermaidToExcalidraw = () => Promise.reject(new Error('disabled'))";
 
 const SUBSET_SHARED_CODE = `
@@ -64,7 +67,7 @@ export function excalidrawOffline({ inlineFonts = false } = {}) {
       command = config.command;
     },
     buildStart() {
-      counts = { fallbackPush: 0, fallbackUrl: 0, workerBranch: 0, fonts: 0, cssFonts: 0 };
+      counts = { fallbackPush: 0, fallbackUrl: 0, workerBranch: 0, embeddables: 0, fonts: 0, cssFonts: 0 };
     },
     resolveId(id) {
       if (id === "@excalidraw/mermaid-to-excalidraw") return "\0capynote-no-mermaid";
@@ -97,6 +100,9 @@ export function excalidrawOffline({ inlineFonts = false } = {}) {
         next = replaceOnce(next, FALLBACK_URL, "0", "fallbackUrl", normalized);
         next = replaceOnce(next, WORKER_BRANCH, "var Vd=!1", "workerBranch", normalized);
       }
+      if (code.includes("renderEmbeddables(){")) {
+        next = replaceOnce(next, EMBEDDABLES, "renderEmbeddables(){return null;", "embeddables", normalized);
+      }
       const imports = [];
       let fontIndex = 0;
       next = next.replace(FONT_LITERAL, (_match, path) => {
@@ -110,7 +116,7 @@ export function excalidrawOffline({ inlineFonts = false } = {}) {
     },
     buildEnd(error) {
       if (error || command !== "build" || !counts) return;
-      for (const key of ["fallbackPush", "fallbackUrl", "workerBranch"]) {
+      for (const key of ["fallbackPush", "fallbackUrl", "workerBranch", "embeddables"]) {
         if (counts[key] !== 1) throw new Error(`excalidrawOffline: ${key} matched ${counts[key]} times in the build; expected exactly once`);
       }
       if (counts.fonts === 0) throw new Error("excalidrawOffline: no Excalidraw font literals were rewritten");
