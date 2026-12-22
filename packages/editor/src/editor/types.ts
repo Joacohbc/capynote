@@ -5,7 +5,7 @@ import type { ClipboardImage, NoteHostSystem, PickedFile, StagedAsset, Translate
 import type { ChipImage } from "@/model.ts";
 import type { SavedSelection, SelectionView } from "@/editor/selection.ts";
 import type { ImageTools } from "@/editor/images.ts";
-import type { createBlockTools } from "@/editor/blocks.ts";
+import type { BlockTools } from "@/editor/blocks.ts";
 
 export type ImageDimensions = {
   width: number;
@@ -87,7 +87,7 @@ export interface EditorServices {
   inCode: () => boolean;
   totalTextChars: () => number;
   images: ImageTools;
-  blockTools: ReturnType<typeof createBlockTools>;
+  blockTools: BlockTools;
   readClipboardImage?: (() => Promise<ClipboardImage | null> | null) | null;
   readText: () => Promise<string>;
   diagramFrom: DiagramFrom;
