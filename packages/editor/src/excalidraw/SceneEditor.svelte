@@ -196,7 +196,7 @@
       // Without the colors of the note, as when a Mermaid diagram is converted.
       const { svg } = await (mermaid as MermaidModule).renderDiagram(code);
       if (disposed) return;
-      await (instance as SceneHandle).insertMermaid(svg);
+      await (instance as SceneHandle).insertMermaid({ code, svg });
       if (disposed) return;
       closeMermaid();
     } catch {

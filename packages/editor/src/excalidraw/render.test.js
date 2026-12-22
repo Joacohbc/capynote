@@ -40,6 +40,9 @@ vi.mock("@excalidraw/excalidraw", () => ({
   ],
 }));
 
+// The conversion has its own tests; here it reads the image.
+vi.mock("@excalidraw/mermaid-to-excalidraw", () => ({ parseMermaidToExcalidraw: async () => { throw new Error("rejected"); } }));
+
 import { Excalidraw } from "@excalidraw/excalidraw";
 import { exportStoredScene, mountScene, sceneFromMermaid } from "@/excalidraw/render.ts";
 
@@ -297,11 +300,11 @@ describe("mountScene", () => {
     });
   });
 
-  it("converts a Mermaid SVG into a capynote scene through the mocked package", () => {
+  it("converts a Mermaid SVG into a capynote scene through the mocked package", async () => {
     const elements = [{ id: "converted", type: "rectangle" }];
     mocks.convertToExcalidrawElements.mockReturnValue(elements);
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="#ffffff"/><rect x="10" y="20" width="30" height="40" fill="#123456" stroke="#654321"/></svg>';
-    const scene = sceneFromMermaid(svg);
+    const scene = await sceneFromMermaid({ code: "", svg });
     expect(scene).toEqual({ type: "excalidraw", version: 2, source: "capynote", elements, appState: {}, files: {} });
     expect(mocks.convertToExcalidrawElements).toHaveBeenCalledWith([
       expect.objectContaining({ type: "rectangle", x: 10, y: 20, width: 30, height: 40, backgroundColor: "#123456", strokeColor: "#654321" }),
@@ -346,6 +349,7 @@ describe("mountScene", () => {
     mocks.api = {
       getSceneElements: () => [box],
       getSceneElementsIncludingDeleted: () => [box, deleted],
+      getAppState: () => ({ width: 1300 }),
       updateScene: vi.fn(),
       scrollToContent: vi.fn(),
     };
@@ -354,7 +358,7 @@ describe("mountScene", () => {
       expect(mocks.convertToExcalidrawElements).not.toHaveBeenCalled();
     });
     vi.stubGlobal("document", { fonts: { load } });
-    await scene.insertMermaid('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="#ffffff"/><rect x="10" y="20" width="30" height="40" fill="#123456"/></svg>');
+    await scene.insertMermaid({ code: "", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="#ffffff"/><rect x="10" y="20" width="30" height="40" fill="#123456"/></svg>' });
     const placed = [{ ...added[0], x: 180, y: 50 }, { ...added[1], x: 200, y: 60 }];
     expect(mocks.api.updateScene).toHaveBeenCalledWith({
       elements: [box, deleted, ...placed],
@@ -363,8 +367,10 @@ describe("mountScene", () => {
     });
     expect(mocks.api.scrollToContent.mock.calls[0][0]).toEqual(placed);
     vi.unstubAllGlobals();
-    expect(load.mock.calls[0][0]).toBe("20px Nunito");
-    await expect(scene.insertMermaid('<svg xmlns="http://www.w3.org/2000/svg"></svg>')).rejects.toThrow();
+    expect(load.mock.calls.map(([font]) => font)).toEqual(["20px Excalifont", "20px Nunito"]);
+    // The panel of Excalidraw does not cover it.
+    expect(mocks.api.scrollToContent.mock.calls[0][1].canvasOffsets.left).toBeGreaterThan(200);
+    await expect(scene.insertMermaid({ code: "", svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' })).rejects.toThrow();
   });
 
   it("prevents the default and opens links through the host", async () => {

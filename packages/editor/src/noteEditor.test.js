@@ -863,7 +863,7 @@ describe("NoteEditor with a memory NoteHost", () => {
         const before = { ...root.querySelector(".nchip").dataset };
         button(await select(root.querySelector(".nchip")), LABEL).click();
         const dialog = await openedScene(target);
-        expect(excalidrawRender.sceneFromMermaid.mock.calls[0][0]).toMatch(/^<svg[^>]*aria-roledescription="flowchart"/);
+        expect(excalidrawRender.sceneFromMermaid.mock.calls[0][0].svg).toMatch(/^<svg[^>]*aria-roledescription="flowchart"/);
         expect(excalidrawRender.mountScene.mock.calls[0][1].scene).toEqual(CONVERTED);
         const apply = button(dialog, "Aplicar");
         await waitFor(() => !apply.disabled, "scene ready");
@@ -955,7 +955,7 @@ describe("NoteEditor with a memory NoteHost", () => {
         type("flowchart TD\n  A[Hola] --> B");
         button(code, "Insertar").click();
         await waitFor(() => insertMermaid.mock.calls.length === 1, "inserted");
-        expect(insertMermaid.mock.calls[0][0]).toMatch(/^<svg/);
+        expect(insertMermaid.mock.calls[0][0].svg).toMatch(/^<svg/);
         expect(destroy).not.toHaveBeenCalled();
         expect(root.querySelector(".nchip")).toBeNull();
       });

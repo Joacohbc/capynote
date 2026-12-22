@@ -7,9 +7,10 @@ import type { ExcalidrawElement, OrderedExcalidrawElement } from "@excalidraw/ex
 import type { AppState, BinaryFiles, CanvasActions, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import type { ImportedDataState } from "@excalidraw/excalidraw/data/types";
 import "@excalidraw/excalidraw/index.css";
-import { mermaidSkeletons } from "@/excalidraw/fromMermaid.ts";
 import { DEFAULT_LOOK, darkenSvg, lookFields, sceneLook } from "@/excalidraw/look.ts";
 import type { LookId } from "@/excalidraw/look.ts";
+import { mermaidShapes } from "@/excalidraw/mermaidShapes.ts";
+import type { MermaidDrawing } from "@/excalidraw/mermaidShapes.ts";
 import type { ParsedScene } from "@/excalidraw/source.ts";
 import type { Language } from "@/host.ts";
 import type { Fields } from "@/model.ts";
@@ -50,7 +51,7 @@ export interface ExportedScene {
 export interface SceneHandle {
   hasElements(): boolean;
   export(look?: LookId): Promise<ExportedScene>;
-  insertMermaid(svg: string): Promise<void>;
+  insertMermaid(drawing: MermaidDrawing): Promise<void>;
   destroy(): void;
 }
 
@@ -96,26 +97,30 @@ async function exportScene(api: ExcalidrawImperativeAPI | null, look: LookId): P
   return exportParts(elements, appState, files, look);
 }
 
-/** Scene with the shapes of a Mermaid SVG. */
-export function sceneFromMermaid(svg: string): ParsedScene {
-  const elements = convertToExcalidrawElements(mermaidSkeletons(svg));
+/** Scene with the shapes of a Mermaid diagram. */
+export async function sceneFromMermaid(drawing: MermaidDrawing): Promise<ParsedScene> {
+  await loadTextFonts(drawing.svg);
+  const elements = convertToExcalidrawElements(await mermaidShapes(drawing));
   return { type: "excalidraw", version: 2, source: "capynote", elements, appState: {}, files: {} };
 }
 
 const INSERT_GAP = 80;
-const TEXT_FONT = "20px Nunito";
+const TEXT_FONTS = ["20px Excalifont", "20px Nunito"];
+// Room for the buttons of Excalidraw, and for its panel of properties when it is beside the drawing.
+const UI_MARGIN = { top: 90, right: 20, bottom: 80, left: 20 };
+const PANEL_WIDTH = 250;
+const MIN_WIDTH_WITH_PANEL = 900;
 
 /** WebKit does not load a font because a canvas uses it, and the text is measured with it. */
-async function loadTextFont(text: string): Promise<void> {
+async function loadTextFonts(text: string): Promise<void> {
   // Without the font the shapes are still useful.
-  await globalThis.document?.fonts?.load(TEXT_FONT, text).catch(() => {});
+  await Promise.all(TEXT_FONTS.map((font) => globalThis.document?.fonts?.load(font, text).catch(() => {})));
 }
 
-/** Adds the shapes of a Mermaid SVG on the right of the drawing, selected and as one undo step. */
-async function insertMermaid(api: ExcalidrawImperativeAPI, svg: string): Promise<void> {
-  const skeletons = mermaidSkeletons(svg);
-  await loadTextFont(svg);
-  const added = convertToExcalidrawElements(skeletons);
+/** Adds the shapes of a Mermaid diagram on the right of the drawing, selected and as one undo step. */
+async function insertMermaid(api: ExcalidrawImperativeAPI, drawing: MermaidDrawing): Promise<void> {
+  await loadTextFonts(drawing.svg);
+  const added = convertToExcalidrawElements(await mermaidShapes(drawing));
   const visible = api.getSceneElements();
   let placed = added;
   if (visible.length) {
@@ -128,7 +133,8 @@ async function insertMermaid(api: ExcalidrawImperativeAPI, svg: string): Promise
     appState: { selectedElementIds: Object.fromEntries(placed.map((element): [string, true] => [element.id, true])) },
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
-  api.scrollToContent(placed, { fitToContent: true });
+  const left = UI_MARGIN.left + (api.getAppState().width >= MIN_WIDTH_WITH_PANEL ? PANEL_WIDTH : 0);
+  api.scrollToContent(placed, { fitToViewport: true, viewportZoomFactor: 1, maxZoom: 1, canvasOffsets: { ...UI_MARGIN, left } });
 }
 
 /** Exports a stored scene without mounting React, on a white canvas unless it says how it looks. */
@@ -235,7 +241,7 @@ export async function mountScene(element: Element, { theme, lang, scene = null, 
   return {
     hasElements: () => Boolean(api?.getSceneElements().some((element) => !element.isDeleted)),
     export: (look = DEFAULT_LOOK) => exportScene(api, look),
-    insertMermaid: (svg) => insertMermaid(api as ExcalidrawImperativeAPI, svg),
+    insertMermaid: (drawing) => insertMermaid(api as ExcalidrawImperativeAPI, drawing),
     destroy: () => root.unmount(),
   };
 }

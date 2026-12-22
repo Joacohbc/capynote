@@ -75,11 +75,17 @@ Vienen dentro de `@excalidraw/excalidraw`. Las que usa un dibujo quedan incrusta
 
 **Liberation Sans no se distribuye:** el paquete trae la versión 1.05, anterior al paso a OFL (GPL-2.0 con excepciones), y Excalidraw solo la usa en sus servidores. Un test del build lo comprueba.
 
-## 1.4 Conversor oficial de Mermaid a Excalidraw (no incluido)
+## 1.4 Conversor oficial de Mermaid a Excalidraw
 
-`@excalidraw/mermaid-to-excalidraw` (MIT) es el conversor de excalidraw.com. capynote no lo usa ni copia su código: `packages/editor/src/excalidraw/fromMermaid.ts` es propio y parte del SVG que dibuja Mermaid ([D35](architecture.md#6-decisiones)). `@excalidraw/excalidraw` depende de una versión anterior, que pnpm instala y `excalidrawOffline` deja fuera del compilado.
+Es el conversor de excalidraw.com; se carga solo al convertir o insertar un diagrama Mermaid ([D35](architecture.md#6-decisiones)). `packages/editor/src/excalidraw/fromMermaid.ts` es código propio, no copia el suyo, y cubre lo que él no convierte. `@excalidraw/excalidraw` depende de una versión anterior, que pnpm instala y `excalidrawOffline` deja fuera del compilado.
 
-Comparación con la versión 3.6.0, probada el 2026-12-22 con Excalidraw 0.18.1 y un diagrama de cada tipo:
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `@excalidraw/mermaid-to-excalidraw` | 3.6.0 | MIT | Convertir código Mermaid en figuras de Excalidraw |
+| `pele` (transitiva) | 1.13.0 | MIT; un icono de Lucide, ISC | Leer y distribuir los diagramas |
+| `@excalidraw/markdown-to-text`, `nanoid` (transitivas) | 0.1.2, 4.0.2 | MIT | Texto de las etiquetas e identificadores |
+
+Comparación de los dos conversores, probada el 2026-12-22 con Excalidraw 0.18.1 y un diagrama de cada tipo:
 
 | | Conversor propio | `@excalidraw/mermaid-to-excalidraw` 3.6.0 |
 | --- | --- | --- |
@@ -88,7 +94,7 @@ Comparación con la versión 3.6.0, probada el 2026-12-22 con Excalidraw 0.18.1 
 | Flechas unidas a sus cajas | Solo en flujo; se tuercen al mover una caja | Flujo y estados, en ángulo recto (`elbow`); clases y ER, se tuercen |
 | Secuencia, Gantt, línea de tiempo y cuadrantes | Figuras y textos sueltos | Figuras editables; en secuencia, el participante no lleva su línea |
 | Circular, mapa mental, Git y journey | Figuras y textos sueltos | Una imagen |
-| Símbolos de ER | Líneas sueltas | Excalidraw 0.18.1 no los conoce y dibuja flechas simples |
+| Símbolos de ER | Líneas sueltas | Excalidraw 0.18.1 no los conoce; `mermaidShapes.ts` los cambia por los más parecidos, que no distinguen «cero o muchos» de «muchos» |
 | Peso añadido | Ninguno | Unos 0,8 MB de JavaScript (0,3 MB con gzip) |
 
 ## 2. Dependencias agregadas en S0

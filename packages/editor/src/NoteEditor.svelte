@@ -883,7 +883,7 @@
       const [mermaid, excalidraw] = await Promise.all([loadMermaid(), loadExcalidraw()]);
       // Without the colors of the note: Excalidraw draws on white and adapts them to its own theme.
       const { svg } = await mermaid.renderDiagram(code);
-      const scene = excalidraw.sceneFromMermaid(svg);
+      const scene = await excalidraw.sceneFromMermaid({ code, svg });
       if (disposed) return;
       preview = null;
       player = null;
