@@ -530,8 +530,9 @@
     cursor: pointer;
   }
   .tools .hex {
+    box-sizing: content-box;
     width: 8ch;
-    height: 26px;
+    height: 20px;
     padding: 2px 6px;
     font-size: 12px;
     color: var(--cn-fg);
