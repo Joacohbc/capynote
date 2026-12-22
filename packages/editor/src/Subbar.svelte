@@ -1,6 +1,9 @@
 <script lang="ts">
   import IconButton from "@/IconButton.svelte";
   import { mediaLabel } from "@/media.ts";
+  import { isKnownIcon } from "@/linkIcons.ts";
+  import type { GenericIcon } from "@/linkIcons.ts";
+  import { SITES } from "@/sites.ts";
   import type { EditorChipBar, EditorLinkBar, EditorState } from "@/editor/controller.ts";
   import type { Translate } from "@/host.ts";
 
@@ -12,6 +15,8 @@
     tableActive?: boolean;
     tableWrap?: EditorState["tableWrap"];
     onLinkUrl?: (url: string) => void;
+    onLinkChange?: (change: Partial<Pick<EditorLinkBar, "title" | "icon" | "chip">>) => void;
+    onOpenLink?: () => void;
     onApplyLink?: () => void;
     onRemoveLink?: () => void;
     onCancelLink?: () => void;
@@ -36,6 +41,8 @@
     tableActive = false,
     tableWrap = "wrap",
     onLinkUrl = () => {},
+    onLinkChange = () => {},
+    onOpenLink = () => {},
     onApplyLink = () => {},
     onRemoveLink = () => {},
     onCancelLink = () => {},
@@ -52,23 +59,59 @@
     onToggleTableWrap = () => {},
   }: Props = $props();
 
+  const sites = Object.entries(SITES).sort(([, a], [, b]) => a.name.localeCompare(b.name));
+  const genericIcons = $derived<[GenericIcon, string][]>([
+    ["web", t("Sitio web")],
+    ["mail", t("Correo")],
+    ["document", t("Documento")],
+    ["code", t("Código")],
+    ["video", t("Video")],
+    ["music", t("Música")],
+    ["image", t("Imagen")],
+    ["folder", t("Carpeta")],
+  ]);
+
+  function onLinkKey(event: KeyboardEvent): void {
+    if (event.key === "Enter") { event.preventDefault(); onApplyLink(); }
+    else if (event.key === "Escape") onCancelLink();
+  }
+
   const keepSelection = (event: MouseEvent) => event.preventDefault();
 </script>
 
 {#if linkBar}
   <div class="subbar">
     <span>{t("Link")}</span>
+    {#if linkBar.chip}
+      <input
+        class="link-title"
+        value={linkBar.title}
+        disabled={readOnly}
+        aria-label={t("Título del enlace")}
+        placeholder={t("Título")}
+        oninput={(e) => onLinkChange({ title: e.currentTarget.value })}
+        onkeydown={onLinkKey}
+      />
+    {/if}
     <!-- svelte-ignore a11y_autofocus -->
     <input
       value={linkBar.url}
       disabled={readOnly}
-      autofocus
+      aria-label={t("Dirección")}
+      autofocus={!linkBar.selected}
       oninput={(e) => onLinkUrl(e.currentTarget.value)}
-      onkeydown={(e) => {
-        if (e.key === "Enter") { e.preventDefault(); onApplyLink(); }
-        else if (e.key === "Escape") onCancelLink();
-      }}
+      onkeydown={onLinkKey}
     />
+    {#if linkBar.chip}
+      <select value={linkBar.icon} disabled={readOnly} aria-label={t("Icono")} title={t("Icono")} onchange={(e) => onLinkChange({ icon: e.currentTarget.value })}>
+        <option value="">{t("Icono automático")}</option>
+        {#if linkBar.icon && !isKnownIcon(linkBar.icon)}<option value={linkBar.icon}>{linkBar.icon}</option>{/if}
+        {#each genericIcons as [id, name] (id)}<option value={id}>{name}</option>{/each}
+        {#each sites as [id, site] (id)}<option value={id}>{site.name}</option>{/each}
+      </select>
+    {/if}
+    {#if linkBar.canBeChip}<IconButton icon="globe" label={t("Mostrar como chip")} on={linkBar.chip} disabled={readOnly} onclick={() => onLinkChange({ chip: !linkBar.chip })} />{/if}
+    {#if linkBar.editing}<IconButton icon="open" label={t("Abrir enlace")} onclick={onOpenLink} />{/if}
     <IconButton icon="check" label={t("Aplicar")} disabled={readOnly} onclick={onApplyLink} />
     {#if linkBar.editing}<IconButton icon="unlink" label={t("Quitar link")} disabled={readOnly} onclick={onRemoveLink} />{/if}
     <IconButton icon="close" label={t("Cancelar")} onclick={onCancelLink} />
@@ -134,5 +177,15 @@
     font: inherit;
     padding: 0 8px;
   }
-  .subbar input:focus { border-color: var(--cn-accent); outline: none; }
+  .subbar .link-title { flex: 0 1 220px; }
+  .subbar select {
+    max-width: 150px;
+    height: 24px;
+    background: var(--cn-bg-raised);
+    border: 1px solid var(--cn-line);
+    border-radius: var(--cn-radius-ctl);
+    color: var(--cn-fg);
+    font: inherit;
+  }
+  .subbar select:focus, .subbar input:focus { border-color: var(--cn-accent); outline: none; }
 </style>

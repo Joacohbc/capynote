@@ -1524,6 +1524,8 @@
     tableActive={editorState.tableActive}
     tableWrap={editorState.tableWrap}
     onLinkUrl={(url) => editorRef?.setLinkUrl(url)}
+    onLinkChange={(change) => editorRef?.updateLinkBar(change)}
+    onOpenLink={() => editorRef?.openLink()}
     onApplyLink={() => editorRef?.applyLink()}
     onRemoveLink={() => editorRef?.removeLink()}
     onCancelLink={() => editorRef?.cancelLinkBar()}

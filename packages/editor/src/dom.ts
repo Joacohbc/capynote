@@ -2,13 +2,16 @@
 // one element per block; `blocksFromDom` also reads foreign HTML (pastes), flattening lists.
 
 import { CHIP_CHAR, chipExtraFields, isChip, makeBlockId, makeImageChip, normalizeLinkTarget, normalizeRuns, fitImageDimensions } from "@/doc.ts";
+import { linkIcon } from "@/linkIcons.ts";
 import { normalizeColumnWidths } from "@/tableWidths.ts";
 import { applyTableColumnWidths, applyTableCellWrap } from "@/tableDom.ts";
-import type { AssociatedFile, Block, Chip, Fields, MarkKey, Marks, Run, RunInput, RunList, TableBlock, TextBlockType } from "@/model.ts";
+import type { AssociatedFile, Block, Chip, Fields, LinkChip, MarkKey, Marks, Run, RunInput, RunList, TableBlock, TextBlockType } from "@/model.ts";
 
 export const LIST_TYPES = ["bullet", "numbered", "check"];
 const MARK_TAGS: readonly (readonly [MarkKey, string])[] = [["link", "a"], ["code", "code"], ["strike", "s"], ["underline", "u"], ["italic", "em"], ["bold", "strong"]];
 const ZWSP = /​/g;
+
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 type Token = string | null | undefined;
 
@@ -90,6 +93,11 @@ export function blockTypeOf(el: Element | null | undefined): TextBlockType | "ta
 
 export const isEmptyBlock = (el: Element): boolean => !(el.textContent as string).replace(ZWSP, "").length && !el.querySelector(".nchip, img");
 
+/** Link chips are atoms too: one caret unit whose text is the title. */
+export const isLinkChip = (node: Node | null | undefined): node is HTMLAnchorElement => node?.nodeType === 1 && (node as HTMLElement).classList.contains("linkchip");
+
+export const isAtom = (node: Node | null | undefined): node is HTMLElement => isChipNode(node) || isLinkChip(node);
+
 /** Image chips are atoms: one caret unit, never entered. */
 export const isChipNode = (node: Node | null | undefined): node is HTMLElement => node?.nodeType === 1 && (node as HTMLElement).classList.contains("nchip");
 
@@ -126,6 +134,36 @@ export function chipElement(doc: Document, chip: Chip, token: Token): HTMLElemen
   return el;
 }
 
+/** Fills a link chip with its icon and title. Icons are drawn here, never taken from the note. */
+export function fillLinkChip(el: HTMLAnchorElement, title: string, link: string, chip: LinkChip): void {
+  const doc = el.ownerDocument;
+  el.className = "linkchip";
+  el.contentEditable = "false";
+  el.href = link;
+  el.title = link;
+  el.dataset.linkChip = JSON.stringify(chip);
+  const { path, filled } = linkIcon(link, chip.icon);
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", filled ? "filled" : "stroked");
+  const shape = doc.createElementNS(SVG_NS, "path");
+  shape.setAttribute("d", path);
+  svg.append(shape);
+  const label = doc.createElement("span");
+  label.className = "linkchip-title";
+  label.textContent = title;
+  el.replaceChildren(svg, label);
+}
+
+export function linkChipOf(el: HTMLElement): LinkChip {
+  const value = parseDatasetJson(el.dataset.linkChip);
+  return value && !Array.isArray(value) ? value : {};
+}
+
+/** An atom needs a place for the caret between it and `next`. */
+const needsSlotBefore = (next: RunInput | undefined): boolean => !next || isChip(next) || Boolean(next.linkChip);
+
 /** Appends styled runs to `parent`. Newlines become <br>. */
 export function appendRuns(parent: Element | DocumentFragment, runs: RunList, token: Token): void {
   const doc = parent.ownerDocument;
@@ -135,8 +173,23 @@ export function appendRuns(parent: Element | DocumentFragment, runs: RunList, to
       // WebKit cannot rest the caret before a leading non-editable atom or after a trailing one.
       if (i === 0) parent.append(doc.createTextNode("\u200b"));
       parent.append(chipElement(doc, run, token));
-      const next = list[i + 1];
-      if (!next || isChip(next)) parent.append(doc.createTextNode("\u200b"));
+      if (needsSlotBefore(list[i + 1])) parent.append(doc.createTextNode("\u200b"));
+      return;
+    }
+    const link = run.link ? normalizeLinkTarget(run.link) : null;
+    if (link && run.linkChip) {
+      if (i === 0) parent.append(doc.createTextNode("\u200b"));
+      const anchor = doc.createElement("a");
+      fillLinkChip(anchor, run.text, link, run.linkChip);
+      let outer: HTMLElement = anchor;
+      for (const [mark, tag] of MARK_TAGS) {
+        if (mark === "link" || mark === "code" || !run[mark]) continue;
+        const wrap = doc.createElement(tag);
+        wrap.append(outer);
+        outer = wrap;
+      }
+      parent.append(outer);
+      if (needsSlotBefore(list[i + 1])) parent.append(doc.createTextNode("\u200b"));
       return;
     }
     const pieces = String(run.text ?? "").split("\n");
@@ -145,7 +198,6 @@ export function appendRuns(parent: Element | DocumentFragment, runs: RunList, to
       if (line) node.append(doc.createElement("br"));
       if (piece) node.append(doc.createTextNode(piece));
     });
-    const link = run.link ? normalizeLinkTarget(run.link) : null;
     for (const [mark, tag] of MARK_TAGS.slice().reverse()) {
       if (!run[mark]) continue;
       if (mark === "link" && !link) continue;
@@ -235,6 +287,10 @@ export function runsOf(el: Element, opts: RunsOfOptions = {}): Run[] {
         else if (isChipNode(child) || (child as Element).tagName === "IMG") {
           const chip = opts.chip?.(child as HTMLElement);
           if (chip) out.push(chip);
+        } else if (isLinkChip(child) && !opts.foreign) {
+          const link = normalizeLinkTarget(child.getAttribute("href"));
+          const text = (child.textContent as string).replace(ZWSP, "");
+          if (text) out.push({ type: "text", text, ...marks, link, linkChip: linkChipOf(child) });
         } else if (isBlockNode(child)) {
           if (out.length) out.push({ type: "text", text: "\n", ...marks });
           walk(child, marks);
@@ -416,7 +472,7 @@ export const plainText = (runs: readonly Run[]): string => runs.map((r) => (isCh
 const isZwspOnly = (node: Node | null | undefined): node is Text => node?.nodeType === 3 && !(node as Text).data.replace(ZWSP, "").length;
 
 /**
- * Finds a `.nchip` immediately adjacent to `(container, offset)` inside `block` in direction
+ * Finds an image or link chip immediately adjacent to `(container, offset)` inside `block` in direction
  * `dir` (-1 for Backspace, 1 for Delete), treating zero-width caret-slot text nodes as transparent.
  */
 export function adjacentChip(block: Element | null | undefined, container: Node | null | undefined, offset: number, dir: number): HTMLElement | null {
@@ -442,7 +498,7 @@ export function adjacentChip(block: Element | null | undefined, container: Node 
 function inspectNode(node: Node, block: Element, dir: number): HTMLElement | null {
   let cur: Node | null = node;
   while (cur) {
-    if (isChipNode(cur)) return cur;
+    if (isAtom(cur)) return cur;
     if (cur.nodeType === 3) {
       if (!isZwspOnly(cur)) return null;
     } else if (cur.nodeType === 1) {
@@ -464,11 +520,21 @@ function inspectNode(node: Node, block: Element, dir: number): HTMLElement | nul
 export function removeChipNode(chip: HTMLElement, block: Element): { node: Node; offset: number } {
   const prev = chip.previousSibling;
   const next = chip.nextSibling;
+  let parent = chip.parentNode as Node;
+  let index = [...parent.childNodes].indexOf(chip);
   chip.remove();
-  if (isZwspOnly(prev) && !isChipNode(prev.previousSibling)) prev.remove();
-  if (isZwspOnly(next) && (!isChipNode(next.nextSibling) || (prev?.parentNode && isZwspOnly(prev)))) next.remove();
+  // A chip can be the only content of a bold or italic element.
+  while (parent !== block && !parent.childNodes.length) {
+    const empty = parent as ChildNode;
+    parent = empty.parentNode as Node;
+    index = [...parent.childNodes].indexOf(empty);
+    empty.remove();
+  }
+  if (isZwspOnly(prev) && !isAtom(prev.previousSibling)) prev.remove();
+  if (isZwspOnly(next) && (!isAtom(next.nextSibling) || (prev?.parentNode && isZwspOnly(prev)))) next.remove();
   ensureCaretSlot(block);
   if (next?.parentNode && next.nodeType === 3) return { node: next, offset: 0 };
   if (prev?.parentNode && prev.nodeType === 3) return { node: prev, offset: (prev as Text).data.length };
-  return { node: block, offset: 0 };
+  if (isEmptyBlock(block)) return { node: block, offset: 0 };
+  return { node: parent, offset: Math.min(index, parent.childNodes.length) };
 }

@@ -1,6 +1,6 @@
 // Selection and caret helpers for the contenteditable editor. Functions receive the root so they
 // can be tested in happy-dom without a mounted component.
-import { isChipNode } from "@/dom.ts";
+import { isAtom } from "@/dom.ts";
 
 export type SavedSelection = { a: [number, number] | null; f: [number, number] | null };
 export type SelectionView = Pick<Window, "getSelection">;
@@ -13,7 +13,7 @@ export function topOf(root: Element, node: Node | null | undefined): Element | n
 
 export function unitsOf(node: Node): number {
   if (node.nodeType === 3) return (node as Text).data.length;
-  if (node.nodeName === "BR" || node.nodeName === "IMG" || isChipNode(node)) return 1;
+  if (node.nodeName === "BR" || node.nodeName === "IMG" || isAtom(node)) return 1;
   let units = 0;
   for (const child of node.childNodes) units += unitsOf(child);
   return units;
@@ -38,14 +38,14 @@ export function pointAt(block: Element, startUnits: number): [Node, number] {
   let units = startUnits;
   let node = walker.nextNode();
   while (node) {
-    if (node.nodeType === 1 && node.parentElement?.closest?.(".nchip")) {
+    if (node.parentElement?.closest?.(".nchip, .linkchip")) {
       node = walker.nextNode();
       continue;
     }
     if (node.nodeType === 3) {
       if (units <= (node as Text).data.length) return [node, units];
       units -= (node as Text).data.length;
-    } else if (node.nodeName === "BR" || node.nodeName === "IMG" || isChipNode(node)) {
+    } else if (node.nodeName === "BR" || node.nodeName === "IMG" || isAtom(node)) {
       const index = [...(node.parentNode as Node).childNodes].indexOf(node as ChildNode);
       if (units === 0) return [node.parentNode as Node, index];
       units -= 1;

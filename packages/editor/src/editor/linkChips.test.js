@@ -1,0 +1,210 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEditorController } from "@/editor/controller.ts";
+import { printableNote } from "@/print.ts";
+
+let current = null;
+afterEach(() => { current?.destroy(); current = null; document.body.replaceChildren(); });
+
+const text = (value, more = {}) => ({ type: "text", text: value, ...more });
+const URL_A = "https://github.com/a/b";
+const chipRun = (value = "Repo", linkChip = {}) => text(value, { link: URL_A, linkChip });
+
+function setup(children, readText = async () => "") {
+  const root = document.createElement("div");
+  root.contentEditable = "true";
+  document.body.replaceChildren(root);
+  const openUrl = vi.fn(async () => {});
+  const notices = [];
+  let state = null;
+  const controller = createEditorController({
+    root, token: "t", t: (value) => value, limits: { maxTextChars: 1000 },
+    thresholdWarnings: () => [], confirmThresholds: async () => true,
+    mediaDataFor: async () => ({ url: null, dims: { width: 0, height: 0 } }),
+    stageFile: async () => ({}), pickFiles: async () => [], readClipboardImage: async () => null,
+    readText, openUrl, onNotice: (value) => notices.push(value), onStateChange: (value) => { state = value; },
+  });
+  current = controller;
+  controller.load({ title: "T", blocks: [{ id: "b1", type: "paragraph", children }] });
+  return { root, controller, openUrl, notices, state: () => state, runs: () => controller.blocks()[0].children, chip: () => root.querySelector(".linkchip") };
+}
+
+function select(node, start, end = start) {
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, end);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+const mouse = (target, more = {}) => ({ target, button: 0, detail: 1, preventDefault() {}, ...more });
+const key = (name) => new KeyboardEvent("keydown", { key: name, code: name, cancelable: true });
+const paste = (controller, data) => controller.onPaste({ preventDefault() {}, clipboardData: { items: [], files: [], getData: (type) => data[type] ?? "" } });
+
+describe("link chips in the editor", () => {
+  it("turns a link into a chip and back from the link bar, and undoes it", () => {
+    const { root, controller, runs, chip } = setup([text("ver "), text("mi repo", { link: URL_A })]);
+    select(root.querySelector("a").firstChild, 2);
+    controller.openLinkBar();
+    controller.updateLinkBar({ chip: true });
+    controller.applyLink();
+    expect(runs()[1]).toMatchObject({ text: "mi repo", link: URL_A, linkChip: {} });
+
+    controller.onMouseDown(mouse(chip()));
+    controller.updateLinkBar({ chip: false });
+    controller.applyLink();
+    expect(runs()[1]).toMatchObject({ text: "mi repo", link: URL_A });
+    expect(runs()[1]).not.toHaveProperty("linkChip");
+
+    controller.undo();
+    expect(runs()[1]).toHaveProperty("linkChip");
+    expect(chip().classList.contains("selected")).toBe(false);
+    controller.undo();
+    expect(chip()).toBeNull();
+  });
+
+  it("edits title, address and icon of a clicked chip and keeps its unknown fields", () => {
+    const { controller, state, runs, chip } = setup([chipRun("Repo", { icon: "future", x: 1 })]);
+    controller.onMouseDown(mouse(chip()));
+    expect(state().linkBar).toMatchObject({ url: URL_A, title: "Repo", icon: "future", chip: true, selected: true });
+    controller.setLinkUrl("https://example.com/x");
+    controller.updateLinkBar({ title: "Otro", icon: "video" });
+    controller.applyLink();
+    expect(runs()).toHaveLength(1);
+    expect(runs()[0]).toMatchObject({ text: "Otro", link: "https://example.com/x", linkChip: { icon: "video", x: 1 } });
+    expect(state().linkBar).toBeNull();
+
+    controller.onMouseDown(mouse(chip()));
+    controller.updateLinkBar({ title: "  ", icon: "" });
+    controller.applyLink();
+    expect(runs()[0].text).toBe("example.com/x");
+    expect(runs()[0].linkChip).toEqual({ x: 1 });
+  });
+
+  it("keeps the chip when the new address is not allowed", () => {
+    const { controller, notices, runs, chip } = setup([chipRun()]);
+    controller.onMouseDown(mouse(chip()));
+    controller.setLinkUrl("javascript:alert(1)");
+    controller.applyLink();
+    expect(runs()[0].link).toBe(URL_A);
+    expect(notices).toHaveLength(1);
+  });
+
+  it("opens with Ctrl+click, or with a click in a read-only note", () => {
+    const { controller, openUrl, state, chip } = setup([chipRun()]);
+    controller.onMouseDown(mouse(chip(), { ctrlKey: true }));
+    controller.onClick(mouse(chip()));
+    expect(openUrl).not.toHaveBeenCalled();
+    controller.onClick(mouse(chip(), { ctrlKey: true }));
+    expect(openUrl).toHaveBeenCalledWith(URL_A);
+    controller.setReadOnly(true);
+    controller.onMouseDown(mouse(chip()));
+    controller.onClick(mouse(chip()));
+    expect(openUrl).toHaveBeenCalledTimes(2);
+    expect(state().linkBar).toBeNull();
+  });
+
+  it("is deleted whole when selected and next to the caret", () => {
+    const { root, controller, runs, chip } = setup([chipRun(), text("fin")]);
+    controller.onMouseDown(mouse(chip()));
+    controller.onKeyDown(key("Backspace"));
+    expect(runs()).toMatchObject([{ text: "fin" }]);
+    controller.undo();
+    select(root.querySelector("p").lastChild, 0);
+    controller.onKeyDown(key("Backspace"));
+    expect(runs()).toMatchObject([{ text: "fin" }]);
+  });
+
+  it("removes the link and leaves the title", () => {
+    const { controller, runs, chip } = setup([text("a "), chipRun()]);
+    controller.onMouseDown(mouse(chip()));
+    controller.removeLink();
+    expect(runs()).toMatchObject([{ text: "a Repo", link: null }]);
+  });
+
+  it("turns a pasted address into a chip and leaves other text alone", async () => {
+    const { root, controller, runs } = setup([text("a")]);
+    select(root.querySelector("p").firstChild, 1);
+    await paste(controller, { "text/plain": ` ${URL_A}\n` });
+    expect(runs()[1]).toMatchObject({ text: "a/b", link: URL_A, linkChip: {} });
+    controller.undo();
+    expect(runs()).toMatchObject([{ text: "a" }]);
+
+    document.execCommand = vi.fn(() => true);
+    select(root.querySelector("p").firstChild, 1);
+    await paste(controller, { "text/plain": `mira ${URL_A}` });
+    await paste(controller, { "text/plain": "javascript:alert(1)" });
+    expect(root.querySelector(".linkchip")).toBeNull();
+    delete document.execCommand;
+  });
+
+  it("names a pasted chip as the copied link", async () => {
+    const { root, controller, runs } = setup([text("a")]);
+    select(root.querySelector("p").firstChild, 1);
+    await paste(controller, { "text/plain": URL_A, "text/html": `<a href="${URL_A}">El repositorio</a>` });
+    expect(runs()[1]).toMatchObject({ text: "El repositorio", linkChip: {} });
+  });
+
+  it("pastes plain text as it is, and never makes a chip in code", async () => {
+    const { root, controller } = setup([text("a")], async () => URL_A);
+    document.execCommand = vi.fn(() => true);
+    select(root.querySelector("p").firstChild, 1);
+    await controller.onKeyDown(new KeyboardEvent("keydown", { key: "V", code: "KeyV", ctrlKey: true, shiftKey: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.execCommand).toHaveBeenCalledWith("insertText", false, URL_A);
+    controller.setBlockType("codeblock");
+    select(root.querySelector("pre").firstChild, 1);
+    await paste(controller, { "text/plain": URL_A });
+    expect(root.querySelector(".linkchip")).toBeNull();
+    delete document.execCommand;
+  });
+
+  it("keeps title and icon in the printed copy", async () => {
+    const { root, controller, chip } = setup([chipRun()]);
+    controller.onMouseDown(mouse(chip()));
+    const page = await printableNote(root, { title: "T", urlFor: async () => "" });
+    const printed = page.querySelector(".linkchip");
+    expect(printed.textContent).toBe("Repo");
+    expect(printed.querySelector("svg path")).toBeTruthy();
+    expect(printed.classList.contains("selected")).toBe(false);
+  });
+
+  it("survives copy and paste between notes", async () => {
+    const { root, controller } = setup([text("a "), chipRun("Repo", { icon: "video" })]);
+    const range = document.createRange();
+    range.selectNodeContents(root.querySelector("p"));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    const data = {};
+    controller.onCopy({ preventDefault() {}, clipboardData: { setData: (type, value) => { data[type] = value; } } });
+    expect(data["text/plain"]).toBe(`a [Repo](${URL_A})`);
+    controller.destroy();
+    const other = setup([text("b")]);
+    select(other.root.querySelector("p").firstChild, 1);
+    await paste(other.controller, data);
+    expect(other.runs().at(-1)).toMatchObject({ text: "Repo", linkChip: { icon: "video" } });
+  });
+
+  it("leaves the caret where a bold chip was", () => {
+    const { root, controller, chip } = setup([text("antes"), { ...chipRun(), bold: true }, text("después")]);
+    controller.onMouseDown(mouse(chip()));
+    controller.onKeyDown(key("Backspace"));
+    const { anchorNode, anchorOffset } = window.getSelection();
+    const before = document.createRange();
+    before.setStart(root.querySelector("p"), 0);
+    before.setEnd(anchorNode, anchorOffset);
+    expect(before.toString()).toBe("antes");
+    expect(root.querySelector("strong")).toBeNull();
+  });
+
+  it("leaves its address when the block becomes code", () => {
+    const { root, controller } = setup([text("ver "), chipRun(), text(" ya")]);
+    const last = root.querySelector("p").lastChild;
+    select(last, last.data.length);
+    controller.setBlockType("codeblock");
+    const pre = root.querySelector("pre");
+    expect(pre.textContent).toBe(`ver ${URL_A} ya`);
+    expect(window.getSelection().anchorOffset).toBe(pre.textContent.length);
+  });
+});

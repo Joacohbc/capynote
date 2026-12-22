@@ -131,6 +131,8 @@
   export function clearFormatting() { controller?.clearFormatting(); }
   export function openLinkBar() { controller?.openLinkBar(); }
   export function setLinkUrl(...args: Parameters<EditorController["setLinkUrl"]>) { controller?.setLinkUrl(...args); }
+  export function updateLinkBar(...args: Parameters<EditorController["updateLinkBar"]>) { controller?.updateLinkBar(...args); }
+  export function openLink() { controller?.openLink(); }
   export function applyLink() { controller?.applyLink(); }
   export function removeLink() { controller?.removeLink(); }
   export function cancelLinkBar() { controller?.cancelLinkBar(); }
@@ -318,6 +320,33 @@
     overflow: visible;
     text-overflow: clip;
   }
+  .doc :global(.linkchip) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    height: 1.55em;
+    padding: 0 7px;
+    margin: 0 2px;
+    vertical-align: bottom;
+    font-size: 0.92em;
+    line-height: 1;
+    color: var(--cn-fg);
+    text-decoration: none;
+    background: var(--cn-bg-raised);
+    border: 1px solid var(--cn-line-focus);
+    border-radius: var(--cn-radius-chip);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: border-color var(--cn-ease);
+  }
+  .doc :global(.linkchip svg) { width: 1em; height: 1em; flex-shrink: 0; }
+  .doc :global(.linkchip svg.filled) { fill: currentColor; }
+  .doc :global(.linkchip svg.stroked) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .doc :global(.linkchip-title) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
+  .doc :global(.linkchip:hover), .doc :global(.linkchip.selected) { border-color: var(--cn-accent); }
+  .doc :global(.linkchip.selected) { outline: 1px solid var(--cn-accent); outline-offset: 1px; }
   .doc :global(.nchip) {
     counter-increment: chip;
     display: inline-flex;

@@ -11,9 +11,16 @@ export interface Marks {
   strike: boolean;
   code: boolean;
   link: string | null;
+  /** Shows the link as a chip with the icon of its site. */
+  linkChip?: LinkChip;
 }
 
-export type MarkKey = keyof Marks;
+/** `icon` is chosen by hand; without it, the domain decides. Other fields are kept as they are. */
+export interface LinkChip extends Fields {
+  icon?: string;
+}
+
+export type MarkKey = Exclude<keyof Marks, "linkChip">;
 
 export interface TextRun extends Marks {
   type: "text";
