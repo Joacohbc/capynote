@@ -14,9 +14,23 @@ export function archiveStagedName(index, name) {
   return `load-${index}-${safeStagedComponent(name)}`;
 }
 
+/**
+ * Decodes an SVG ahead of its first display: WebKitGTK paints an image whose embedded fonts are
+ * still loading without its text, and does not paint it again when they arrive.
+ */
+async function preloadSvg(url) {
+  const image = globalThis.document?.createElement("img");
+  if (typeof image?.decode !== "function") return null;
+  image.src = url;
+  await image.decode().catch(() => {});
+  return image;
+}
+
 export function createAssetStore({ core, host, sourceBytes = null, openedAssets = [] }) {
   const records = new Map();
   const urls = new Map();
+  // Kept so that the engine does not drop the decoded image before it is displayed.
+  const preloaded = [];
   let memorySeq = 0;
 
   function addLoadedAssets(assets = openedAssets) {
@@ -102,17 +116,21 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return bytesOf(stagedName);
   }
 
+  async function createUrl(stagedName, name) {
+    if (records.get(stagedName)?.kind === "host" && typeof host.bytes.urlFor === "function") {
+      const url = await host.bytes.urlFor(stagedName);
+      if (url) return url;
+    }
+    return URL.createObjectURL(new Blob([await bytesOf(stagedName)], { type: mimeFor(name) }));
+  }
+
   async function urlFor(stagedName) {
     if (urls.has(stagedName)) return urls.get(stagedName);
     const pending = (async () => {
-      const record = records.get(stagedName);
-      if (record?.kind === "host" && typeof host.bytes.urlFor === "function") {
-        const url = await host.bytes.urlFor(stagedName);
-        if (url) return url;
-      }
-      const bytes = await bytesOf(stagedName);
-      const blob = new Blob([bytes], { type: mimeFor(record?.name ?? stagedName) });
-      return URL.createObjectURL(blob);
+      const name = records.get(stagedName)?.name ?? stagedName;
+      const url = await createUrl(stagedName, name);
+      if (mimeFor(name) === "image/svg+xml") preloaded.push(await preloadSvg(url));
+      return url;
     })().catch((error) => {
       urls.delete(stagedName);
       throw error;
@@ -148,6 +166,7 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
       pending.then((url) => URL.revokeObjectURL(url)).catch(() => {});
     }
     urls.clear();
+    preloaded.length = 0;
   }
 
   addLoadedAssets(openedAssets);
