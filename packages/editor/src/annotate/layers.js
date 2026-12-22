@@ -4,18 +4,32 @@ export const ANNOTATION_VERSION = 1;
 export const ORIGINAL_ROLE = "original";
 const MAX_LAYERS = 5000;
 const MAX_COORDINATE = 1e6;
+const MAX_POINTS = 500_000;
+export const MAX_TEXT_LENGTH = 2000;
+export const TEXT_FONT = "system-ui, sans-serif";
+export const LINE_HEIGHT = 1.2;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-const COORDINATES = { arrow: ["x1", "y1", "x2", "y2"], rect: ["x", "y", "w", "h"] };
 
 const isCoordinate = (value) => Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE;
 
-function isKnownLayer(layer) {
-  const keys = Object.hasOwn(COORDINATES, layer?.type) ? COORDINATES[layer.type] : null;
-  return Boolean(keys)
-    && keys.every((key) => isCoordinate(layer[key]))
-    && HEX_COLOR.test(layer.color)
-    && isCoordinate(layer.width) && layer.width > 0;
+const isSize = (value) => isCoordinate(value) && value > 0;
+const hasCoordinates = (layer, ...keys) => keys.every((key) => isCoordinate(layer[key]));
+
+function hasKnownShape(layer) {
+  switch (layer?.type) {
+    case "arrow": return isSize(layer.width) && hasCoordinates(layer, "x1", "y1", "x2", "y2");
+    case "rect": return isSize(layer.width) && hasCoordinates(layer, "x", "y", "w", "h");
+    case "pen": return isSize(layer.width) && Array.isArray(layer.points)
+      && layer.points.length >= 2 && layer.points.length % 2 === 0 && layer.points.every(isCoordinate);
+    case "text": return isSize(layer.size) && hasCoordinates(layer, "x", "y")
+      && typeof layer.text === "string" && layer.text.length <= MAX_TEXT_LENGTH;
+    default: return false;
+  }
 }
+
+const isKnownLayer = (layer) => hasKnownShape(layer) && HEX_COLOR.test(layer.color);
+
+const pointCount = (layers) => layers.reduce((total, layer) => total + (layer?.points?.length ?? 0) / 2, 0);
 
 /**
  * Layers this version can edit, or null when the annotation is newer or malformed. Editing those
@@ -25,6 +39,7 @@ export function editableLayers(annotation) {
   if (annotation == null) return [];
   const { version, layers } = annotation;
   if (version !== ANNOTATION_VERSION || !Array.isArray(layers) || layers.length > MAX_LAYERS) return null;
+  if (!(pointCount(layers) <= MAX_POINTS)) return null;
   return layers.every(isKnownLayer) ? layers : null;
 }
 
@@ -39,6 +54,53 @@ export function shapeFromDrag(type, from, to, { color, width }) {
   if (type === "arrow") return { type, x1, y1, x2, y2, color, width };
   return { type: "rect", x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1), color, width };
 }
+
+const roundToTenth = (value) => Math.round(value * 10) / 10;
+
+/** Adds a point to a pen stroke in place unless it is closer than `spacing` to the last one. */
+export function extendStroke(points, { x, y }, spacing) {
+  if (points.length && Math.hypot(x - points.at(-2), y - points.at(-1)) < spacing) return;
+  points.push(roundToTenth(x), roundToTenth(y));
+}
+
+/** Size of a text layer and the offset of its first baseline, laid out like CSS does. */
+export function measureTextLayer(context, { text, size }) {
+  context.font = `${size}px ${TEXT_FONT}`;
+  const lines = text.split("\n");
+  const { fontBoundingBoxAscent: ascent = size * 0.8, fontBoundingBoxDescent: descent = size * 0.2 } = context.measureText("x");
+  const lineHeight = size * LINE_HEIGHT;
+  return {
+    lines,
+    lineHeight,
+    baseline: (lineHeight - ascent - descent) / 2 + ascent,
+    width: Math.max(...lines.map((line) => context.measureText(line).width)),
+    height: lineHeight * lines.length,
+  };
+}
+
+function drawText(context, layer) {
+  const { lines, lineHeight, baseline } = measureTextLayer(context, layer);
+  context.textBaseline = "alphabetic";
+  lines.forEach((line, index) => context.fillText(line, layer.x, layer.y + baseline + index * lineHeight));
+}
+
+function drawPen(context, { points }) {
+  context.beginPath();
+  context.moveTo(points[0], points[1]);
+  // Curves through the midpoints hide the corners between samples.
+  for (let i = 2; i < points.length - 2; i += 2) {
+    context.quadraticCurveTo(points[i], points[i + 1], (points[i] + points[i + 2]) / 2, (points[i + 1] + points[i + 3]) / 2);
+  }
+  context.lineTo(points.at(-2), points.at(-1));
+  context.stroke();
+}
+
+const DRAW = {
+  arrow: drawArrow,
+  rect: (context, { x, y, w, h }) => context.strokeRect(x, y, w, h),
+  pen: drawPen,
+  text: drawText,
+};
 
 function drawArrow(context, { x1, y1, x2, y2, width }) {
   const angle = Math.atan2(y2 - y1, x2 - x1);
@@ -65,11 +127,10 @@ export function drawLayers(context, layers) {
     context.save();
     context.strokeStyle = layer.color;
     context.fillStyle = layer.color;
-    context.lineWidth = layer.width;
+    context.lineWidth = layer.width ?? 1;
     context.lineCap = "round";
     context.lineJoin = "round";
-    if (layer.type === "arrow") drawArrow(context, layer);
-    else context.strokeRect(layer.x, layer.y, layer.w, layer.h);
+    DRAW[layer.type](context, layer);
     context.restore();
   }
 }
@@ -85,14 +146,26 @@ function distanceToSegment(point, [x1, y1, x2, y2]) {
 
 function segmentsOf(layer) {
   if (layer.type === "arrow") return [[layer.x1, layer.y1, layer.x2, layer.y2]];
+  if (layer.type === "pen") {
+    const { points } = layer;
+    if (points.length === 2) return [[...points, ...points]];
+    return Array.from({ length: points.length / 2 - 1 }, (_, i) => points.slice(i * 2, i * 2 + 4));
+  }
   const { x, y, w, h } = layer;
   return [[x, y, x + w, y], [x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y]];
 }
 
-/** Index of the topmost layer whose stroke is within `tolerance` of the point, or -1. */
-export function layerAt(layers, point, tolerance) {
-  return layers.findLastIndex((layer) => segmentsOf(layer)
-    .some((segment) => distanceToSegment(point, segment) <= layer.width / 2 + tolerance));
+function isTextAt(context, layer, point, tolerance) {
+  const { width, height } = measureTextLayer(context, layer);
+  return point.x >= layer.x - tolerance && point.x <= layer.x + width + tolerance
+    && point.y >= layer.y - tolerance && point.y <= layer.y + height + tolerance;
+}
+
+/** Index of the topmost layer within `tolerance` of the point, or -1. */
+export function layerAt(context, layers, point, tolerance) {
+  return layers.findLastIndex((layer) => (layer.type === "text"
+    ? isTextAt(context, layer, point, tolerance)
+    : segmentsOf(layer).some((segment) => distanceToSegment(point, segment) <= layer.width / 2 + tolerance)));
 }
 
 /** Undo history over immutable layer lists. */

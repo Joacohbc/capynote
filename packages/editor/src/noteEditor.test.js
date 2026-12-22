@@ -404,7 +404,7 @@ describe("NoteEditor with a memory NoteHost", () => {
 
     async function openAnnotator() {
       vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function load() { queueMicrotask(() => this.onload?.()); });
-      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({ fillStyle: "#ff0000" }, { get: (o, k) => o[k] ?? (() => {}), set: () => true }));
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({ fillStyle: "#ff0000" }, { get: (o, k) => o[k] ?? (() => ({ width: 10 })), set: () => true }));
       vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((resolve) => resolve(new Blob(["flat"])));
       vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 640, height: 400 });
       HTMLCanvasElement.prototype.setPointerCapture ??= () => {};
@@ -443,6 +443,43 @@ describe("NoteEditor with a memory NoteHost", () => {
       expect(JSON.parse(next.dataset.extra).annotation.layers).toMatchObject([{ type: "arrow", x1: 10, y1: 10, x2: 90, y2: 60 }]);
       target.querySelector('button[title="Deshacer (Ctrl+Z)"]').click();
       await waitFor(() => target.querySelector(".doc .nchip").dataset.asset === "foto.jpg", "restored image");
+    });
+
+    it("fits the image again when the drawing area changes without a window resize", async () => {
+      const observed = [];
+      vi.stubGlobal("ResizeObserver", class { constructor(run) { this.run = run; } observe(node) { observed.push([node, this.run]); } disconnect() {} });
+      try {
+        const { annotator } = await openAnnotator();
+        const [stage, refit] = observed.find(([node]) => node.classList.contains("stage"));
+        Object.defineProperties(stage, { clientWidth: { value: 320 }, clientHeight: { value: 1000 } });
+        refit();
+        expect(annotator.querySelector("canvas").style.width).toBe("320px");
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("writes, reopens and cancels text without closing the annotator", async () => {
+      const { target, annotator, component } = await openAnnotator();
+      const canvas = annotator.querySelector("canvas");
+      const area = () => waitFor(() => annotator.querySelector("textarea"), "text input");
+      const key = (node, name, options = {}) => node.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...options }));
+      const type = (node, value) => { node.value = value; node.dispatchEvent(new Event("input", { bubbles: true })); };
+      button(annotator, "Texto").click();
+      pointer(canvas, "pointerdown", 50, 50);
+      type(await area(), "borrador");
+      expect(component.isDirty()).toBe(true);
+      key(await area(), "Escape");
+      await waitFor(() => !annotator.querySelector("textarea"), "cancelled text");
+      expect([component.isDirty(), Boolean(target.querySelector(".annotator"))]).toEqual([false, true]);
+      pointer(canvas, "pointerdown", 50, 50);
+      type(await area(), "hola");
+      key(await area(), "Enter", { shiftKey: true });
+      key(await area(), "Enter", { isComposing: true });
+      expect((await area()).value).toBe("hola");
+      key(await area(), "s", { ctrlKey: true });
+      const chip = await waitFor(() => target.querySelector('.doc .nchip[data-asset="foto.png"]'), "annotated chip");
+      expect(JSON.parse(chip.dataset.extra).annotation.layers).toMatchObject([{ type: "text", x: 50, text: "hola" }]);
     });
 
     it("counts drawn annotations as unsaved work and asks before discarding them", async () => {

@@ -9,6 +9,8 @@ export default {
   "Anotar imagen": "Annotate image",
   "Flecha": "Arrow",
   "Rectángulo": "Rectangle",
+  "Lápiz": "Pen",
+  "Texto": "Text",
   "Borrar trazo": "Erase stroke",
   "Rojo": "Red",
   "Amarillo": "Yellow",

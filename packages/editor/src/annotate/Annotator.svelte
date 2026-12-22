@@ -1,6 +1,16 @@
 <script>
-  import { onMount } from "svelte";
-  import { createLayerHistory, drawLayers, layerAt, shapeFromDrag } from "@/annotate/layers.js";
+  import { onMount, tick } from "svelte";
+  import {
+    LINE_HEIGHT,
+    MAX_TEXT_LENGTH,
+    TEXT_FONT,
+    createLayerHistory,
+    drawLayers,
+    extendStroke,
+    layerAt,
+    measureTextLayer,
+    shapeFromDrag,
+  } from "@/annotate/layers.js";
 
   let { image, width, height, layers, t, busy = false, onDirty = () => {}, onApply, onCancel } = $props();
 
@@ -14,9 +24,10 @@
     ["--cn-ink-white", t("Blanco")],
   ];
   // svelte-ignore state_referenced_locally
-  const TOOLS = [["arrow", t("Flecha")], ["rect", t("Rectángulo")], ["erase", t("Borrar trazo")]];
+  const TOOLS = [["arrow", t("Flecha")], ["rect", t("Rectángulo")], ["pen", t("Lápiz")], ["text", t("Texto")], ["erase", t("Borrar trazo")]];
   const MAX_ZOOM = 3;
   const PICK_TOLERANCE = 6;
+  const TEXT_SIZE_PER_WIDTH = 6;
 
   // The editor mounts once per image, so its props are only read as initial values.
   // svelte-ignore state_referenced_locally
@@ -34,8 +45,12 @@
   let color = $state("");
   let stroke = $state(widths[1].value);
   let undoable = $state({ canUndo: false, canRedo: false });
+  // Text being typed: a text layer plus the index of the layer it replaces, or -1 when it is new.
+  let draft = $state(null);
+  let input = $state();
   let backdrop = null;
-  let scale = 1;
+  let scale = $state(1);
+  let origin = $state({ x: 0, y: 0 });
   let drag = null;
   let frame = 0;
 
@@ -44,7 +59,13 @@
     color = inks[0]?.value ?? "";
     dialog.focus();
     fit();
-    return () => cancelAnimationFrame(frame);
+    // The toolbar wraps after its colors render, which shrinks the stage without a window resize.
+    const observer = new ResizeObserver(fit);
+    observer.observe(stage);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   });
 
   /** Resolves a theme token to the `#rrggbb` that layers store. */
@@ -59,6 +80,7 @@
     const ratio = window.devicePixelRatio || 1;
     canvas.style.width = `${width * scale}px`;
     canvas.style.height = `${height * scale}px`;
+    origin = { x: canvas.offsetLeft, y: canvas.offsetTop };
     canvas.width = Math.max(1, Math.round(width * scale * ratio));
     canvas.height = Math.max(1, Math.round(height * scale * ratio));
     // Scaling a photo on every pointer move is slow, so it is scaled once per size.
@@ -74,8 +96,65 @@
     context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     context.clearRect(0, 0, width, height);
     context.drawImage(backdrop, 0, 0, width, height);
-    const pending = drag ? shapeFromDrag(tool, drag.from, drag.to, { color, width: stroke }) : null;
-    drawLayers(context, pending ? [...history.layers, pending] : history.layers);
+    const shown = draft ? history.layers.filter((_, index) => index !== draft.index) : history.layers;
+    const pending = drag ? pendingLayer() : null;
+    drawLayers(context, pending ? [...shown, pending] : shown);
+  }
+
+  function pendingLayer() {
+    if (tool === "pen") return { type: "pen", points: drag.points, color, width: stroke };
+    return shapeFromDrag(tool, drag.from, drag.to, { color, width: stroke });
+  }
+
+  async function openText(point) {
+    const context = canvas.getContext("2d");
+    const index = layerAt(context, history.layers, point, PICK_TOLERANCE / scale);
+    const existing = history.layers[index];
+    const size = stroke * TEXT_SIZE_PER_WIDTH;
+    draft = existing?.type === "text"
+      ? { index, layer: existing, text: existing.text }
+      : { index: -1, layer: { type: "text", x: Math.round(point.x), y: Math.round(point.y - size / 2), size, color }, text: "" };
+    draw();
+    await tick();
+    input?.focus();
+  }
+
+  function draftWidth() {
+    const context = canvas.getContext("2d");
+    return measureTextLayer(context, { text: draft.text, size: draft.layer.size }).width;
+  }
+
+  function commitText() {
+    if (!draft) return;
+    const { index, layer } = draft;
+    const text = draft.text.trimEnd();
+    draft = null;
+    if (text === (layer.text ?? "")) return refresh();
+    const next = text ? [{ ...layer, text }] : [];
+    push(index < 0 ? [...history.layers, ...next] : history.layers.toSpliced(index, 1, ...next));
+  }
+
+  function cancelText() {
+    draft = null;
+    refresh();
+  }
+
+  function onTextInput(event) {
+    draft.text = event.currentTarget.value;
+    onDirty(true);
+  }
+
+  function onTextKeyDown(event) {
+    // While an input method composes, its keys belong to it.
+    if (event.isComposing) return event.stopPropagation();
+    const isApply = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s";
+    if (isApply) return commitText();
+    event.stopPropagation();
+    const isCommit = (event.key === "Enter" && !event.shiftKey) || event.key === "Tab";
+    if (!isCommit && event.key !== "Escape") return;
+    event.preventDefault();
+    if (isCommit) commitText();
+    else cancelText();
   }
 
   function scheduleDraw() {
@@ -117,25 +196,34 @@
 
   function onPointerDown(event) {
     if (event.button !== 0 || busy) return;
+    if (draft) return commitText();
     const point = pointOf(event);
+    if (tool === "text") return openText(point);
     if (tool === "erase") {
-      const index = layerAt(history.layers, point, PICK_TOLERANCE / scale);
+      const index = layerAt(canvas.getContext("2d"), history.layers, point, PICK_TOLERANCE / scale);
       if (index >= 0) push(history.layers.toSpliced(index, 1));
       return;
     }
     canvas.setPointerCapture(event.pointerId);
-    drag = { from: point, to: point };
+    drag = { from: point, to: point, points: [] };
+    extendStroke(drag.points, point, 0);
+    if (tool === "pen") scheduleDraw();
   }
 
   function onPointerMove(event) {
     if (!drag) return;
     drag.to = pointOf(event);
+    if (tool === "pen") {
+      const samples = event.getCoalescedEvents?.() ?? [];
+      for (const sample of samples.length ? samples : [event]) extendStroke(drag.points, pointOf(sample), 1 / scale);
+    }
     scheduleDraw();
   }
 
   function onPointerUp(event) {
     if (!drag) return;
-    const shape = shapeFromDrag(tool, drag.from, pointOf(event), { color, width: stroke });
+    drag.to = pointOf(event);
+    const shape = pendingLayer();
     drag = null;
     if (shape) push([...history.layers, shape]);
     else draw();
@@ -176,8 +264,6 @@
   }
 </script>
 
-<svelte:window onresize={fit} />
-
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="annotator" role="dialog" aria-modal="true" aria-label={t("Anotar imagen")} tabindex="-1" bind:this={dialog} onkeydown={onKeyDown}>
   <div class="tools">
@@ -206,11 +292,33 @@
     <canvas
       bind:this={canvas}
       class:erase={tool === "erase"}
+      class:text={tool === "text"}
+      onmousedown={(event) => event.preventDefault()}
       onpointerdown={onPointerDown}
       onpointermove={onPointerMove}
       onpointerup={onPointerUp}
       onpointercancel={onPointerCancel}
     ></canvas>
+    {#if draft}
+      <textarea
+        bind:this={input}
+        value={draft.text}
+        rows={draft.text.split("\n").length}
+        maxlength={MAX_TEXT_LENGTH}
+        spellcheck="false"
+        aria-label={t("Texto")}
+        style:left={`${origin.x + draft.layer.x * scale}px`}
+        style:top={`${origin.y + draft.layer.y * scale}px`}
+        style:width={`${(draftWidth() + draft.layer.size) * scale}px`}
+        style:color={draft.layer.color}
+        style:font-size={`${draft.layer.size * scale}px`}
+        style:font-family={TEXT_FONT}
+        style:line-height={LINE_HEIGHT}
+        oninput={onTextInput}
+        onkeydown={onTextKeyDown}
+        onblur={commitText}
+      ></textarea>
+    {/if}
   </div>
 </div>
 
@@ -256,7 +364,19 @@
   .tools .apply:hover:not(:disabled) { color: var(--cn-accent-fg); background: var(--cn-accent); }
   .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--cn-line); }
   .finish { display: flex; gap: 4px; margin-left: auto; }
-  .stage { display: grid; flex: 1; place-items: center; min-height: 0; margin: 12px; overflow: hidden; }
+  .stage { position: relative; display: grid; flex: 1; place-items: center; min-height: 0; margin: 12px; overflow: hidden; }
   canvas { display: block; cursor: crosshair; touch-action: none; }
   canvas.erase { cursor: pointer; }
+  canvas.text { cursor: text; }
+  textarea {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    white-space: pre;
+    background: none;
+    border: 0;
+    outline: 1px dashed var(--cn-accent);
+    resize: none;
+  }
 </style>
