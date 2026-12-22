@@ -18,6 +18,7 @@
     onCopyImage = null,
     onAnnotate = () => {},
     onEditDiagram = null,
+    onConvertDiagram = null,
     onChipHistory = null,
     onRemoveChip = () => {},
     onTableOp = () => {},
@@ -58,6 +59,7 @@
     {#if onCopyImage && chipBar.media === "image"}<button onclick={onCopyImage}>{t("Copiar imagen")}</button>{/if}
     {#if onEditDiagram}<button disabled={readOnly} onclick={onEditDiagram}>{t("Editar diagrama")}</button>
     {:else if chipBar.media === "image"}<button disabled={readOnly} onclick={onAnnotate}>{t("Anotar")}</button>{/if}
+    {#if onConvertDiagram}<button disabled={readOnly} onclick={onConvertDiagram}>{t("Convertir a Excalidraw")}</button>{/if}
     {#if onChipHistory && chipBar.media === "image"}<button onclick={onChipHistory} title={t("Versiones de esta imagen")}>{t("Historial")}</button>{/if}
     <button disabled={readOnly} onclick={onRemoveChip}>{t("Quitar")}</button>
   </div>

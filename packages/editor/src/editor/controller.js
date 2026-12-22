@@ -32,6 +32,7 @@ import { createImageTools } from "@/editor/images.js";
 import { createTableTools } from "@/editor/tables.js";
 import { createUndoStack } from "@/editor/undo.js";
 import { isEditableDiagram } from "@/excalidraw/source.js";
+import { mermaidCode } from "@/mermaid/source.js";
 
 const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", strike: "strikeThrough" };
 
@@ -127,6 +128,7 @@ export function createEditorController({
         ? {
           media: chipBar.img.dataset.media || "image",
           isDiagram: isEditableDiagram(chipInfo(chipBar.img)),
+          isMermaid: mermaidCode(chipInfo(chipBar.img).extra) !== null,
           caption: chipBar.caption,
           name: chipBar.img.dataset.asset || chipBar.img.dataset.staged || "",
         }

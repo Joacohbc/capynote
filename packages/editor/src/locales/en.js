@@ -12,6 +12,8 @@ export default {
   "Lápiz": "Pen",
   "Pixelar": "Pixelate",
   "Editar diagrama": "Edit diagram",
+  "Convertir a Excalidraw": "Convert to Excalidraw",
+  "No se pudo convertir el diagrama": "Could not convert the diagram",
   "Diagrama Mermaid": "Mermaid diagram",
   "Código del diagrama": "Diagram code",
   "Vista previa": "Preview",

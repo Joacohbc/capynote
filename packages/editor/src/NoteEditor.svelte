@@ -779,6 +779,28 @@
     }
   }
 
+  /** Opens the shapes of a Mermaid diagram as a drawing that replaces it when applied. */
+  async function convertDiagram(item) {
+    if (readOnly || diagram || sceneSession || annotationBusy || sceneBusy || diagramOpening) return;
+    const code = mermaidCode(item?.extra);
+    if (code === null) return;
+    diagramOpening = true;
+    try {
+      const [mermaid, excalidraw] = await Promise.all([loadMermaid(), loadExcalidraw()]);
+      // Without the colors of the note: Excalidraw draws on white and adapts them to its own theme.
+      const { svg } = await mermaid.renderDiagram(code);
+      const scene = excalidraw.sceneFromMermaid(svg);
+      if (disposed) return;
+      preview = null;
+      player = null;
+      sceneSession = { item, scene, isApplied: false };
+    } catch {
+      if (!disposed) notice(tr("No se pudo convertir el diagrama"));
+    } finally {
+      diagramOpening = false;
+    }
+  }
+
   function closeDiagram() {
     diagram = null;
     setAnnotationDirty(false);
@@ -1319,6 +1341,7 @@
     onCopyImage={canCopyImage() ? () => copyImage(editorRef?.selectedChip()) : null}
     onAnnotate={() => annotate(editorRef?.selectedChip())}
     onEditDiagram={editorState.chipBar?.isDiagram ? () => editDiagram(editorRef?.selectedChip()) : null}
+    onConvertDiagram={editorState.chipBar?.isMermaid ? () => convertDiagram(editorRef?.selectedChip()) : null}
     onChipHistory={assetHistoryAvailable ? () => showAssetHistory(editorRef?.selectedChip()) : null}
     onRemoveChip={() => editorRef?.removeChip()}
     onTableOp={(op) => editorRef?.tableOp(op)}
@@ -1420,6 +1443,7 @@
       onOpen={() => editorRef?.openChip(preview.el)}
       onAnnotate={preview.extra?.diagram ? null : () => annotate(preview)}
       onEditDiagram={isEditableDiagram(preview) ? () => editDiagram(preview) : null}
+      onConvertDiagram={mermaidCode(preview.extra) !== null ? () => convertDiagram(preview) : null}
       onHoverStart={() => editorRef?.holdPreview()}
       onHoverEnd={() => editorRef?.releasePreview()}
     />
@@ -1444,7 +1468,7 @@
   {/if}
 
   {#if sceneSession}
-    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} onOpenLink={openSceneLink} />
+    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} isApplied={sceneSession.isApplied ?? true} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} onOpenLink={openSceneLink} />
   {/if}
 
   <WarningsDialog

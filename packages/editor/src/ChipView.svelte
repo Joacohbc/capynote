@@ -15,6 +15,7 @@
     onAnnotate = null,
     onOpen = null,
     onEditDiagram = null,
+    onConvertDiagram = null,
     onHoverStart = () => {},
     onHoverEnd = () => {},
   } = $props();
@@ -27,6 +28,7 @@
     { icon: "open", label: t("Abrir"), run: onOpen },
     { icon: "pencil", label: t("Anotar"), run: readOnly ? null : onAnnotate },
     { icon: "pencil", label: t("Editar diagrama"), run: readOnly ? null : onEditDiagram },
+    { icon: "shapes", label: t("Convertir a Excalidraw"), run: readOnly ? null : onConvertDiagram },
   ].filter(({ run }) => run));
   const title = $derived(item?.caption || item?.name || "");
 </script>
