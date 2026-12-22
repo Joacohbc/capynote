@@ -1,4 +1,7 @@
 // Pure width math for resizable table columns, shared by Markdown tables and note tables.
+import type { ColumnWidths } from "@/model.ts";
+
+type Widths = ColumnWidths | null | undefined;
 
 export const MIN_COL_WIDTH = 48;
 export const MIN_COLUMN_WIDTH = MIN_COL_WIDTH;
@@ -6,38 +9,38 @@ export const MAX_COL_WIDTH = 4000;
 export const COLUMN_STEP = 16;
 export const COLUMN_STEP_LARGE = 64;
 
-export const isColumnWidth = (value) => typeof value === "number" && Number.isFinite(value) && value > 0;
+export const isColumnWidth = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
 
-export function clampColumnWidth(width) {
+export function clampColumnWidth(width: number): number {
   if (!Number.isFinite(width)) return MIN_COL_WIDTH;
   return Math.max(MIN_COL_WIDTH, Math.round(width));
 }
 
 /** Clamps each entry to a valid px width or null (automatic), optionally to `count` entries. */
-export function normalizeColumnWidths(widths, count = null) {
+export function normalizeColumnWidths(widths: Widths, count: number | null = null): ColumnWidths {
   if (!Array.isArray(widths)) return [];
   const length = count == null ? widths.length : Math.max(0, Math.floor(count));
   return Array.from({ length }, (_, i) => (isColumnWidth(widths[i]) ? clampColumnWidth(widths[i]) : null));
 }
 
-export function hasFixedWidths(widths) {
+export function hasFixedWidths(widths: Widths): boolean {
   return Array.isArray(widths) && widths.some(isColumnWidth);
 }
 
-export function totalWidth(widths) {
+export function totalWidth(widths: Widths): number {
   if (!Array.isArray(widths)) return 0;
-  return widths.reduce((sum, width) => sum + (isColumnWidth(width) ? Math.round(width) : 0), 0);
+  return widths.reduce((sum: number, width) => sum + (isColumnWidth(width) ? Math.round(width) : 0), 0);
 }
 
 /** New width after dragging a column border `deltaX` pixels from `startWidth`. */
-export function dragDelta(startWidth, deltaX) {
+export function dragDelta(startWidth: number | null, deltaX: number): number {
   const base = isColumnWidth(startWidth) ? startWidth : MIN_COL_WIDTH;
   const delta = Number.isFinite(deltaX) ? deltaX : 0;
   return Math.max(MIN_COL_WIDTH, Math.round(base + delta));
 }
 
 /** Fills automatic columns with their measured widths so a fixed layout starts from the current sizes. */
-export function materializeColumnWidths(widths, measured = []) {
+export function materializeColumnWidths(widths: Widths, measured: Widths = []): number[] {
   const list = Array.isArray(widths) ? widths : [];
   const sizes = Array.isArray(measured) ? measured : [];
   const count = Math.max(list.length, sizes.length);
@@ -49,7 +52,7 @@ export function materializeColumnWidths(widths, measured = []) {
 }
 
 /** Resizes one column by `deltaX` without going under the minimum width. */
-export function resizeColumn(widths, index, deltaX) {
+export function resizeColumn(widths: Widths, index: number, deltaX: number): number[] {
   const out = Array.isArray(widths) ? widths.map((width) => (isColumnWidth(width) ? clampColumnWidth(width) : MIN_COL_WIDTH)) : [];
   const col = Math.trunc(Number(index));
   if (!Number.isFinite(col) || col < 0 || col >= out.length) return out;
@@ -57,12 +60,12 @@ export function resizeColumn(widths, index, deltaX) {
   return out;
 }
 
-export function stepColumnWidth(widths, index, delta = COLUMN_STEP) {
+export function stepColumnWidth(widths: Widths, index: number, delta: number = COLUMN_STEP): number[] {
   return resizeColumn(widths, index, delta);
 }
 
 /** Scales measured columns proportionally to fit `available` px, never under `min` per column. */
-export function scaleWidthsToFit(widths, available, min = MIN_COL_WIDTH) {
+export function scaleWidthsToFit(widths: Widths, available: number, min: number = MIN_COL_WIDTH): number[] {
   if (!Array.isArray(widths) || !widths.length) return [];
   const floor = Number.isFinite(min) && min > 0 ? Math.round(min) : MIN_COL_WIDTH;
   const base = widths.map((width) => (isColumnWidth(width) ? Math.max(floor, Math.round(width)) : floor));
@@ -101,7 +104,7 @@ export function scaleWidthsToFit(widths, available, min = MIN_COL_WIDTH) {
 }
 
 /** Fitted truncate widths: keep headers readable and take missing space from the widest columns first. */
-export function fitTruncateWidths(contentWidths, headerWidths, available, min = MIN_COL_WIDTH, headerCap = 160) {
+export function fitTruncateWidths(contentWidths: Widths, headerWidths: Widths, available: number, min: number = MIN_COL_WIDTH, headerCap: number = 160): number[] {
   if (!Array.isArray(contentWidths) || !contentWidths.length) return [];
   const floor = Number.isFinite(min) && min > 0 ? Math.round(min) : MIN_COL_WIDTH;
   const cap = Number.isFinite(headerCap) && headerCap > 0 ? Math.round(headerCap) : 160;
@@ -140,9 +143,9 @@ export function fitTruncateWidths(contentWidths, headerWidths, available, min = 
 }
 
 /** Resets one column to automatic (null) while keeping the rest of the widths. */
-export function resetColumn(widths, index) {
+export function resetColumn(widths: Widths, index: number): ColumnWidths {
   if (!Array.isArray(widths)) return [];
-  const out = widths.map((width) => (isColumnWidth(width) ? clampColumnWidth(width) : null));
+  const out: ColumnWidths = widths.map((width) => (isColumnWidth(width) ? clampColumnWidth(width) : null));
   const col = Math.trunc(Number(index));
   if (!Number.isFinite(col) || col < 0) return out;
   while (out.length <= col) out.push(null);

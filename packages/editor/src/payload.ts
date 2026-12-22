@@ -1,15 +1,62 @@
 // Pure payload builders for saving and history checkpoints. They mirror capy's `payloadOf`:
 // document text, asset plan and deduplicated staged/export pairs. Binaries are resolved by the
 // caller through core-wasm/NoteHost and never cross JSON.
+import type { Limits, PackInput } from "capynote-core-wasm";
 import { MEDIA_DOC_VERSION, computeAssetPlan, hasMedia, listImageChips, serializeDocJson, serializeToMarkdown } from "@/doc.ts";
+import type { Fields, NoteDoc } from "@/model.ts";
+
+interface PayloadAsset {
+  stagedName: string;
+  exportName: string;
+}
+
+interface Payload {
+  markdown: string;
+  docJson: string;
+  meta: string;
+  title: string;
+  sourceVersion: number;
+  assets: PayloadAsset[];
+}
+
+interface DraftPayload extends Omit<Payload, "sourceVersion"> {
+  sourceVersion: number | undefined;
+}
+
+interface BuildPayloadOptions {
+  meta?: Fields;
+  sourceVersion: number;
+  limits?: Limits;
+}
+
+interface PartialBuildPayloadOptions {
+  meta?: Fields;
+  sourceVersion?: number;
+  limits?: Limits;
+}
+
+interface CheckpointOptions extends PartialBuildPayloadOptions {
+  message?: string;
+  clockMs?: number | null;
+}
+
+interface CheckpointPayload {
+  markdown: string;
+  docJson: string;
+  meta: string;
+  title: string;
+  message: string;
+  clockMs: number | null;
+  assets: PayloadAsset[];
+}
 
 /** Deduplicated assets in document order, keeping a chip and its associated files together. */
-export function collectPayloadAssets(doc) {
+export function collectPayloadAssets(doc: Partial<NoteDoc> | null | undefined): PayloadAsset[] {
   const plan = computeAssetPlan(doc?.blocks ?? []);
-  const seen = new Set();
-  const seenStaged = new Set();
-  const assets = [];
-  const addAsset = (stagedName, exportName) => {
+  const seen = new Set<string>();
+  const seenStaged = new Set<string>();
+  const assets: PayloadAsset[] = [];
+  const addAsset = (stagedName: string | null | undefined, exportName: string | null | undefined): void => {
     if (!stagedName || !exportName || seen.has(exportName) || seenStaged.has(stagedName)) return;
     seen.add(exportName);
     seenStaged.add(stagedName);
@@ -26,7 +73,9 @@ export function collectPayloadAssets(doc) {
 }
 
 /** Payload text fields plus the asset name plan; the caller appends the binary bytes. */
-export function buildPayload(doc, { meta = {}, sourceVersion, limits } = {}) {
+export function buildPayload(doc: Partial<NoteDoc> | null | undefined, options: BuildPayloadOptions): Payload;
+export function buildPayload(doc: Partial<NoteDoc> | null | undefined, options?: PartialBuildPayloadOptions): DraftPayload;
+export function buildPayload(doc: Partial<NoteDoc> | null | undefined, { meta = {}, sourceVersion, limits }: PartialBuildPayloadOptions = {}): DraftPayload {
   const assets = collectPayloadAssets(doc);
   const hasMediaChips = hasMedia(doc?.blocks ?? []);
   const version = hasMediaChips ? MEDIA_DOC_VERSION : meta.version;
@@ -42,7 +91,7 @@ export function buildPayload(doc, { meta = {}, sourceVersion, limits } = {}) {
 }
 
 /** Input for core.pack: small metadata plus export names in the same order as the asset bytes. */
-export function packInputOf(payload, clockMs) {
+export function packInputOf(payload: Payload, clockMs: number): PackInput {
   return {
     markdown: payload.markdown,
     docJson: payload.docJson,
@@ -54,7 +103,7 @@ export function packInputOf(payload, clockMs) {
   };
 }
 
-export function checkpointRequestOf(doc, { meta = {}, sourceVersion, limits, message, clockMs = null } = {}) {
+export function checkpointRequestOf(doc: Partial<NoteDoc> | null | undefined, { meta = {}, sourceVersion, limits, message, clockMs = null }: CheckpointOptions = {}): CheckpointPayload {
   const payload = buildPayload(doc, { meta, sourceVersion, limits });
   return {
     markdown: payload.markdown,

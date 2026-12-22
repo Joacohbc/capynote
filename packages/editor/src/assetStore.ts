@@ -1,16 +1,56 @@
 // Resolves chip staged names to bytes and blob URLs. Existing archive assets are read through
 // core.assetBytes by entry index; newly staged assets are read through NoteHost.readAsset.
 // Blob URLs are revoked on dispose; bytes are never encoded as base64 or JSON.
+import type { ArchiveAsset } from "capynote-core-wasm";
+import type { Core } from "@/core.ts";
+import type { NoteHost } from "@/host.ts";
+import type { ChipImage } from "@/model.ts";
 import { mimeFor } from "@/media.ts";
 
-export function safeStagedComponent(name) {
+interface ArchiveRecord {
+  kind: "archive";
+  stagedName: string;
+  index: number;
+  name: string;
+  archivePath: string;
+  sizeBytes: number;
+}
+
+interface MemoryRecord {
+  kind: "memory";
+  stagedName: string;
+  hostStagedName: string | null;
+  name: string;
+  archivePath: string;
+  bytes: Uint8Array;
+  sizeBytes: number;
+}
+
+interface HostRecord {
+  kind: "host";
+  stagedName: string;
+  name: string;
+  archivePath: string;
+  sizeBytes: number;
+}
+
+type AssetRecord = ArchiveRecord | MemoryRecord | HostRecord;
+
+interface AssetStoreOptions {
+  core: Pick<Core, "assetBytes">;
+  host: Pick<NoteHost, "bytes">;
+  sourceBytes?: Uint8Array | null;
+  openedAssets?: readonly ArchiveAsset[];
+}
+
+export function safeStagedComponent(name: unknown): string {
   const cleaned = String(name ?? "")
     .replace(/[^A-Za-z0-9._-]/gu, "_")
     .replace(/[. ]+$/g, "");
   return cleaned || "asset";
 }
 
-export function archiveStagedName(index, name) {
+export function archiveStagedName(index: number, name: unknown): string {
   return `load-${index}-${safeStagedComponent(name)}`;
 }
 
@@ -18,7 +58,7 @@ export function archiveStagedName(index, name) {
  * Decodes an SVG ahead of its first display: WebKitGTK paints an image whose embedded fonts are
  * still loading without its text, and does not paint it again when they arrive.
  */
-async function preloadSvg(url) {
+async function preloadSvg(url: string): Promise<HTMLImageElement | null> {
   const image = globalThis.document?.createElement("img");
   if (typeof image?.decode !== "function") return null;
   image.src = url;
@@ -26,14 +66,14 @@ async function preloadSvg(url) {
   return image;
 }
 
-export function createAssetStore({ core, host, sourceBytes = null, openedAssets = [] }) {
-  const records = new Map();
-  const urls = new Map();
+export function createAssetStore({ core, host, sourceBytes = null, openedAssets = [] }: AssetStoreOptions) {
+  const records = new Map<string, AssetRecord>();
+  const urls = new Map<string, Promise<string>>();
   // Kept so that the engine does not drop the decoded image before it is displayed.
-  const preloaded = [];
+  const preloaded: (HTMLImageElement | null)[] = [];
   let memorySeq = 0;
 
-  function addLoadedAssets(assets = openedAssets) {
+  function addLoadedAssets(assets: readonly ArchiveAsset[] | null = openedAssets) {
     for (const asset of assets ?? []) {
       const stagedName = archiveStagedName(asset.index, asset.name);
       records.set(stagedName, {
@@ -47,8 +87,8 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     }
   }
 
-  function lookup() {
-    const map = new Map();
+  function lookup(): Map<string, Partial<ChipImage>> {
+    const map = new Map<string, Partial<ChipImage>>();
     for (const [stagedName, record] of records) {
       if (record.kind !== "archive" && record.kind !== "memory") continue;
       const entry = {
@@ -65,7 +105,7 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return map;
   }
 
-  function addStaged({ stagedName, assetName, sizeBytes }) {
+  function addStaged({ stagedName, assetName, sizeBytes }: { stagedName: string | null | undefined; assetName: string; sizeBytes?: number }): string | null {
     if (!stagedName) return null;
     records.set(stagedName, {
       kind: "host",
@@ -77,7 +117,7 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return stagedName;
   }
 
-  function addMemory(name, bytes, hostStagedName = null) {
+  function addMemory(name: string, bytes: Uint8Array, hostStagedName: string | null = null): string {
     memorySeq += 1;
     const stagedName = `jump-${memorySeq}-${name}`;
     records.set(stagedName, {
@@ -92,15 +132,15 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return stagedName;
   }
 
-  async function bytesOf(stagedName) {
+  async function bytesOf(stagedName: string): Promise<Uint8Array> {
     const record = records.get(stagedName);
     if (!record) throw new Error(`no se encontró el adjunto ${stagedName}`);
     if (record.kind === "memory") return record.bytes;
-    if (record.kind === "archive") return core.assetBytes(sourceBytes, record.index);
+    if (record.kind === "archive") return core.assetBytes(sourceBytes as Uint8Array, record.index);
     return host.bytes.readAsset(stagedName);
   }
 
-  async function headOf(stagedName, maxBytes = 65536) {
+  async function headOf(stagedName: string, maxBytes: number = 65536): Promise<Uint8Array> {
     const record = records.get(stagedName);
     if (!record) throw new Error(`no se encontró el adjunto ${stagedName}`);
     if (record.kind === "host" && typeof host.bytes.headOf === "function") {
@@ -110,28 +150,28 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return bytes.subarray(0, maxBytes);
   }
 
-  async function headBytesOfArchiveOrMemory(record, stagedName) {
+  async function headBytesOfArchiveOrMemory(record: AssetRecord, stagedName: string): Promise<Uint8Array> {
     if (record.kind === "memory") return record.bytes;
-    if (record.kind === "archive") return core.assetBytes(sourceBytes, record.index);
+    if (record.kind === "archive") return core.assetBytes(sourceBytes as Uint8Array, record.index);
     return bytesOf(stagedName);
   }
 
-  async function createUrl(stagedName, name) {
+  async function createUrl(stagedName: string, name: string): Promise<string> {
     if (records.get(stagedName)?.kind === "host" && typeof host.bytes.urlFor === "function") {
       const url = await host.bytes.urlFor(stagedName);
       if (url) return url;
     }
-    return URL.createObjectURL(new Blob([await bytesOf(stagedName)], { type: mimeFor(name) }));
+    return URL.createObjectURL(new Blob([await bytesOf(stagedName) as BlobPart], { type: mimeFor(name) }));
   }
 
-  async function urlFor(stagedName) {
-    if (urls.has(stagedName)) return urls.get(stagedName);
+  async function urlFor(stagedName: string): Promise<string> {
+    if (urls.has(stagedName)) return urls.get(stagedName) as Promise<string>;
     const pending = (async () => {
       const name = records.get(stagedName)?.name ?? stagedName;
       const url = await createUrl(stagedName, name);
       if (mimeFor(name) === "image/svg+xml") preloaded.push(await preloadSvg(url));
       return url;
-    })().catch((error) => {
+    })().catch((error: unknown) => {
       urls.delete(stagedName);
       throw error;
     });
@@ -142,7 +182,7 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
   // Maps an editor staged name to the immutable file name the host keeps in its staging folder.
   // Archive assets use `load-<entry>-<safe>`, jumped assets keep the host's fresh stagedName and
   // pasted assets keep their opaque stagedName; a bare archive name would collide after a jump.
-  function stagedNameFor(stagedName) {
+  function stagedNameFor(stagedName: string): string {
     const record = records.get(stagedName);
     if (!record) return stagedName;
     if (record.kind === "archive") return record.stagedName;
@@ -150,7 +190,7 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return stagedName;
   }
 
-  function resolveArchive({ index, assetName, archivePath }) {
+  function resolveArchive({ index, assetName, archivePath }: { index: number; assetName: string; archivePath?: string | null }): { stagedName: string; record: ArchiveRecord } | null {
     for (const [stagedName, record] of records) {
       if (record.kind !== "archive") continue;
       if (record.index !== Number(index)) continue;
@@ -161,7 +201,7 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     return null;
   }
 
-  function dispose() {
+  function dispose(): void {
     for (const pending of urls.values()) {
       pending.then((url) => URL.revokeObjectURL(url)).catch(() => {});
     }
@@ -181,6 +221,8 @@ export function createAssetStore({ core, host, sourceBytes = null, openedAssets 
     resolveArchive,
     urlFor,
     dispose,
-    recordOf: (stagedName) => records.get(stagedName) ?? null,
+    recordOf: (stagedName: string) => records.get(stagedName) ?? null,
   };
 }
+
+export type AssetStore = ReturnType<typeof createAssetStore>;

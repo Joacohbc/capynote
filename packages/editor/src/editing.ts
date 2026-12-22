@@ -11,10 +11,15 @@ const CLASS_NEWLINE = 4;
 
 const WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
 
-export const AUTO_PAIRS = Object.freeze({ "(": ")", "[": "]", "{": "}", '"': '"' });
+export const AUTO_PAIRS: Readonly<Record<string, string>> = Object.freeze({ "(": ")", "[": "]", "{": "}", '"': '"' });
 const CLOSERS = new Set([")", "]", "}", '"']);
 
-export function charClass(ch) {
+interface LineRange {
+  start: number;
+  end: number;
+}
+
+export function charClass(ch: string): number {
   if (ch === CHIP_CHAR) return CLASS_ATOM;
   if (ch === "\n") return CLASS_NEWLINE;
   if (/\s/.test(ch)) return CLASS_SPACE;
@@ -23,13 +28,13 @@ export function charClass(ch) {
 }
 
 /** Ordered paste steps: confirm first, then record the undo snapshot, then mutate the DOM. */
-export function planPaste({ needsConfirm = false, confirmed = true } = {}) {
+export function planPaste({ needsConfirm = false, confirmed = true }: { needsConfirm?: boolean; confirmed?: boolean } = {}): string[] {
   const steps = needsConfirm ? ["confirm"] : [];
   if (needsConfirm && !confirmed) return steps;
   return [...steps, "record", "insert"];
 }
 
-export function wordLeft(text, pos) {
+export function wordLeft(text: string, pos: number): number {
   let i = Math.max(0, Math.min(text.length, pos));
   while (i > 0 && charClass(text[i - 1]) === CLASS_SPACE) i--;
   if (i === 0) return 0;
@@ -39,7 +44,7 @@ export function wordLeft(text, pos) {
   return i;
 }
 
-export function wordRight(text, pos) {
+export function wordRight(text: string, pos: number): number {
   const n = text.length;
   let i = Math.max(0, Math.min(n, pos));
   while (i < n && charClass(text[i]) === CLASS_SPACE) i++;
@@ -50,7 +55,7 @@ export function wordRight(text, pos) {
   return i;
 }
 
-export function wordRangeAt(text, pos) {
+export function wordRangeAt(text: string, pos: number): { start: number; end: number } {
   const n = text.length;
   if (!n) return { start: 0, end: 0 };
   let probe = Math.max(0, Math.min(n - 1, pos));
@@ -68,15 +73,15 @@ export function wordRangeAt(text, pos) {
   return { start, end };
 }
 
-export function lineBounds(text, pos) {
+export function lineBounds(text: string, pos: number): { start: number; end: number; hasBreak: boolean } {
   const p = Math.max(0, Math.min(text.length, pos));
   const start = text.lastIndexOf("\n", p - 1) + 1;
   const nl = text.indexOf("\n", p);
   return { start, end: nl === -1 ? text.length : nl, hasBreak: nl !== -1 };
 }
 
-export function splitLines(text) {
-  const lines = [];
+export function splitLines(text: string): LineRange[] {
+  const lines: LineRange[] = [];
   let start = 0;
   for (;;) {
     const nl = text.indexOf("\n", start);
@@ -89,7 +94,7 @@ export function splitLines(text) {
   }
 }
 
-export function lineColumnAt(text, pos) {
+export function lineColumnAt(text: string, pos: number) {
   const lines = splitLines(text);
   const p = Math.max(0, Math.min(text.length, pos));
   const index = lines.findIndex(l => p >= l.start && p <= l.end);
@@ -97,26 +102,26 @@ export function lineColumnAt(text, pos) {
   return { lines, line, col: p - lines[line].start };
 }
 
-export function offsetAtLineColumn(lines, line, col) {
+export function offsetAtLineColumn(lines: readonly LineRange[], line: number, col: number): number {
   const l = lines[Math.max(0, Math.min(lines.length - 1, line))];
   return l.start + Math.max(0, Math.min(l.end - l.start, col));
 }
 
-export function shouldAutoClose(text, pos, opener) {
-  const next = text[pos];
+export function shouldAutoClose(text: string, pos: number, opener: string): boolean {
+  const next: string | undefined = text[pos];
   const nextOk = next === undefined || /\s/.test(next) || CLOSERS.has(next) || next === CHIP_CHAR;
   if (!nextOk) return false;
   if (opener !== '"') return true;
-  const prev = text[pos - 1];
+  const prev: string | undefined = text[pos - 1];
   return prev === undefined || !WORD_CHAR_RE.test(prev);
 }
 
-export function isOvertypeCloser(text, pos, ch) {
+export function isOvertypeCloser(text: string, pos: number, ch: string): boolean {
   return CLOSERS.has(ch) && text[pos] === ch;
 }
 
-export function isEmptyAutoPair(text, pos) {
-  const open = text[pos - 1];
+export function isEmptyAutoPair(text: string, pos: number): boolean {
+  const open: string | undefined = text[pos - 1];
   return Boolean(open && AUTO_PAIRS[open] && text[pos] === AUTO_PAIRS[open]);
 }
 
@@ -127,7 +132,7 @@ const AUTOFORMAT_RULES = [
   { mark: "italic", re: /(?:^|[^*])\*([^*\s\n￼](?:[^*\n￼]*[^*\s\n￼])?)\*$/, delim: 1 },
 ];
 
-export function detectInlineAutoformat(text, caret, typed) {
+export function detectInlineAutoformat(text: string, caret: number, typed: string) {
   if (!["*", "~", "`"].includes(typed)) return null;
   const before = text.slice(0, caret);
   for (const rule of AUTOFORMAT_RULES) {

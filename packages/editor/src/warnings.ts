@@ -1,11 +1,15 @@
 // Warning details for open (inspect) and editing threshold crossings. Every warning is a
 // confirmation the user must see; nothing here can mark a warning as silenced.
+import type { Inspection, ThresholdWarning } from "capynote-core-wasm";
+import type { ConfirmRequest, Translate } from "@/host.ts";
 import { formatBytes } from "@/media.ts";
 import { translateMessage } from "@/i18n.ts";
 
-const mb = (bytes) => (Number(bytes) / (1024 * 1024)).toFixed(1);
+type InspectionInfo = Partial<Omit<Inspection, "largest">> & { largest?: Partial<Inspection["largest"]> };
 
-export function thresholdDetail(warnings, translate) {
+const mb = (bytes: unknown): string => (Number(bytes) / (1024 * 1024)).toFixed(1);
+
+export function thresholdDetail(warnings: readonly ThresholdWarning[] | null | undefined, translate: Translate): string {
   return (warnings ?? [])
     .map((warning) => {
       if (warning.key === "attachments") {
@@ -15,13 +19,13 @@ export function thresholdDetail(warnings, translate) {
         return translate("{name}: {mb} MB (umbral {limit} MB)", {
           name: warning.name,
           mb: mb(warning.bytes),
-          limit: warning.limit / (1024 * 1024),
+          limit: (warning.limit as number) / (1024 * 1024),
         });
       }
       if (warning.key === "noteSize") {
         return translate("Tamaño total: {mb} MB (umbral {limit} MB)", {
           mb: mb(warning.bytes),
-          limit: warning.limit / (1024 * 1024),
+          limit: (warning.limit as number) / (1024 * 1024),
         });
       }
       if (warning.key === "blocks") return translate("Bloques: {n} (umbral {limit})", { n: warning.n, limit: warning.limit });
@@ -34,7 +38,7 @@ export function thresholdDetail(warnings, translate) {
     .join("\n");
 }
 
-export function inspectDetail(info, translate) {
+export function inspectDetail(info: InspectionInfo | null | undefined, translate: Translate): string {
   return [
     translate("Archivos: {n}", { n: info?.entries ?? 0 }),
     translate("Comprimido: {size}", { size: formatBytes(Number(info?.compressedBytes) || 0) }),
@@ -51,7 +55,7 @@ export function inspectDetail(info, translate) {
     .join("\n");
 }
 
-export function thresholdRequest(warnings, translate) {
+export function thresholdRequest(warnings: readonly ThresholdWarning[] | null | undefined, translate: Translate): ConfirmRequest {
   return {
     kind: "threshold",
     message: translate("La nota supera un umbral de aviso"),
@@ -61,7 +65,7 @@ export function thresholdRequest(warnings, translate) {
   };
 }
 
-export function inspectRequest(info, translate) {
+export function inspectRequest(info: InspectionInfo | null | undefined, translate: Translate): ConfirmRequest {
   return {
     kind: "inspect",
     message: translate("La nota supera umbrales de aviso"),

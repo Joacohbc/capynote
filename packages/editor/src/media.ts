@@ -1,6 +1,8 @@
 // Media helpers for chips: extension, MIME type, labels and sized descriptions.
+import type { AssociatedFile, Fields } from "@/model.ts";
+import type { Translate } from "@/host.ts";
 
-export const MIME = {
+export const MIME: Record<string, string> = {
   md: "text/markdown",
   svg: "image/svg+xml",
   png: "image/png",
@@ -27,30 +29,45 @@ export const MIME = {
   aac: "audio/aac",
 };
 
-export function extensionOf(path) {
+export function extensionOf(path: unknown): string {
   const name = String(path ?? "").split("/").pop() ?? "";
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 }
 
-export function mimeFor(name) {
+export function mimeFor(name: unknown): string {
   return MIME[extensionOf(name)] ?? "application/octet-stream";
 }
 
-export function formatBytes(bytes) {
+export function formatBytes(bytes: unknown): string {
   const value = Number(bytes) || 0;
   if (value >= 1048576) return `${(value / 1048576).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(value / 1024))} KB`;
 }
 
-export function mediaLabel(media, translate) {
+export function mediaLabel(media: string, translate: Translate): string {
   if (media === "video") return translate("Video");
   if (media === "audio") return translate("Audio");
   return translate("Imagen");
 }
 
+export interface ChipInfo {
+  el: HTMLElement | null | undefined;
+  id: string;
+  n: number;
+  media: string;
+  name: string;
+  caption: string;
+  size: number;
+  staged: string;
+  imageWidth: number;
+  imageHeight: number;
+  files: AssociatedFile[];
+  extra: Fields;
+}
+
 /** Chip data extracted from a `.nchip` element for subbars, attachments and previews. */
-export function chipInfo(el, index = 0) {
+export function chipInfo(el: HTMLElement | null | undefined, index = 0): ChipInfo {
   const files = parseFiles(el?.dataset?.files);
   return {
     el,
@@ -68,26 +85,26 @@ export function chipInfo(el, index = 0) {
   };
 }
 
-function parseExtra(raw) {
+function parseExtra(raw: string | undefined): Fields {
   try { return JSON.parse(raw || "{}") ?? {}; } catch { return {}; }
 }
 
-function parseFiles(raw) {
+function parseFiles(raw: string | undefined): AssociatedFile[] {
   if (!raw) return [];
   try {
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
 
-export function chipFiles(el) {
+export function chipFiles(el: HTMLElement | null | undefined): AssociatedFile[] {
   return chipInfo(el).files;
 }
 
 /** Snapshot used by inputs to decide what to ask the host to stage. */
-export function clipboardMediaName(file) {
+export function clipboardMediaName(file: { name?: string } | null | undefined): string {
   const name = String(file?.name || "clipboard.png");
   return name;
 }
