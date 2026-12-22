@@ -19,6 +19,7 @@
     listImageChips,
     makeBlockId,
     mediaOf,
+    normalizeLinkTarget,
     parseMarkdownToBlocks,
     parseMetaJson,
     readImageDimensionsFromBytes,
@@ -990,6 +991,12 @@
     return open(url);
   }
 
+  function openSceneLink(url) {
+    const target = normalizeLinkTarget(url);
+    if (!target) return;
+    openUrl(target);
+  }
+
   function exportSelection(markdown, assets) {
     const hook = host?.system?.exportSelection ?? host?.exportSelection;
     if (typeof hook !== "function") return markdown;
@@ -1425,7 +1432,7 @@
   {/if}
 
   {#if sceneSession}
-    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} />
+    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} onOpenLink={openSceneLink} />
   {/if}
 
   <WarningsDialog
