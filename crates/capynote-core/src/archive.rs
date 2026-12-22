@@ -1486,7 +1486,7 @@ impl<'a, R: Read> ByteReader<'a, R> {
 // JSON_VALUE_COST covers JSC parsing at about 31 bytes/raw byte with >=2 raw bytes per value
 // (~62 bytes/value), plus hydrate's second model, rounded up by 1.5x: 96.
 // DOM_NODE_COST covers one table cell, block or chip (td + caret slot + layout boxes), conservatively: 4096.
-// BR_COST covers a newline inside a string becoming a <br>/line box in dom.js appendRuns: 512.
+// BR_COST covers a newline inside a string becoming a <br>/line box in dom.ts appendRuns: 512.
 pub const JSON_BYTE_COST: u64 = 8;
 pub const JSON_VALUE_COST: u64 = 96;
 pub const DOM_NODE_COST: u64 = 4096;

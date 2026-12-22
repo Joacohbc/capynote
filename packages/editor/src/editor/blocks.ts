@@ -14,7 +14,7 @@ import {
   removeChipNode,
   renderBlock,
   runsOf,
-} from "@/dom.js";
+} from "@/dom.ts";
 import { createTableBlock } from "@/doc.ts";
 import { detectInlineAutoformat, isEmptyAutoPair } from "@/editing.ts";
 import {
@@ -24,7 +24,7 @@ import {
   selectedBlocks,
   textBeforeCaret,
   topOf,
-} from "@/editor/selection.js";
+} from "@/editor/selection.ts";
 
 export function createBlockTools({
   root,

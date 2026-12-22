@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initCore, limits } from "@/core.ts";
-import { createEditorController } from "@/editor/controller.js";
-import { splitPlainLines } from "@/editor/clipboard.js";
+import { createEditorController } from "@/editor/controller.ts";
+import { splitPlainLines } from "@/editor/clipboard.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
 const EMPTY_NOTICE = "El portapapeles no tiene texto que se pueda pegar";

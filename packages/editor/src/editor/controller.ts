@@ -9,7 +9,7 @@ import {
   ensureCaretSlot,
   removeChipNode,
   renderBlocks,
-} from "@/dom.js";
+} from "@/dom.ts";
 import { normalizeLinkTarget } from "@/doc.ts";
 import {
   AUTO_PAIRS,
@@ -17,7 +17,7 @@ import {
   shouldAutoClose,
 } from "@/editing.ts";
 import { chipInfo } from "@/media.ts";
-import { clearResizeFocus, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.js";
+import { clearResizeFocus, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.ts";
 import {
   currentCell,
   placeCaret,
@@ -25,12 +25,12 @@ import {
   saveSel,
   selectionInside,
   topOf,
-} from "@/editor/selection.js";
-import { createBlockTools } from "@/editor/blocks.js";
-import { createClipboardTools } from "@/editor/clipboard.js";
-import { createImageTools } from "@/editor/images.js";
-import { createTableTools } from "@/editor/tables.js";
-import { createUndoStack } from "@/editor/undo.js";
+} from "@/editor/selection.ts";
+import { createBlockTools } from "@/editor/blocks.ts";
+import { createClipboardTools } from "@/editor/clipboard.ts";
+import { createImageTools } from "@/editor/images.ts";
+import { createTableTools } from "@/editor/tables.ts";
+import { createUndoStack } from "@/editor/undo.ts";
 import { isEditableDiagram } from "@/excalidraw/source.ts";
 import { mermaidCode } from "@/mermaid/source.ts";
 import { bindingOf, createShortcuts } from "@/shortcuts.ts";

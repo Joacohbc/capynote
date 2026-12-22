@@ -1,6 +1,6 @@
 // Selection and caret helpers for the contenteditable editor. Functions receive the root so they
 // can be tested in happy-dom without a mounted component.
-import { isChipNode } from "@/dom.js";
+import { isChipNode } from "@/dom.ts";
 
 export function topOf(root, node) {
   let cur = node;

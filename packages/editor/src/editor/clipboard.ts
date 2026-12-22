@@ -7,12 +7,12 @@ import {
   isEmptyBlock,
   isChipNode,
   renderBlock,
-} from "@/dom.js";
+} from "@/dom.ts";
 import { isChip, makeBlockId, makeNodeId, parseMarkdownToBlocks, serializeToMarkdown } from "@/doc.ts";
 import { collectPayloadAssets } from "@/payload.ts";
 import { planPaste } from "@/editing.ts";
-import { clearResizeFocus, keepLeadingNewlines } from "@/tableDom.js";
-import { caretBlock, topOf } from "@/editor/selection.js";
+import { clearResizeFocus, keepLeadingNewlines } from "@/tableDom.ts";
+import { caretBlock, topOf } from "@/editor/selection.ts";
 import { mermaidCandidate } from "@/mermaid/source.ts";
 
 // Marks our own copied HTML; its value is the token of the editor it came from.

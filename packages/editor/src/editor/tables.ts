@@ -19,7 +19,7 @@ import {
   measureNaturalColumnWidths,
   readTableWidths,
   writeTableWidths,
-} from "@/tableDom.js";
+} from "@/tableDom.ts";
 
 export function createTableTools({
   root,

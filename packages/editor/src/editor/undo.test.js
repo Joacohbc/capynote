@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createUndoStack } from "@/editor/undo.js";
+import { createUndoStack } from "@/editor/undo.ts";
 
 const entry = (html) => ({ html, sel: null });
 

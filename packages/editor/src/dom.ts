@@ -3,7 +3,7 @@
 
 import { CHIP_CHAR, chipExtraFields, isChip, makeBlockId, makeImageChip, normalizeLinkTarget, normalizeRuns, fitImageDimensions } from "@/doc.ts";
 import { normalizeColumnWidths } from "@/tableWidths.ts";
-import { applyTableColumnWidths, applyTableCellWrap } from "@/tableDom.js";
+import { applyTableColumnWidths, applyTableCellWrap } from "@/tableDom.ts";
 
 export const LIST_TYPES = ["bullet", "numbered", "check"];
 const MARK_TAGS = [["link", "a"], ["code", "code"], ["strike", "s"], ["underline", "u"], ["italic", "em"], ["bold", "strong"]];

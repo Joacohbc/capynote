@@ -11,7 +11,7 @@ import {
   selectedBlocks,
   topOf,
   unitsOf,
-} from "@/editor/selection.js";
+} from "@/editor/selection.ts";
 
 function mount() {
   const root = document.createElement("div");

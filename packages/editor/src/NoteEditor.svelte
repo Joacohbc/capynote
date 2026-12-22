@@ -14,7 +14,7 @@
   import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.ts";
   import { importScene } from "@/excalidraw/importScene.ts";
   import { mermaidCode } from "@/mermaid/source.ts";
-  import { createEditorToken } from "@/dom.js";
+  import { createEditorToken } from "@/dom.ts";
   import { defaultCore, initCore } from "@/core.ts";
   import {
     hydrateDocJson,

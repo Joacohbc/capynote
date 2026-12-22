@@ -20,7 +20,7 @@ import {
   tableColumnCount,
   TABLE_MEASURE_CLASS,
   writeTableWidths,
-} from "@/tableDom.js";
+} from "@/tableDom.ts";
 
 function mountTable(html) {
   const root = document.createElement("div");

@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { initCore, limits } from "@/core.ts";
 import { makeImageChip } from "@/doc.ts";
-import { createEditorToken } from "@/dom.js";
-import { createEditorController } from "@/editor/controller.js";
+import { createEditorToken } from "@/dom.ts";
+import { createEditorController } from "@/editor/controller.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
 const FOREIGN = "Las imágenes de otra nota no se pueden pegar";
