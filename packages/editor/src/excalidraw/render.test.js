@@ -26,7 +26,7 @@ vi.mock("react-dom/client", () => ({
 
 vi.mock("@excalidraw/excalidraw", () => ({
   Excalidraw: Symbol("Excalidraw"),
-  MainMenu: { DefaultItems: { ClearCanvas: Symbol("ClearCanvas"), ChangeCanvasBackground: Symbol("ChangeCanvasBackground") } },
+  MainMenu: { DefaultItems: { ClearCanvas: Symbol("ClearCanvas"), ToggleTheme: Symbol("ToggleTheme"), ChangeCanvasBackground: Symbol("ChangeCanvasBackground") } },
   exportToSvg: mocks.exportToSvg,
   serializeAsJSON: mocks.serializeAsJSON,
   restore: mocks.restore,
@@ -306,6 +306,36 @@ describe("mountScene", () => {
     expect(mocks.convertToExcalidrawElements).toHaveBeenCalledWith([
       expect.objectContaining({ type: "rectangle", x: 10, y: 20, width: 30, height: 40, backgroundColor: "#123456", strokeColor: "#654321" }),
     ]);
+  });
+
+  it("saves the chosen look in the image and in the scene, and reads it back", async () => {
+    mocks.api = { getSceneElements: () => [], getAppState: () => ({}), getFiles: () => ({}) };
+    mocks.serializeAsJSON.mockReturnValue('{"type":"excalidraw","appState":{"viewBackgroundColor":"#fff"}}');
+    mocks.exportToSvg.mockImplementation(async () => new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg"><rect fill="#ffffff" stroke="none"/></svg>', "image/svg+xml").querySelector("svg"));
+    const mountedScene = await mountScene({}, { theme: "light", lang: "es" });
+
+    const light = await mountedScene.export();
+    expect(JSON.parse(light.scene).appState).toEqual({ viewBackgroundColor: "#fff" });
+    const clear = await mountedScene.export("clear-chalk");
+    expect(mocks.exportToSvg.mock.calls[1][0].appState).toMatchObject({ exportBackground: false, exportWithDarkMode: false });
+    expect(clear.svg).toContain('fill="#121212" stroke="none"');
+    const stored = JSON.parse(clear.scene);
+    expect(stored.appState).toEqual({ viewBackgroundColor: "#fff", exportBackground: false, exportWithDarkMode: true });
+
+    mocks.restore.mockReturnValue({ elements: [], appState: {}, files: {} });
+    expect((await exportStoredScene(stored)).svg).toContain('fill="#121212"');
+  });
+
+  it("changes between light and dark from the menu", async () => {
+    const onTheme = vi.fn();
+    await mountScene({}, { theme: "light", lang: "es", onTheme });
+    const { props } = mocks.rendered;
+    expect([props.theme, props.UIOptions.canvasActions.toggleTheme]).toEqual(["light", true]);
+    props.onChange([], { theme: "light" });
+    expect(onTheme).not.toHaveBeenCalled();
+    props.onChange([], { theme: "dark" });
+    expect(onTheme.mock.calls).toEqual([["dark"]]);
+    expect(mocks.rendered.props.theme).toBe("dark");
   });
 
   it("inserts a Mermaid SVG beside the drawing, selected and as one undo step", async () => {

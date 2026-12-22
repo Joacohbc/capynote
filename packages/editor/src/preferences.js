@@ -1,6 +1,7 @@
 // Stored user preferences (P0/N10). This module is host-agnostic: hosts inject how the JSON
 // text is read and written, and can be sync, async or fail.
 import { createSubscriber } from "svelte/reactivity";
+import { LOOKS } from "@/excalidraw/look.js";
 import { fontStack } from "@/fonts.js";
 import { LANGUAGES, getLang, resolveLang, setLang } from "@/i18n.js";
 import { isPlainObject } from "@/shortcuts.js";
@@ -9,6 +10,9 @@ const LANGUAGE_IDS = new Set(LANGUAGES.map((language) => language.id));
 
 const isFont = (value) => value === null || fontStack(value, "") !== null;
 
+const THEMES = ["light", "dark"];
+const isOneOf = (options) => (value) => value === null || options.includes(value);
+
 const KNOWN = {
   language: {
     initial: null,
@@ -16,6 +20,9 @@ const KNOWN = {
   },
   bodyFont: { initial: null, isValid: isFont },
   codeFont: { initial: null, isValid: isFont },
+  // The last choices made in the drawing editor.
+  drawingTheme: { initial: null, isValid: isOneOf(THEMES) },
+  drawingLook: { initial: null, isValid: isOneOf(LOOKS.map((look) => look.id)) },
   shortcuts: { initial: null, isValid: (value) => value === null || isPlainObject(value) },
 };
 

@@ -1507,7 +1507,7 @@
   {/if}
 
   {#if sceneSession}
-    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} isApplied={sceneSession.isApplied ?? true} {shortcuts} {loadMermaid} confirmDiscard={confirmDiscardDiagram} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} onOpenLink={openSceneLink} />
+    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} isApplied={sceneSession.isApplied ?? true} {shortcuts} preferences={host?.preferences} {loadMermaid} confirmDiscard={confirmDiscardDiagram} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} onOpenLink={openSceneLink} />
   {/if}
 
   <WarningsDialog

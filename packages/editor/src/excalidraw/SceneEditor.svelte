@@ -1,10 +1,11 @@
 <script>
   import { onMount } from "svelte";
   import { isDarkBackground } from "@/editor/theme.js";
+  import { DEFAULT_LOOK, LOOKS, sceneLook } from "@/excalidraw/look.js";
   import { mountScene } from "@/excalidraw/render.js";
   import { createShortcuts } from "@/shortcuts.js";
 
-  let { t, lang, scene = null, isApplied = true, busy = false, shortcuts = null, loadMermaid = null, confirmDiscard = async () => true, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
+  let { t, lang, scene = null, isApplied = true, busy = false, shortcuts = null, preferences = null, loadMermaid = null, confirmDiscard = async () => true, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
@@ -13,6 +14,12 @@
   let stage = $state();
   let ready = $state(false);
   let dirty = $state(false);
+  // A drawing keeps its look; a new one starts with the last one chosen.
+  // svelte-ignore state_referenced_locally
+  const savedLook = scene && isApplied
+    ? sceneLook(scene.appState) ?? DEFAULT_LOOK
+    : preferences?.get("drawingLook") ?? DEFAULT_LOOK;
+  let look = $state(savedLook);
   let exporting = $state(false);
   let error = $state("");
   let mermaid = $state.raw(null);
@@ -49,7 +56,7 @@
   }
 
   onMount(() => {
-    const theme = isDarkBackground(dialog) ? "dark" : "light";
+    const theme = preferences?.get("drawingTheme") ?? (isDarkBackground(dialog) ? "dark" : "light");
     window.addEventListener("keydown", guardRemovedShortcuts, true);
     const unbind = [guardLinks(stage)];
     const guardedPortals = new WeakSet();
@@ -79,8 +86,9 @@
       onOpenLink,
       onDirty: (value) => {
         dirty = value;
-        onDirty(value);
+        reportDirty();
       },
+      onTheme: (value) => remember("drawingTheme", value),
     }).then((mounted) => {
       if (disposed) {
         mounted.destroy();
@@ -100,6 +108,28 @@
       instance = null;
     };
   });
+
+  function reportDirty() {
+    onDirty(dirty || look !== savedLook);
+  }
+
+  /** Only a convenience for the next drawing, so a failure is not worth a message. */
+  function remember(key, value) {
+    Promise.resolve(preferences?.set(key, value)).catch(() => {});
+  }
+
+  function lookName(id) {
+    if (id === "dark") return t("Fondo oscuro");
+    if (id === "clear-ink") return t("Sin fondo, trazo oscuro");
+    if (id === "clear-chalk") return t("Sin fondo, trazo claro");
+    return t("Fondo claro");
+  }
+
+  function chooseLook(id) {
+    look = id;
+    remember("drawingLook", id);
+    reportDirty();
+  }
 
   async function openMermaid() {
     if (inserting || !instance) return;
@@ -146,12 +176,12 @@
 
   async function apply() {
     if (busy || exporting || !instance) return;
-    if (scene !== null && isApplied && !dirty) return onCancel();
+    if (scene !== null && isApplied && !dirty && look === savedLook) return onCancel();
     if (!instance.hasElements()) return onApply(null);
     exporting = true;
     error = "";
     try {
-      const exported = await instance.export();
+      const exported = await instance.export(look);
       if (!disposed) onApply(exported);
     } catch {
       if (!disposed) error = t("No se pudo guardar el diagrama");
@@ -183,6 +213,14 @@
       <button class="insert" disabled={busy || exporting || inserting || !ready} title={t("Agregar las figuras de un diagrama Mermaid")} onclick={openMermaid}>{t("Insertar Mermaid")}</button>
     {/if}
     <div class="finish">
+      <label>
+        <span>{t("Imagen")}</span>
+        <select value={look} disabled={busy || exporting} title={t("Cómo se ve la imagen en la nota")} onchange={(event) => chooseLook(event.currentTarget.value)}>
+          {#each LOOKS as option (option.id)}
+            <option value={option.id}>{lookName(option.id)}</option>
+          {/each}
+        </select>
+      </label>
       <button disabled={busy || exporting} onclick={onCancel}>{t("Cancelar")}</button>
       <button class="apply" disabled={busy || exporting || !ready} onclick={apply}>{t("Aplicar")}</button>
     </div>
@@ -227,7 +265,24 @@
     color: var(--cn-fg-muted);
   }
   .tools .insert { margin-left: 8px; }
-  .finish { display: flex; gap: 4px; margin-left: auto; }
+  .finish { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  label { display: flex; align-items: center; gap: 6px; margin-right: 8px; }
+  select {
+    height: 26px;
+    padding: 2px 22px 2px 8px;
+    font: inherit;
+    color: var(--cn-fg);
+    /* WebKitGTK paints a native select in light colors whatever its background is. */
+    appearance: none;
+    -webkit-appearance: none;
+    background:
+      linear-gradient(45deg, transparent 50%, var(--cn-fg-muted) 50%) right 11px center / 5px 5px no-repeat,
+      linear-gradient(-45deg, transparent 50%, var(--cn-fg-muted) 50%) right 6px center / 5px 5px no-repeat,
+      var(--cn-bg-card);
+    border: 1px solid var(--cn-line);
+    border-radius: var(--cn-radius-ctl);
+  }
+  select:focus-visible { border-color: var(--cn-accent); outline: none; }
   .tools button {
     height: 26px;
     padding: 2px 8px;

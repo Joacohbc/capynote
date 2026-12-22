@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { CaptureUpdateAction, Excalidraw, MainMenu, convertToExcalidrawElements, exportToSvg, getCommonBounds, restore, serializeAsJSON } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import { mermaidSkeletons } from "@/excalidraw/fromMermaid.js";
+import { DEFAULT_LOOK, darkenSvg, lookFields, sceneLook } from "@/excalidraw/look.js";
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   window.EXCALIDRAW_ASSET_PATH = new URL("./", document.baseURI).href;
@@ -14,47 +15,52 @@ const CANVAS_ACTIONS = {
   saveToActiveFile: false,
   export: false,
   saveAsImage: false,
-  toggleTheme: false,
+  toggleTheme: true,
 };
 
 const menu = () => createElement(
   MainMenu,
   null,
   createElement(MainMenu.DefaultItems.ClearCanvas),
+  createElement(MainMenu.DefaultItems.ToggleTheme),
   createElement(MainMenu.DefaultItems.ChangeCanvasBackground),
 );
 
-function localScene(elements, appState, files) {
+function localScene(elements, appState, files, look) {
   const scene = JSON.parse(serializeAsJSON(elements, appState, files, "local"));
   scene.source = "capynote";
+  // Excalidraw reads these fields but leaves them out of its files.
+  if (look !== DEFAULT_LOOK) scene.appState = { ...scene.appState, ...lookFields(look) };
   return JSON.stringify(scene, null, 2);
 }
 
-async function exportParts(elements, appState, files) {
+async function exportParts(elements, appState, files, look) {
+  const { exportBackground, exportWithDarkMode: isDark } = lookFields(look);
   const svg = await exportToSvg({
     elements,
     appState: {
       ...appState,
-      exportBackground: true,
+      exportBackground,
       exportWithDarkMode: false,
       exportEmbedScene: false,
     },
     files,
   });
+  if (isDark) darkenSvg(svg);
   return {
     svg: new XMLSerializer().serializeToString(svg),
-    scene: localScene(elements, appState, files),
+    scene: localScene(elements, appState, files, look),
     width: Math.round(Number(svg.getAttribute("width"))) || 0,
     height: Math.round(Number(svg.getAttribute("height"))) || 0,
   };
 }
 
-async function exportScene(api) {
+async function exportScene(api, look) {
   if (!api) throw new Error("Excalidraw is not ready");
   const elements = api.getSceneElements().filter((element) => !element.isDeleted);
   const appState = api.getAppState();
   const files = api.getFiles();
-  return exportParts(elements, appState, files);
+  return exportParts(elements, appState, files, look);
 }
 
 /** Scene with the shapes of a Mermaid SVG. */
@@ -83,12 +89,12 @@ function insertMermaid(api, svg) {
   api.scrollToContent(placed, { fitToContent: true });
 }
 
-/** Exports a stored scene without mounting React, forcing light colors on a white background. */
+/** Exports a stored scene without mounting React, on a white canvas unless it says how it looks. */
 export async function exportStoredScene(scene) {
   const restored = restore(scene, null, null);
   const elements = restored.elements.filter((element) => !element.isDeleted);
   const appState = { ...restored.appState, theme: "light", viewBackgroundColor: "#ffffff" };
-  return exportParts(elements, appState, restored.files);
+  return exportParts(elements, appState, restored.files, sceneLook(scene.appState) ?? DEFAULT_LOOK);
 }
 
 const VOLATILE_ELEMENT_FIELDS = new Set(["version", "versionNonce", "updated"]);
@@ -132,11 +138,17 @@ function initialData(scene) {
   };
 }
 
-export async function mountScene(element, { theme, lang, scene = null, onDirty = () => {}, onOpenLink = () => {} }) {
+export async function mountScene(element, { theme, lang, scene = null, onDirty = () => {}, onTheme = () => {}, onOpenLink = () => {} }) {
   let api = null;
   let baseline = null;
   let dirty = false;
+  let shownTheme = theme === "dark" ? "dark" : "light";
   const handleChange = (elements, appState) => {
+    if (appState?.theme && appState.theme !== shownTheme) {
+      shownTheme = appState.theme;
+      draw();
+      onTheme(shownTheme);
+    }
     const current = sceneState(elements, appState);
     if (baseline === null) {
       baseline = current;
@@ -148,15 +160,16 @@ export async function mountScene(element, { theme, lang, scene = null, onDirty =
     onDirty(dirty);
   };
   const root = createRoot(element);
-  root.render(createElement(Excalidraw, {
+  const data = initialData(scene);
+  const draw = () => root.render(createElement(Excalidraw, {
     excalidrawAPI: (instance) => { api = instance; },
-    theme: theme === "dark" ? "dark" : "light",
+    theme: shownTheme,
     langCode: lang === "en" ? "en" : "es-ES",
     aiEnabled: false,
     validateEmbeddable: false,
     renderEmbeddable: () => null,
     autoFocus: true,
-    initialData: initialData(scene),
+    initialData: data,
     onLinkOpen: (opened, event) => {
       event.preventDefault();
       onOpenLink(opened.link);
@@ -164,9 +177,10 @@ export async function mountScene(element, { theme, lang, scene = null, onDirty =
     onChange: handleChange,
     UIOptions: { canvasActions: CANVAS_ACTIONS },
   }, menu()));
+  draw();
   return {
     hasElements: () => Boolean(api?.getSceneElements().some((element) => !element.isDeleted)),
-    export: () => exportScene(api),
+    export: (look = DEFAULT_LOOK) => exportScene(api, look),
     insertMermaid: (svg) => insertMermaid(api, svg),
     destroy: () => root.unmount(),
   };
