@@ -43,7 +43,7 @@ function pwaPlugin(mode) {
         "./index.html",
         "./icon.svg",
         "./manifest.webmanifest",
-        ...Object.keys(bundle).filter((name) => !name.endsWith(".map") && name !== "sw.js" && !name.includes("Xiaolai")),
+        ...Object.keys(bundle).filter((name) => !name.endsWith(".map") && name !== "sw.js"),
       ]
         .map((name) => (name.startsWith("./") ? name : `./${name}`))
         .filter((name, index, list) => list.indexOf(name) === index)
