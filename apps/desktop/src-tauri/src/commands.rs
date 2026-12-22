@@ -9,7 +9,7 @@ use crate::state::{
     AppState, CheckpointAssetInput, CheckpointInput, CloseGuard, JumpedDocument, NewDocument,
     OpenedDocument, PreparedSave, SavedDocument, StagedAsset,
 };
-use capynote_history::Status;
+use capynote_history::{Status, Trailer};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -410,6 +410,7 @@ pub async fn history_checkpoint(
     doc_json: String,
     title: String,
     assets: Vec<CheckpointAssetInput>,
+    trailers: Option<Vec<Trailer>>,
 ) -> Result<Status, String> {
     let state = state.inner().clone();
     blocking(move || {
@@ -422,6 +423,7 @@ pub async fn history_checkpoint(
                 doc_json,
                 title,
                 assets,
+                trailers: trailers.unwrap_or_default(),
             },
         )
     })

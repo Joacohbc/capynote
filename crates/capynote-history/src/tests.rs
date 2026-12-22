@@ -443,3 +443,27 @@ fn checkpoint_prepared_reuses_existing_blobs_without_new_bytes() {
     assert_eq!(state.total, 2);
     let _ = first;
 }
+
+#[test]
+fn checkpoint_prepared_keeps_structured_trailers_after_export_and_import() {
+    let mut repo = Repository::new();
+    let trailers = vec![Trailer { key: "Asset".into(), value: "n-abc-1".into() }];
+    let input = PreparedCheckpoint {
+        markdown: "# uno\n",
+        doc_json: r#"{"version":3,"title":"uno","blocks":[]}"#,
+        title: "uno",
+        message: "Editar imagen #3\n\nAsset: falso",
+        trailers: &trailers,
+        assets: &[PreparedCheckpointAsset {
+            name: "01-foto.png".into(),
+            oid: blob_oid(b"foto").unwrap(),
+            bytes: Some(b"foto".to_vec()),
+        }],
+    };
+    assert!(checkpoint_prepared_with_trailers(&mut repo, input, 1_000).unwrap().is_some());
+    assert!(checkpoint_prepared_with_trailers(&mut repo, input, 2_000).unwrap().is_none());
+    let bundle = export_bundle(&repo).unwrap().unwrap();
+    let state = status(&import_bundle(&bundle, u64::MAX).unwrap());
+    assert_eq!(state.total, 1);
+    assert_eq!(state.commits[0].trailers, trailers);
+}
