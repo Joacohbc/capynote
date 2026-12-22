@@ -93,7 +93,8 @@ Comparación de los dos conversores, probada el 2026-12-22 con Excalidraw 0.18.1
 | Aspecto | El mismo que la vista previa | Distribución propia, distinta de la vista previa |
 | Flechas unidas a sus cajas | Solo en flujo; se tuercen al mover una caja | Flujo y estados, en ángulo recto (`elbow`); clases y ER, se tuercen |
 | Secuencia, Gantt, línea de tiempo y cuadrantes | Figuras y textos sueltos | Figuras editables; en secuencia, el participante no lleva su línea |
-| Circular, mapa mental, Git y journey | Figuras y textos sueltos | Una imagen |
+| Mapa mental | Cajas con su texto y líneas rectas unidas | Una imagen |
+| Circular, Git y journey | Piezas agrupadas con su texto | Una imagen |
 | Símbolos de ER | Líneas sueltas | Excalidraw 0.18.1 no los conoce; `mermaidShapes.ts` los cambia por los más parecidos, que no distinguen «cero o muchos» de «muchos» |
 | Peso añadido | Ninguno | Unos 0,8 MB de JavaScript (0,3 MB con gzip) |
 

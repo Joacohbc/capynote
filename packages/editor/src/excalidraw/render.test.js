@@ -301,7 +301,7 @@ describe("mountScene", () => {
   });
 
   it("converts a Mermaid SVG into a capynote scene through the mocked package", async () => {
-    const elements = [{ id: "converted", type: "rectangle" }];
+    const elements = [{ id: "converted", type: "rectangle", groupIds: [] }];
     mocks.convertToExcalidrawElements.mockReturnValue(elements);
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="#ffffff"/><rect x="10" y="20" width="30" height="40" fill="#123456" stroke="#654321"/></svg>';
     const scene = await sceneFromMermaid({ code: "", svg });
@@ -309,6 +309,16 @@ describe("mountScene", () => {
     expect(mocks.convertToExcalidrawElements).toHaveBeenCalledWith([
       expect.objectContaining({ type: "rectangle", x: 10, y: 20, width: 30, height: 40, backgroundColor: "#123456", strokeColor: "#654321" }),
     ]);
+  });
+
+  it("does not join the groups of two diagrams converted from the same code", async () => {
+    mocks.convertToExcalidrawElements.mockImplementation(() => [{ id: "a", groupIds: ["slice"] }, { id: "b", groupIds: ["slice"] }, { id: "c", groupIds: ["legend"] }]);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect x="10" y="20" width="30" height="40" fill="#123456"/><rect x="50" y="20" width="30" height="40" fill="#123456"/></svg>';
+    const [first, second] = await Promise.all([1, 2].map(() => sceneFromMermaid({ code: "", svg })));
+    const groups = (scene) => scene.elements.map(({ groupIds }) => groupIds[0]);
+    expect(groups(first)[0]).toBe(groups(first)[1]);
+    expect(new Set(groups(first)).size).toBe(2);
+    expect(new Set([...groups(first), ...groups(second)]).size).toBe(4);
   });
 
   it("saves the chosen look in the image and in the scene, and reads it back", async () => {
@@ -344,7 +354,7 @@ describe("mountScene", () => {
   it("inserts a Mermaid SVG beside the drawing, selected and as one undo step", async () => {
     const box = { id: "old", type: "rectangle", x: 0, y: 50, width: 100, height: 10 };
     const deleted = { id: "gone", isDeleted: true };
-    const added = [{ id: "n1", x: 5, y: 5, width: 10, height: 10 }, { id: "n2", x: 25, y: 15, width: 10, height: 10 }];
+    const added = [{ id: "n1", x: 5, y: 5, width: 10, height: 10, groupIds: [] }, { id: "n2", x: 25, y: 15, width: 10, height: 10, groupIds: [] }];
     mocks.convertToExcalidrawElements.mockReturnValue(added);
     mocks.api = {
       getSceneElements: () => [box],
