@@ -13,6 +13,7 @@
     onClearFormatting = () => {},
     onOpenLinkBar = () => {},
     onPickImages = () => {},
+    onDrawDiagram = () => {},
     onToggleBig = () => {},
     onInsertTable = () => {},
     onInsertDivider = () => {},
@@ -88,6 +89,7 @@
       <button class:on={active.type === "codeblock"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("codeblock", 1, true)} title={t("Bloque de código")}>{"{ }"}</button>
       <span class="sep"></span>
       <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onPickImages} title={t("Insertar imagen (también pegar o arrastrar)")}>{t("Imagen")}</button>
+      <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onDrawDiagram} title={t("Dibujar un diagrama")}>{t("Diagrama")}</button>
       <button class:on={bigImages} onmousedown={(e) => e.preventDefault()} onclick={onToggleBig} title={t("Mostrar las imágenes dentro del texto en vez de «Imagen #N»")}>{t("Ver imágenes")}</button>
       <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onInsertTable} title={t("Insertar tabla")}>{t("Tabla")}</button>
       <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onInsertDivider} title={t("Insertar divisor")}>―</button>

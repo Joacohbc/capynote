@@ -2,13 +2,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flushSync, mount, tick, unmount } from "svelte";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import ChipView from "@/ChipView.svelte";
 import { defaultCore, initCore, open as coreOpen, bundleBytes } from "@/core.js";
 import { formatHistoryTime } from "@/history.js";
 import { setLang, t } from "@/i18n.js";
 import NoteEditor from "@/NoteEditor.svelte";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.js";
+
+const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn() }));
+vi.mock("@/excalidraw/render.js", () => ({ mountScene: excalidrawRender.mountScene }));
 
 const packageDir = join(import.meta.dirname, "..");
 const fixturesDir = join(packageDir, "../../crates/capynote-core/tests/fixtures");
@@ -484,6 +487,146 @@ describe("NoteEditor with a memory NoteHost", () => {
       await waitFor(() => history.calls.checkpoint.at(-1).trailers, "checkpoint");
       expect(history.calls.checkpoint.at(-1)).toMatchObject({ message: "Editar imagen #1", trailers: [{ key: "Asset", value: nodeId }] });
       expect(dirty.at(-1)).toBe(true);
+    });
+  });
+
+  describe("Excalidraw diagram", () => {
+    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent === label);
+    const EXPORTED = {
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"></svg>',
+      scene: '{"type":"excalidraw","version":2,"source":"capynote","elements":[],"appState":{},"files":{}}',
+      width: 120,
+      height: 80,
+    };
+
+    function fakeScene({ hasElements = true } = {}) {
+      const destroy = vi.fn();
+      const exportScene = vi.fn(async () => EXPORTED);
+      excalidrawRender.mountScene.mockResolvedValue({
+        hasElements: () => hasElements,
+        export: exportScene,
+        destroy,
+      });
+      return { destroy, exportScene };
+    }
+
+    async function openEditor() {
+      const host = createMemoryHost({ file: fixtureFile("v3-text") });
+      const mountedEditor = mountEditor(host);
+      const root = await waitFor(() => mountedEditor.target.querySelector(".doc"), "editor");
+      const paragraph = await waitFor(() => root.querySelector("p"), "paragraph");
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return { host, root, ...mountedEditor };
+    }
+
+    beforeEach(() => {
+      excalidrawRender.mountScene.mockReset();
+    });
+
+    it("inserts the drawn scene as one chip in one undo step", async () => {
+      fakeScene();
+      const { host, target, component, root } = await openEditor();
+      const draw = target.querySelector('button[title="Dibujar un diagrama"]');
+      expect(draw.textContent).toBe("Diagrama");
+      draw.click();
+      const dialog = await waitFor(() => target.querySelector('.scene[role="dialog"]'), "scene dialog");
+      const apply = button(dialog, "Aplicar");
+      await waitFor(() => !apply.disabled, "scene ready");
+      apply.click();
+      const chip = await waitFor(() => root.querySelector(".nchip"), "diagram chip");
+      expect(chip.dataset.asset).toBe("diagrama.svg");
+      expect(JSON.parse(chip.dataset.files)).toMatchObject([{ assetName: "diagrama.excalidraw", role: "source" }]);
+      expect(JSON.parse(chip.dataset.extra).diagram).toEqual({ kind: "excalidraw", version: 1 });
+
+      await component.saveNow();
+      const saved = await coreOpen(host.calls.saves.at(-1).bytes);
+      expect(saved.assets.map(({ name }) => name).sort()).toEqual(["01-diagrama.excalidraw", "01-diagrama.svg"]);
+      const doc = JSON.parse(saved.docJson);
+      const chips = doc.blocks.flatMap((block) => block.children ?? []).filter((node) => node.type === "chip");
+      expect(chips).toHaveLength(1);
+      expect(chips[0].diagram).toEqual({ kind: "excalidraw", version: 1 });
+      expect(chips[0].files).toMatchObject([{ assetName: "diagrama.excalidraw", role: "source" }]);
+
+      target.querySelector('button[title="Deshacer (Ctrl+Z)"]').click();
+      await waitFor(() => !root.querySelector(".nchip"), "chip undone");
+      expect(root.textContent).toContain("Hola desde capynote.");
+    });
+
+    it("inserts nothing when cancelled", async () => {
+      const { destroy } = fakeScene();
+      const { target, root } = await openEditor();
+      target.querySelector('button[title="Dibujar un diagrama"]').click();
+      const dialog = await waitFor(() => target.querySelector('.scene[role="dialog"]'), "scene dialog");
+      button(dialog, "Cancelar").click();
+      await waitFor(() => destroy.mock.calls.length === 1, "scene destroyed");
+      expect(root.querySelector(".nchip")).toBeNull();
+    });
+
+    it("inserts nothing when applying an empty canvas", async () => {
+      const { destroy, exportScene } = fakeScene({ hasElements: false });
+      const { target, root } = await openEditor();
+      target.querySelector('button[title="Dibujar un diagrama"]').click();
+      const dialog = await waitFor(() => target.querySelector('.scene[role="dialog"]'), "scene dialog");
+      const apply = button(dialog, "Aplicar");
+      await waitFor(() => !apply.disabled, "scene ready");
+      apply.click();
+      await waitFor(() => destroy.mock.calls.length === 1, "scene destroyed");
+      expect(exportScene).not.toHaveBeenCalled();
+      expect(root.querySelector(".nchip")).toBeNull();
+    });
+
+    it("inserts the chip at the end of the note when there was no caret", async () => {
+      fakeScene();
+      const host = createMemoryHost({ file: fixtureFile("v3-text") });
+      const { target } = mountEditor(host);
+      const root = await waitFor(() => target.querySelector(".doc"), "editor");
+      await waitFor(() => root.querySelector("p"), "paragraph");
+      window.getSelection().removeAllRanges();
+      root.blur?.();
+      target.querySelector('button[title="Dibujar un diagrama"]').click();
+      const dialog = await waitFor(() => target.querySelector('.scene[role="dialog"]'), "scene dialog");
+      const apply = button(dialog, "Aplicar");
+      await waitFor(() => !apply.disabled, "scene ready");
+      apply.click();
+      const chip = await waitFor(() => root.querySelector(".nchip"), "diagram chip");
+      expect(root.lastElementChild.contains(chip)).toBe(true);
+      target.querySelector('button[title="Deshacer (Ctrl+Z)"]').click();
+      await waitFor(() => !root.querySelector(".nchip"), "chip undone");
+    });
+
+    it("keeps the dialog open and notices when the document changed before applying", async () => {
+      fakeScene();
+      const host = createMemoryHost({
+        file: fixtureFile("v3-text"),
+        features: { history: true },
+        history: jumpHistory(),
+      });
+      const { target } = mountEditor(host);
+      const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+      const paragraph = await waitFor(() => doc.querySelector("p"), "paragraph");
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      target.querySelector('button[title="Dibujar un diagrama"]').click();
+      const dialog = await waitFor(() => target.querySelector('.scene[role="dialog"]'), "scene dialog");
+      target.querySelector('button[title="Checkpoints guardados en la nota"]').click();
+      const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
+      panel.querySelector("button").click();
+      await waitFor(() => target.querySelector(".doc").textContent.includes("Restaurada"), "jumped document");
+      const apply = button(dialog, "Aplicar");
+      await waitFor(() => !apply.disabled, "scene ready");
+      apply.click();
+      await waitFor(() => host.calls.notices.includes("No se pudo insertar el diagrama"), "insert notice");
+      expect(target.querySelector('.scene[role="dialog"]')).toBeTruthy();
+      expect(target.querySelector(".doc .nchip")).toBeNull();
     });
   });
 

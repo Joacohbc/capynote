@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
@@ -12,6 +12,13 @@ function sha256(text) {
   return `sha256-${createHash("sha256").update(text, "utf8").digest("base64")}`;
 }
 
+function allFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? allFiles(path) : [path];
+  });
+}
+
 describe("static web build output", () => {
   it("ships a self-contained capynote.html with hashed CSP and inline WASM", () => {
     expect(existsSync(singlePath), "run pnpm --filter capynote-web build before tests").toBe(true);
@@ -21,6 +28,8 @@ describe("static web build output", () => {
     const csp = meta[1];
     expect(csp).toContain("'wasm-unsafe-eval'");
     expect(csp).toContain("worker-src blob:");
+    expect(csp).toContain("font-src data:");
+    expect(csp).toContain("connect-src data:");
     expect(csp).not.toMatch(/https?:|\*/);
 
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
@@ -41,17 +50,68 @@ describe("static web build output", () => {
     expect(template).not.toBeNull();
     expect(template[1].length).toBeGreaterThan(100_000);
 
-    expect(html).not.toMatch(/\b(?:src|href|action)\s*=\s*["'](?:https?:)?\/\//i);
+    // Excalidraw keeps embeddable templates as script string literals, never live HTML attributes.
+    expect(markup).not.toMatch(/\b(?:src|href|action)\s*=\s*["'](?:https?:)?\/\//i);
     expect(html).not.toMatch(/url\(\s*["']?(?:https?:)?\/\//i);
     expect(html).not.toMatch(/@import\s+(?:url\()?\s*["']?(?:https?:)?\/\//i);
-    expect(html).not.toMatch(/<script\b[^>]*\bsrc=/i);
+    expect(markup).not.toMatch(/<script\b[^>]*\bsrc=/i);
     expect(markup).not.toMatch(/<link\b[^>]*>/i);
     expect(html).not.toMatch(/\b(?:XMLHttpRequest|WebSocket|EventSource|importScripts|sendBeacon)\b/);
     expect(html).not.toMatch(/fetch\(\s*["'](?:https?:)?\/\//i);
-    // Remaining http(s) strings are diagnostics (Mermaid explains links with example.com)/namespaces/default link scheme, never requests.
-    const allowed = /^(?:https:\/\/svelte\.dev\/e\/[\w]+|https:\/\/github\.com\/sveltejs\/svelte,$|https?:\/\/www\.w3\.org\/|https:\/\/(?:example\.com|…)$|https:\/\/$)/;
+    // Remaining http(s) strings are diagnostics, namespaces or the default link scheme, never requests.
+    // These are the exact hosts left by Excalidraw and its React runtime; keep the list explicit.
+    const diagnosticHosts = new Set([
+      "app.excalidraw.com",
+      "discord.gg",
+      "docs.excalidraw.com",
+      "embed.reddit.com",
+      "example.com",
+      "excalidraw-room-persistence.firebaseio.com",
+      "giphy.com",
+      "gist.github.com",
+      "github.com",
+      "json.excalidraw.com",
+      "libraries.excalidraw.com",
+      "mermaid.js.org",
+      "oss-ai.excalidraw.com",
+      "oss-collab.excalidraw.com",
+      "platform.twitter.com",
+      "player.vimeo.com",
+      "plus.excalidraw.com",
+      "react.dev",
+      "reddit.com",
+      "rolldown.rs",
+      "svelte.dev",
+      "twitter.com",
+      "us-central1-excalidraw-room-persistence.cloudfunctions.net",
+      "www.figma.com",
+      "www.w3.org",
+      "www.youtube.com",
+      "x.com",
+      "youtube.com",
+    ]);
+    const exactLiterals = new Set(["https://", "https://…"]);
     const literals = [...html.matchAll(/https?:\/\/[^\s"'<>`)]*/gi)].map((match) => match[0]);
-    expect(literals.filter((url) => !allowed.test(url))).toEqual([]);
+    const hostOf = (url) => {
+      try { return new URL(url).host; } catch { return null; }
+    };
+    expect(literals.filter((url) => !exactLiterals.has(url) && !diagnosticHosts.has(hostOf(url)))).toEqual([]);
+  });
+
+  it("ships no esm.sh fallback and does not load the Excalidraw chunk from index.html", () => {
+    expect(existsSync(distDir), "run pnpm --filter capynote-web build before tests").toBe(true);
+    const esmFiles = allFiles(distDir).filter((file) => readFileSync(file).includes(Buffer.from("esm.sh")));
+    expect(esmFiles).toEqual([]);
+    const assetsDir = join(distDir, "assets");
+    const excalidrawChunks = readdirSync(assetsDir).filter((name) => /^excalidraw-.*\.js$/.test(name));
+    expect(excalidrawChunks.length).toBeGreaterThan(0);
+    const index = readFileSync(join(distDir, "index.html"), "utf8");
+    expect(index).not.toContain("excalidraw-");
+    for (const chunk of excalidrawChunks) expect(index).not.toContain(chunk);
+    const fontData = allFiles(assetsDir)
+      .filter((file) => /\.(?:js|css)$/.test(file))
+      .filter((file) => /data:font\/woff2;base64,[A-Za-z0-9+/=]{8,}/.test(readFileSync(file, "utf8")));
+    expect(fontData).toEqual([]);
   });
 
   it("ships the PWA manifest, service worker and index with a no-external-origin CSP", () => {
@@ -75,6 +135,10 @@ describe("static web build output", () => {
     expect(sw).toContain("./manifest.webmanifest");
     expect(sw).toContain(".wasm");
     expect(sw).not.toMatch(/https?:\/\//i);
+    const shell = JSON.parse(/const SHELL = (\[[\s\S]*?\]);/.exec(sw)?.[1] ?? "null");
+    expect(Array.isArray(shell)).toBe(true);
+    expect(shell.filter((name) => name.toLowerCase().includes("xiaolai"))).toEqual([]);
+    expect(readdirSync(join(distDir, "assets")).some((name) => name.includes("Xiaolai"))).toBe(true);
   });
 
   it("reports the sizes of the built artifacts", () => {

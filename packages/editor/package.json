@@ -5,7 +5,8 @@
   "type": "module",
   "main": "./src/index.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./vite": "./vite/excalidraw.js"
   },
   "scripts": {
     "build": "vite build",
@@ -13,6 +14,7 @@
     "lint": "vitest run src/imports.test.js"
   },
   "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
     "@mermaid-js/diagram-class": "13.0.0",
     "@mermaid-js/diagram-er": "13.0.0",
     "@mermaid-js/diagram-flowchart": "13.0.0",
@@ -26,7 +28,9 @@
     "@mermaid-js/diagram-state": "13.0.0",
     "@mermaid-js/diagram-timeline": "13.0.0",
     "@mermaid-js/mermaid-base": "13.0.0",
-    "capynote-core-wasm": "workspace:*"
+    "capynote-core-wasm": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.2",
