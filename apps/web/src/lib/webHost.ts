@@ -1,18 +1,18 @@
 // WebHost: NoteHost implementation for the static web app. It moves bytes and blobs only; the
 // format always runs in WASM and the web build never has git history.
-import { createFontLister } from "@/lib/fonts.js";
+import { createFontLister } from "@/lib/fonts.ts";
 import { checkArchiveSize, limits as wasmLimits } from "capynote-core-wasm";
 import { getLang, t } from "capynote-editor";
-import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.js";
+import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.ts";
 import {
   openWithFsa,
   openWithInput,
   pickMediaWithInput,
   saveWithDownload,
   saveWithFsa,
-} from "@/lib/fsAccess.js";
-import { extensionFromMime, stagedNameFor } from "@/lib/names.js";
-import { openWebStorage } from "@/lib/storage.js";
+} from "@/lib/fsAccess.ts";
+import { extensionFromMime, stagedNameFor } from "@/lib/names.ts";
+import { openWebStorage } from "@/lib/storage.ts";
 
 function isAllowedUrl(url) {
   try {

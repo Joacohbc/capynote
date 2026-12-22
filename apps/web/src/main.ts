@@ -1,7 +1,7 @@
 import { mount } from "svelte";
 import { followFonts, followLanguage, followTheme } from "capynote-editor";
 import App from "@/App.svelte";
-import { createWebPreferences } from "@/lib/preferences.js";
+import { createWebPreferences } from "@/lib/preferences.ts";
 import "@/app.css";
 
 async function main() {

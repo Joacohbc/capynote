@@ -1,8 +1,8 @@
 <script>
   import { onDestroy, onMount } from "svelte";
   import { IconButton, NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, t } from "capynote-editor";
-  import { createFontLister } from "@/lib/fonts.js";
-  import { chooseNoteFile, createWebHost } from "@/lib/webHost.js";
+  import { createFontLister } from "@/lib/fonts.ts";
+  import { chooseNoteFile, createWebHost } from "@/lib/webHost.ts";
 
   let { env = globalThis, preferences = null } = $props();
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.js";
-import { saveWithDownload } from "@/lib/fsAccess.js";
+import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.ts";
+import { saveWithDownload } from "@/lib/fsAccess.ts";
 
 describe("download fallback", () => {
   it("creates a Blob URL with the normalized download name and revokes it", () => {

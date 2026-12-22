@@ -1,7 +1,7 @@
 // File System Access API, hidden <input type=file> and Blob download adapters. Browser APIs are
 // injected through `env` so the selection logic is testable without a real DOM.
 import { t } from "capynote-editor";
-import { downloadName } from "@/lib/names.js";
+import { downloadName } from "@/lib/names.ts";
 
 export function notePickerTypes() {
   return [{

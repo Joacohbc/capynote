@@ -3,8 +3,8 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { followLanguage, getLang, setLang } from "capynote-editor";
 import App from "@/App.svelte";
-import { createWebPreferences } from "@/lib/preferences.js";
-import { createWebHost } from "@/lib/webHost.js";
+import { createWebPreferences } from "@/lib/preferences.ts";
+import { createWebHost } from "@/lib/webHost.ts";
 
 const KEY = "capynote.preferences";
 

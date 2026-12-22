@@ -1,7 +1,7 @@
 // Staging and draft storage for the web host: OPFS when available, IndexedDB fallback, and an
 // in-memory adapter for file://, tests and browsers without persistent storage. Never network.
 import { t } from "capynote-editor";
-import { detectCapabilities } from "@/lib/capabilities.js";
+import { detectCapabilities } from "@/lib/capabilities.ts";
 
 const OPFS_DIR = "capynote-staging";
 const DB_NAME = "capynote";

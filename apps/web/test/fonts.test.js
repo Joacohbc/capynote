@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFontLister } from "@/lib/fonts.js";
-import { createWebHost } from "@/lib/webHost.js";
+import { createFontLister } from "@/lib/fonts.ts";
+import { createWebHost } from "@/lib/webHost.ts";
 
 describe("fonts of the computer", () => {
   it("lists the families when the browser can", async () => {

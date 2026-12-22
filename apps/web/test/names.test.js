@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NOTE_NAME, downloadName, extensionFromMime, stagedNameFor } from "@/lib/names.js";
+import { DEFAULT_NOTE_NAME, downloadName, extensionFromMime, stagedNameFor } from "@/lib/names.ts";
 
 describe("download and staging names", () => {
   it("keeps a single safe basename and forces the .capynote extension", () => {
