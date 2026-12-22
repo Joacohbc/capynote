@@ -12,21 +12,30 @@ import {
   pack as wasmPack,
   thresholdWarnings as wasmThresholdWarnings,
 } from "capynote-core-wasm";
+import { translateError } from "@/i18n.js";
 
 let initPromise = null;
 let cachedLimits = null;
 
+function callCore(fn, ...args) {
+  try {
+    return fn(...args);
+  } catch (error) {
+    throw translateError(error);
+  }
+}
+
 /** Loads the WASM module once. Hosts call this before mounting the editor or let it load on first open. */
 export async function initCore(source) {
   if (cachedLimits) return cachedLimits;
-  initPromise ??= source === undefined ? wasmInit() : wasmInit(source);
   try {
+    initPromise ??= source === undefined ? wasmInit() : wasmInit(source);
     await initPromise;
   } catch (error) {
     initPromise = null;
-    throw error;
+    throw translateError(error);
   }
-  cachedLimits = wasmLimits();
+  cachedLimits = callCore(wasmLimits);
   return cachedLimits;
 }
 
@@ -39,31 +48,31 @@ export function limits() {
 }
 
 export function open(bytes) {
-  return wasmOpen(bytes);
+  return callCore(wasmOpen, bytes);
 }
 
 export function inspect(bytes) {
-  return wasmInspect(bytes);
+  return callCore(wasmInspect, bytes);
 }
 
 export function pack(input, assets = [], bundle) {
-  return wasmPack(input, assets, bundle);
+  return callCore(wasmPack, input, assets, bundle);
 }
 
 export function assetBytes(bytes, index) {
-  return wasmAssetBytes(bytes, index);
+  return callCore(wasmAssetBytes, bytes, index);
 }
 
 export function bundleBytes(bytes, index) {
-  return wasmBundleBytes(bytes, index);
+  return callCore(wasmBundleBytes, bytes, index);
 }
 
 export function thresholdWarnings(before, after) {
-  return wasmThresholdWarnings(before, after);
+  return callCore(wasmThresholdWarnings, before, after);
 }
 
 export function checkArchiveSize(byteLength, limits) {
-  return wasmCheckArchiveSize(byteLength, limits);
+  return callCore(wasmCheckArchiveSize, byteLength, limits);
 }
 
 /** Default note-format API; NoteEditor accepts a replacement with this shape (used by tests). */

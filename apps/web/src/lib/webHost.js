@@ -50,6 +50,7 @@ export function createWebHost({
   getLimits = () => wasmLimits(),
   checkSize = checkArchiveSize,
   storage = null,
+  preferences = null,
 } = {}) {
   const capabilities = detectCapabilities(env);
   const ioMode = selectFileIoMode(capabilities);
@@ -104,14 +105,14 @@ export function createWebHost({
 
   // `write` must be called before any await: browsers tie it to the user's click.
   function clipboardWriteImage(image) {
-    if (!capabilities.clipboardImageWrite) return Promise.reject(new Error("clipboard images are unavailable"));
+    if (!capabilities.clipboardImageWrite) return Promise.reject(new Error(t("no se pueden copiar imágenes al portapapeles")));
     const data = image instanceof Uint8Array ? new Blob([image], { type: "image/png" }) : image;
     return env.navigator.clipboard.write([new env.ClipboardItem({ "image/png": data })]);
   }
 
   async function readClipboardText() {
     const clipboard = env.navigator?.clipboard;
-    if (!clipboard?.readText) throw new Error("clipboard text is unavailable");
+    if (!clipboard?.readText) throw new Error(t("no se puede leer el texto del portapapeles"));
     return clipboard.readText();
   }
 
@@ -173,7 +174,7 @@ export function createWebHost({
           const storageAdapter = await storagePromise;
           blob = await storageAdapter.get(stagedName);
         }
-        if (!blob) throw new Error(`no se encontró ${stagedName}`);
+        if (!blob) throw new Error(t("no se encontró {name}", { name: stagedName }));
         return new Uint8Array(await blob.arrayBuffer());
       },
       async headOf(stagedName, maxBytes = 65536) {
@@ -183,7 +184,7 @@ export function createWebHost({
           const storageAdapter = await storagePromise;
           blob = await storageAdapter.get(stagedName);
         }
-        if (!blob) throw new Error(`no se encontró ${stagedName}`);
+        if (!blob) throw new Error(t("no se encontró {name}", { name: stagedName }));
         const head = blob.slice(0, Math.max(0, Number(maxBytes) || 0));
         return new Uint8Array(await head.arrayBuffer());
       },
@@ -195,7 +196,7 @@ export function createWebHost({
           const storageAdapter = await storagePromise;
           blob = await storageAdapter.get(stagedName);
         }
-        if (!blob) throw new Error(`no se encontró ${stagedName}`);
+        if (!blob) throw new Error(t("no se encontró {name}", { name: stagedName }));
         const url = urlApi.createObjectURL(blob);
         urls.set(stagedName, url);
         return url;
@@ -212,7 +213,9 @@ export function createWebHost({
         writeImage: clipboardWriteImage,
       },
       t: (text, params) => t(text, params),
-      lang: getLang(),
+      get lang() {
+        return getLang();
+      },
       notice,
       confirm: systemConfirm,
       openUrl(url) {
@@ -225,7 +228,10 @@ export function createWebHost({
         }
       },
     },
-    lang: getLang(),
+    get lang() {
+      return getLang();
+    },
+    ...(preferences ? { preferences } : {}),
     // NoteEditor also accepts top-level aliases for hosts that expose the contract at the root.
     t: (text, params) => t(text, params),
     notice,

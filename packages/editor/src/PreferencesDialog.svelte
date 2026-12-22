@@ -1,0 +1,161 @@
+<script>
+  import { onMount } from "svelte";
+  import { keepFocusInside } from "@/focus.js";
+  import { LANGUAGES, t } from "@/i18n.js";
+
+  let { preferences, onClose = () => {} } = $props();
+
+  // svelte-ignore state_referenced_locally
+  let language = $state(preferences.get("language"));
+  let saveFailed = $state(false);
+  let dialog = $state();
+  let opener = null;
+  let unsubscribe = () => {};
+
+  function onKeyDown(event) {
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (event.key === "Tab") keepFocusInside(dialog, event);
+  }
+
+  onMount(() => {
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    unsubscribe = preferences.subscribe(() => {
+      language = preferences.get("language");
+    });
+    dialog?.addEventListener("keydown", onKeyDown);
+    dialog?.focus();
+    return () => {
+      dialog?.removeEventListener("keydown", onKeyDown);
+      unsubscribe();
+      if (opener?.isConnected) opener.focus();
+    };
+  });
+
+  async function update(setting) {
+    try {
+      saveFailed = !(await preferences.set("language", setting));
+    } catch {
+      saveFailed = true;
+    }
+  }
+
+  async function restore() {
+    try {
+      saveFailed = !(await preferences.reset());
+    } catch {
+      saveFailed = true;
+    }
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+<div class="backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  <div
+    class="dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-label={t("Preferencias")}
+    tabindex="-1"
+    bind:this={dialog}
+  >
+    <h2>{t("Preferencias")}</h2>
+    <div class="body">
+      <div class="row">
+        <label for="cn-pref-language">{t("Idioma")}</label>
+        <select
+          id="cn-pref-language"
+          value={language ?? ""}
+          onchange={(event) => { void update(event.currentTarget.value === "" ? null : event.currentTarget.value); }}
+        >
+          <option value="">{t("Idioma del sistema")}</option>
+          {#each LANGUAGES as option (option.id)}
+            <option value={option.id}>{option.name}</option>
+          {/each}
+        </select>
+      </div>
+    </div>
+    {#if saveFailed}
+      <p class="alert" role="alert">{t("No se pudieron guardar las preferencias. El cambio dura hasta cerrar capynote.")}</p>
+    {/if}
+    <div class="buttons">
+      <button type="button" onclick={restore}>{t("Restaurar valores por defecto")}</button>
+      <button type="button" onclick={onClose}>{t("Cerrar")}</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--cn-bg) 70%, transparent);
+  }
+  .dialog {
+    display: flex;
+    flex-direction: column;
+    width: min(92vw, 520px);
+    max-height: 80vh;
+    padding: 16px;
+    background: var(--cn-bg-raised);
+    border: 1px solid var(--cn-line);
+    border-radius: var(--cn-radius-card);
+    box-shadow: var(--cn-shadow-pop);
+    color: var(--cn-fg);
+    outline: none;
+  }
+  h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow: auto;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+  }
+  label { color: var(--cn-fg-muted); }
+  select {
+    min-width: 160px;
+    padding: 4px 24px 4px 8px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--cn-fg);
+    /* WebKitGTK paints a native select in light colors whatever its background is. */
+    appearance: none;
+    -webkit-appearance: none;
+    background:
+      linear-gradient(45deg, transparent 50%, var(--cn-fg-muted) 50%) right 12px center / 5px 5px no-repeat,
+      linear-gradient(-45deg, transparent 50%, var(--cn-fg-muted) 50%) right 7px center / 5px 5px no-repeat,
+      var(--cn-bg-card);
+    border: 1px solid var(--cn-line);
+    border-radius: var(--cn-radius-ctl);
+  }
+  select:focus-visible { border-color: var(--cn-accent); outline: none; }
+  .alert { margin: 10px 0 0; color: var(--cn-danger); font-size: 12px; }
+  .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  button {
+    padding: 5px 12px;
+    font: inherit;
+    font-size: 12px;
+    border-radius: var(--cn-radius-ctl);
+    cursor: pointer;
+    border: 1px solid var(--cn-line);
+    background: none;
+    color: var(--cn-fg-muted);
+  }
+  button:hover { background: var(--cn-bg-hover); color: var(--cn-fg); }
+  button:focus-visible { border-color: var(--cn-accent); outline: none; }
+</style>

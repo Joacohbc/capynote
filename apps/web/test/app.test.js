@@ -11,6 +11,10 @@ vi.mock("capynote-editor", async () => {
     t: (text) => text,
     getLang: () => "es",
     setLang: () => {},
+    LANGUAGES: [],
+    createPreferences: () => ({ load: async () => {}, get: () => null, set: async () => true, reset: async () => true, subscribe: () => () => {} }),
+    followLanguage: () => () => {},
+    PreferencesDialog: () => {},
   };
 });
 

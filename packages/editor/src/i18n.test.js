@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import en from "@/locales/en.js";
-import { createTranslator, getLang, resolveLang, setLang, t, tn } from "@/i18n.js";
+import { LANGUAGES, createTranslator, getLang, resolveLang, setLang, t, tn } from "@/i18n.js";
 
 const SRC = import.meta.dirname;
 
@@ -58,6 +58,10 @@ describe("i18n", () => {
     expect(resolveLang(null, "de-DE")).toBe("en");
     expect(resolveLang("es", "en-US")).toBe("es");
     expect(resolveLang("fr", "es-AR")).toBe("es");
+  });
+
+  it("lists the languages with their own names", () => {
+    expect(LANGUAGES).toEqual([{ id: "es", name: "Español" }, { id: "en", name: "English" }]);
   });
 
   it("translates and fills placeholders", () => {

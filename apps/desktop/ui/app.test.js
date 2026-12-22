@@ -59,8 +59,10 @@ function makeDesktop({
   updateInfo = null,
   installVersion = "0.2.0",
   installError = null,
+  preferences = null,
 } = {}) {
   const state = {
+    preferences,
     pending: [...pending],
     openedPath: null,
     prepared: null,
@@ -137,6 +139,11 @@ function makeDesktop({
         return { markdown: "# Uno\n", docJson: "{}", meta: "{}", title: "Uno", sourceVersion: 3, assets: [] };
       case "history_export":
         return new Uint8Array(0).buffer;
+      case "preferences_read":
+        return state.preferences;
+      case "preferences_write":
+        state.preferences = args.text;
+        return undefined;
       case "set_locale":
         return undefined;
       case "codec_table":
@@ -653,4 +660,59 @@ describe("desktop UI", () => {
     await waitFor(() => dirty.invoke.mock.calls.some(([cmd]) => cmd === "window_close"), "confirmed close");
   });
 
+});
+
+describe("desktop preferences", () => {
+  afterEach(() => setLang("es"));
+
+  it("starts in the stored language, in the editor and in the native menus", async () => {
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"], preferences: '{"language":"en"}' });
+    const { target } = mountApp(host);
+    await waitFor(() => target.querySelector('button[title="Save (Ctrl+S)"]'), "English editor");
+    expect(getLang()).toBe("en");
+    expect(invoke.mock.calls.filter(([cmd]) => cmd === "set_locale").at(-1)[1]).toEqual({ locale: "en" });
+  });
+
+  it("changes the language of the editor, the menus and the update notice, and stores it", async () => {
+    const { host, invoke, state } = makeDesktop({
+      pending: ["/notas/argv.capynote"],
+      updateInfo: { enabled: true, available: true, latest: "9.0.0", canInstall: true },
+    });
+    const { target } = mountApp(host, { updateCheckDelayMs: 0 });
+    await waitFor(() => target.querySelector(".app-update-actions button")?.textContent === "Actualizar", "update notice");
+    const doc = target.querySelector(".doc");
+    (await waitFor(() => target.querySelector('button[title="Preferencias"]'), "preferences button")).click();
+    const select = await waitFor(() => target.querySelector('[role="dialog"] select'), "dialog");
+    select.value = "en";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(() => target.querySelector(".app-update-actions button").textContent === "Update", "English notice");
+    expect(target.querySelector(".doc")).toBe(doc);
+    await waitFor(() => state.preferences, "stored preferences");
+    expect(JSON.parse(state.preferences)).toEqual({ language: "en" });
+    expect(invoke.mock.calls.filter(([cmd]) => cmd === "set_locale").at(-1)[1]).toEqual({ locale: "en" });
+    invoke.mockClear();
+    await host.pickFile({ mode: "open" });
+    expect(invoke).toHaveBeenCalledWith("file_pick_open", { locale: "en" });
+  });
+
+  it("opens the note with the system language when the preferences cannot be read", async () => {
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const original = invoke.getMockImplementation();
+    invoke.mockImplementation(async (cmd, ...rest) => {
+      if (cmd === "preferences_read") throw new Error("sin permiso");
+      return original(cmd, ...rest);
+    });
+    const { target } = mountApp(host);
+    await waitFor(() => target.querySelector('button[title="Guardar (Ctrl+S)"]'), "editor");
+  });
+
+  it("does not run the app shortcuts while the dialog is open", async () => {
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target } = mountApp(host);
+    (await waitFor(() => target.querySelector('button[title="Preferencias"]'), "preferences button")).click();
+    const dialog = await waitFor(() => target.querySelector('[role="dialog"]'), "dialog");
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "o", ctrlKey: true, bubbles: true }));
+    await settle();
+    expect(invoke.mock.calls.some(([cmd]) => cmd === "file_pick_open")).toBe(false);
+  });
 });

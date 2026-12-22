@@ -565,6 +565,16 @@ pub fn take_pending_open(state: SharedState<'_>) -> Vec<String> {
     state.take_pending_open()
 }
 
+#[tauri::command]
+pub fn preferences_read(state: SharedState<'_>) -> Result<Option<String>, String> {
+    state.preferences_read()
+}
+
+#[tauri::command]
+pub fn preferences_write(state: SharedState<'_>, text: String) -> Result<(), String> {
+    state.preferences_write(&text)
+}
+
 /// Closes the main window after the UI confirmed a clean note or the discard confirmation.
 #[tauri::command]
 pub fn window_close(app: tauri::AppHandle, guard: State<'_, CloseGuard>) -> Result<(), String> {

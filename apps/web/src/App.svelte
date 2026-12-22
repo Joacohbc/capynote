@@ -1,9 +1,9 @@
 <script>
   import { onDestroy, onMount } from "svelte";
-  import { NoteEditor, defaultCore, initCore, t } from "capynote-editor";
+  import { NoteEditor, PreferencesDialog, defaultCore, initCore, t } from "capynote-editor";
   import { chooseNoteFile, createWebHost } from "@/lib/webHost.js";
 
-  let { env = globalThis } = $props();
+  let { env = globalThis, preferences = null } = $props();
 
   let host = $state(null);
   let editorCore = $state(null);
@@ -13,6 +13,7 @@
   let notice = $state("");
   let error = $state("");
   let busy = $state(false);
+  let showPreferences = $state(false);
 
   const tr = (text, params = null) => t(text, params);
 
@@ -64,6 +65,7 @@
     host = createWebHost({
       env,
       initialFile: fileInfo,
+      preferences,
       onNotice: (message) => { notice = message; },
       onFileChange: (file) => {
         currentFile = {
@@ -156,6 +158,8 @@
       </button>
       <button onclick={openNote} disabled={busy}>{tr("Abrir")}</button>
       <button onclick={newNote} disabled={busy}>{tr("Nueva nota")}</button>
+    {:else if preferences}
+      <button onclick={() => { showPreferences = true; }} title={tr("Preferencias")} aria-label={tr("Preferencias")}>{tr("Preferencias")}</button>
     {/if}
   </header>
 
@@ -190,6 +194,10 @@
       </section>
     {/if}
   </main>
+
+  {#if showPreferences && preferences}
+    <PreferencesDialog {preferences} onClose={() => { showPreferences = false; }} />
+  {/if}
 </div>
 
 <style>

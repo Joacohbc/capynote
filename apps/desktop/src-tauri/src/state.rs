@@ -7,7 +7,7 @@ use crate::atomic::{
     version_from_metadata, FileVersion,
 };
 use crate::resources::{
-    archive_staged_name, check_free_memory_against, default_data_root, draft_assets_dir, draft_file,
+    archive_staged_name, check_free_memory_against, default_config_root, default_data_root, draft_assets_dir, draft_file,
     ensure_free_inodes_with, ensure_free_memory_with, ensure_free_space_with,
     ensure_private_data_dirs, ensure_private_dir, history_memory_budget_with, normalize_note_save_path, safe_staged_component, session_assets_dir,
     session_dir, validate_absolute_path, validate_archive_asset_name, validate_plain_name, validate_token,
@@ -28,6 +28,7 @@ type InodeProbe = Arc<dyn Fn(&Path) -> Result<(u64, u64), String> + Send + Sync>
 type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
 static NEXT_STAGED: AtomicU64 = AtomicU64::new(1);
+const MAX_PREFERENCES_BYTES: u64 = 1024 * 1024;
 
 fn system_clock_ms() -> u64 {
     SystemTime::now()
@@ -86,6 +87,7 @@ impl Default for CloseGuard {
 
 pub struct AppState {
     root: PathBuf,
+    config_root: PathBuf,
     sessions: Mutex<HashMap<String, Session>>,
     pending_open: Mutex<Vec<String>>,
     picked_paths: Mutex<HashSet<PathBuf>>,
@@ -180,15 +182,28 @@ pub struct JumpedDocument {
 impl AppState {
     pub fn system() -> Result<Self, String> {
         let root = default_data_root()?;
-        Ok(Self::with_probes(
+        let config_root = default_config_root()?;
+        Ok(Self::with_roots(
             root,
+            config_root,
             crate::resources::filesystem_space,
             crate::resources::system_memory,
             system_clock_ms,
         ))
     }
 
+    #[cfg(test)]
     pub fn with_probes<S, M, C>(root: PathBuf, space: S, memory: M, clock: C) -> Self
+    where
+        S: Fn(&Path) -> Result<(u64, u64), String> + Send + Sync + 'static,
+        M: Fn() -> Result<(u64, u64), String> + Send + Sync + 'static,
+        C: Fn() -> u64 + Send + Sync + 'static,
+    {
+        let config_root = root.join("config");
+        Self::with_roots(root, config_root, space, memory, clock)
+    }
+
+    fn with_roots<S, M, C>(root: PathBuf, config_root: PathBuf, space: S, memory: M, clock: C) -> Self
     where
         S: Fn(&Path) -> Result<(u64, u64), String> + Send + Sync + 'static,
         M: Fn() -> Result<(u64, u64), String> + Send + Sync + 'static,
@@ -196,6 +211,7 @@ impl AppState {
     {
         Self {
             root,
+            config_root,
             sessions: Mutex::new(HashMap::new()),
             pending_open: Mutex::new(Vec::new()),
             picked_paths: Mutex::new(HashSet::new()),
@@ -219,6 +235,41 @@ impl AppState {
 
     pub fn data_root(&self) -> &Path {
         &self.root
+    }
+
+    fn preferences_path(&self) -> PathBuf {
+        self.config_root.join("preferences.json")
+    }
+
+    pub fn preferences_read(&self) -> Result<Option<String>, String> {
+        let path = self.preferences_path();
+        let metadata = match fs::metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(format!("no se pudieron leer las preferencias: {error}")),
+        };
+        if !metadata.is_file() {
+            return Err("el archivo de preferencias no es válido".into());
+        }
+        if metadata.len() > MAX_PREFERENCES_BYTES {
+            return Err("las preferencias superan 1 MB".into());
+        }
+        let bytes = fs::read(&path)
+            .map_err(|error| format!("no se pudieron leer las preferencias: {error}"))?;
+        if bytes.len() as u64 > MAX_PREFERENCES_BYTES {
+            return Err("las preferencias superan 1 MB".into());
+        }
+        String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| "las preferencias no son UTF-8 válido".into())
+    }
+
+    pub fn preferences_write(&self, text: &str) -> Result<(), String> {
+        if text.len() as u64 > MAX_PREFERENCES_BYTES {
+            return Err("las preferencias superan 1 MB".into());
+        }
+        ensure_private_dir(&self.config_root)?;
+        atomic_write_private(&self.preferences_path(), text.as_bytes())
     }
 
     /// Remembers a path returned by the native file dialog so `read_picked_file` can consume it
@@ -2176,5 +2227,54 @@ mod tests {
         assert!(!guard.is_allowed());
         guard.allow();
         assert!(guard.is_allowed());
+    }
+
+    #[test]
+    fn preferences_round_trip_and_missing_file() {
+        let root = temp_root("preferences-roundtrip");
+        let state = permissive_state(&root);
+        assert_eq!(state.preferences_read().unwrap(), None);
+        state.preferences_write(r#"{"language":"en"}"#).unwrap();
+        assert_eq!(
+            state.preferences_read().unwrap().as_deref(),
+            Some(r#"{"language":"en"}"#)
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("config").join("preferences.json")).unwrap(),
+            r#"{"language":"en"}"#
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn preferences_reject_large_and_non_utf8_files() {
+        let root = temp_root("preferences-limits");
+        let state = permissive_state(&root);
+        let huge = "x".repeat(MAX_PREFERENCES_BYTES as usize + 1);
+        assert!(state.preferences_write(&huge).is_err());
+        assert_eq!(state.preferences_read().unwrap(), None);
+
+        let dir = root.join("config");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("preferences.json");
+        fs::write(&file, huge.as_bytes()).unwrap();
+        assert!(state.preferences_read().is_err());
+        fs::write(&file, [0xff, 0xfe]).unwrap();
+        assert!(state.preferences_read().is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn preferences_folder_and_file_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = temp_root("preferences-private");
+        let state = permissive_state(&root);
+        state.preferences_write(r#"{"language":"es"}"#).unwrap();
+        let dir = root.join("config");
+        let file = dir.join("preferences.json");
+        assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -8,6 +8,7 @@ import { assetBytes, defaultCore, initCore, open as coreOpen, bundleBytes } from
 import { formatHistoryTime } from "@/history.js";
 import { setLang, t } from "@/i18n.js";
 import NoteEditor from "@/NoteEditor.svelte";
+import { createPreferences, followLanguage } from "@/preferences.js";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.js";
 
 const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn(), exportStoredScene: vi.fn(), sceneFromMermaid: vi.fn() }));
@@ -2406,5 +2407,69 @@ describe("real input events (H1)", () => {
     } finally {
       capture.stop();
     }
+  });
+});
+
+describe("preferences in the editor", () => {
+  afterEach(() => setLang("es"));
+
+  async function withPreferences() {
+    let text = null;
+    const preferences = createPreferences({ read: async () => text, write: async (next) => { text = next; } });
+    await preferences.load();
+    const stop = followLanguage(preferences, { systemLang: () => "es" });
+    const host = { ...createMemoryHost({ file: fixtureFile("v3-text") }), preferences };
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc p") && target.querySelector(".doc"), "editor");
+    return { preferences, target, doc, stop };
+  }
+
+  it("has no preferences button when the host has no preferences", async () => {
+    const { target } = mountEditor(createMemoryHost({ file: fixtureFile("v3-text") }));
+    await waitFor(() => target.querySelector(".doc p"), "editor");
+    expect(target.querySelector('button[title="Preferencias"]')).toBeNull();
+  });
+
+  it("opens and closes the dialog", async () => {
+    const { target, stop } = await withPreferences();
+    target.querySelector('button[title="Preferencias"]').click();
+    const dialog = await waitFor(() => target.querySelector('[role="dialog"][aria-label="Preferencias"]'), "dialog");
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(() => !target.querySelector('[role="dialog"]'), "closed dialog");
+    stop();
+  });
+
+  it("changes the language of an open note without touching its content, its state or its undo history", async () => {
+    const { preferences, target, doc, stop } = await withPreferences();
+    const paragraph = doc.querySelector("p");
+    paragraph.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data: "o" }));
+    paragraph.append(" cambio");
+    paragraph.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "o" }));
+    await settle();
+    const html = doc.innerHTML;
+    expect(target.querySelector('button[title="Guardar (Ctrl+S)"]')).not.toBeNull();
+    expect(target.querySelector('button[title="Deshacer (Ctrl+Z)"]').disabled).toBe(false);
+    await preferences.set("language", "en");
+    await settle();
+    expect(target.querySelector('button[title="Save (Ctrl+S)"]')).not.toBeNull();
+    expect(target.querySelector('button[title="Undo (Ctrl+Z)"]').disabled).toBe(false);
+    expect(target.querySelector(".doc")).toBe(doc);
+    expect(doc.querySelector("p")).toBe(paragraph);
+    expect(doc.innerHTML).toBe(html);
+    stop();
+  });
+
+  it("translates the labels drawn inside the note", async () => {
+    let text = null;
+    const preferences = createPreferences({ read: async () => text, write: async (next) => { text = next; } });
+    await preferences.load();
+    const stop = followLanguage(preferences, { systemLang: () => "es" });
+    const { target } = mountEditor({ ...createMemoryHost({ file: fixtureFile("v3-images") }), preferences });
+    const chip = await waitFor(() => target.querySelector(".doc .nchip"), "chip");
+    expect(chip.dataset.kind).toBe("Imagen");
+    await preferences.set("language", "en");
+    await settle();
+    expect(chip.dataset.kind).toBe("Image");
+    stop();
   });
 });

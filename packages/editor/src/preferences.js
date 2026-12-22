@@ -1,0 +1,141 @@
+// Stored user preferences (P0/N10). This module is host-agnostic: hosts inject how the JSON
+// text is read and written, and can be sync, async or fail.
+import { LANGUAGES, getLang, resolveLang, setLang } from "@/i18n.js";
+
+const LANGUAGE_IDS = new Set(LANGUAGES.map((language) => language.id));
+
+const KNOWN = {
+  language: {
+    initial: null,
+    isValid: (value) => value === null || LANGUAGE_IDS.has(value),
+  },
+};
+
+function parseObject(text) {
+  if (typeof text !== "string") return {};
+  try {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return { ...parsed };
+  } catch {
+    return {};
+  }
+}
+
+function isKnown(key) {
+  return Object.prototype.hasOwnProperty.call(KNOWN, key);
+}
+
+function entryFor(key) {
+  if (!isKnown(key)) throw new Error(`preferencia desconocida: ${key}`);
+  return KNOWN[key];
+}
+
+export function createPreferences({ read, write } = {}) {
+  let values = {};
+  const pending = new Map();
+  let revision = 0;
+  const listeners = new Set();
+  let queue = Promise.resolve();
+
+  async function readStorage() {
+    const text = await read?.();
+    return parseObject(text);
+  }
+
+  function notify() {
+    for (const listener of [...listeners]) listener();
+  }
+
+  function applyLocal(key, value) {
+    if (value === null) delete values[key];
+    else values[key] = value;
+  }
+
+  async function persist() {
+    const snapshot = new Map([...pending].map(([key, entry]) => [key, { ...entry }]));
+    if (!snapshot.size) return true;
+    let base;
+    try {
+      base = await readStorage();
+    } catch {
+      return false;
+    }
+    const next = { ...base };
+    for (const [key, entry] of snapshot) {
+      if (entry.value === null) delete next[key];
+      else next[key] = entry.value;
+    }
+    try {
+      await write?.(JSON.stringify(next));
+    } catch {
+      return false;
+    }
+    for (const [key, entry] of snapshot) {
+      if (pending.get(key)?.revision === entry.revision) pending.delete(key);
+    }
+    return true;
+  }
+
+  function enqueueWrite() {
+    const run = () => persist();
+    const task = queue.then(run, run);
+    queue = task.catch(() => false);
+    return task.catch(() => false);
+  }
+
+  async function load() {
+    try {
+      values = await readStorage();
+    } catch {
+      values = {};
+    }
+  }
+
+  function get(key) {
+    const entry = entryFor(key);
+    const value = Object.prototype.hasOwnProperty.call(values, key)
+      ? values[key]
+      : entry.initial;
+    return entry.isValid(value) ? value : entry.initial;
+  }
+
+  function set(key, value) {
+    const entry = entryFor(key);
+    if (!entry.isValid(value)) throw new Error(`valor de preferencia inválido: ${key}`);
+    applyLocal(key, value);
+    revision += 1;
+    pending.set(key, { value, revision });
+    notify();
+    return enqueueWrite();
+  }
+
+  function reset() {
+    for (const key of Object.keys(KNOWN)) {
+      delete values[key];
+      revision += 1;
+      pending.set(key, { value: null, revision });
+    }
+    notify();
+    return enqueueWrite();
+  }
+
+  function subscribe(listener) {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  return { load, get, set, reset, subscribe };
+}
+
+/** Keeps the editor language in sync with the stored preference and the system language. */
+export function followLanguage(preferences, { systemLang = () => globalThis.navigator?.language ?? "", onLanguage = () => {} } = {}) {
+  const apply = () => {
+    setLang(resolveLang(preferences.get("language"), systemLang()));
+    onLanguage(getLang());
+  };
+  apply();
+  return preferences.subscribe(apply);
+}

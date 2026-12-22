@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { setLang } from "capynote-editor";
 import {
   createDesktopHost,
   rgbaToPng,
@@ -436,6 +437,56 @@ describe("DesktopHost contract", () => {
     expect(await host.codecTable()).toBe(table);
     expect(await host.codecNotice("clip.ogv")).toBe("This video cannot be played in WebView2.");
     expect(await host.codecNotice("clip.mp4")).toBeNull();
+  });
+
+  it("translates invoke failures and historyError when the language is English", async () => {
+    const invoke = vi.fn(async (cmd) => {
+      if (cmd === "document_new") return { token: "doc-1" };
+      if (cmd === "document_open") {
+        return {
+          token: "doc-open",
+          path: "/notas/una.capynote",
+          name: "una.capynote",
+          sizeBytes: 1,
+          version: { mtimeMs: 1, hash: "a" },
+          historyError: "historial inválido: falta note.md",
+        };
+      }
+      if (cmd === "document_bytes") return new Uint8Array([1]).buffer;
+      if (cmd === "history_status") throw "historial inválido: falta doc.json";
+      if (cmd === "trash_file") throw new Error("no se puede leer la nota: historial inválido: falta note.md");
+      throw "no se puede leer la nota: historial inválido: falta meta.json";
+    });
+    setLang("en");
+    try {
+      const host = createDesktopHost({ invoke, listen: vi.fn(), platform: "windows" });
+      const opened = await host.openFile("/notas/una.capynote");
+      expect(opened.historyError).toBe("invalid history: missing note.md");
+
+      let raw;
+      try {
+        await host.history.status();
+      } catch (error) {
+        raw = error;
+      }
+      expect(typeof raw).toBe("string");
+      expect(raw).toBe("invalid history: missing doc.json");
+
+      await expect(host.trashFile("/notas/una.capynote")).rejects.toThrow(
+        "cannot read the note: invalid history: missing note.md",
+      );
+
+      let stringError;
+      try {
+        await host.closeWindow();
+      } catch (error) {
+        stringError = error;
+      }
+      expect(typeof stringError).toBe("string");
+      expect(stringError).toBe("cannot read the note: invalid history: missing meta.json");
+    } finally {
+      setLang("es");
+    }
   });
 });
 
