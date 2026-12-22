@@ -91,6 +91,26 @@ function spyCore(overrides = {}) {
   return { core, packCalls, openCalls };
 }
 
+/** Fake history that keeps the document and the staged files of each checkpoint, newest first. */
+function recordingHistory() {
+  const history = createFakeHistory({ commits: [], current: null, total: 0 });
+  const requests = new Map();
+  const checkpoint = history.checkpoint;
+  history.checkpoint = async (request) => {
+    const status = await checkpoint(request);
+    const last = status.commits.pop();
+    status.commits.unshift({ ...last, trailers: request.trailers ?? [] });
+    requests.set(last.id, request);
+    return { ...status };
+  };
+  history.readDoc = async (id) => requests.get(id).docJson;
+  history.stageAssets = async (id, names) => names.map((name) => {
+    const { stagedName } = requests.get(id).assets.find((asset) => asset.name === name);
+    return { name, stagedName, sizeBytes: 3 };
+  });
+  return history;
+}
+
 describe("NoteEditor with a memory NoteHost", () => {
   it("pastes clipboard text literally with Ctrl/Cmd+Shift+V (T2)", async () => {
     const host = createMemoryHost({ clipboardText: "uno\n**dos**" });
@@ -744,6 +764,34 @@ describe("NoteEditor with a memory NoteHost", () => {
       expect(component.isDirty()).toBe(false);
     });
 
+    it("gives each edit its own checkpoint and restores an earlier image with its scene", async () => {
+      const history = recordingHistory();
+      const { target, root, chip } = await withDiagram({ features: { history: true }, history });
+      const id = chip.dataset.nodeId;
+      const { exportScene } = fakeScene();
+      exportScene.mockResolvedValue(SCENE_V2);
+      click(chip);
+      const dialog = await openedScene(target);
+      excalidrawRender.mountScene.mock.calls[0][1].onDirty(true);
+      button(dialog, "Aplicar").click();
+      const last = () => history.calls.checkpoint.at(-1);
+      await waitFor(() => last().message === "Editar imagen #1", "diagram checkpoint");
+      expect(last().trailers).toEqual([{ key: "Asset", value: id }]);
+      expect(last().assets.map(({ name }) => name)).toEqual([expect.stringMatching(/diagrama\.svg$/), expect.stringMatching(/diagrama\.excalidraw$/)]);
+
+      button(target.querySelector(".subbar"), "Historial").click();
+      const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
+      [...panel.querySelectorAll("button[title]")].at(-1).click();
+      await waitFor(() => last().message === "Restaurar imagen #1", "restore checkpoint");
+
+      excalidrawRender.mountScene.mockClear();
+      const restored = root.querySelector(".nchip");
+      expect([restored.dataset.nodeId, restored.dataset.w]).toEqual([id, String(EXPORTED.width)]);
+      click(restored);
+      await openedScene(target);
+      expect(excalidrawRender.mountScene.mock.calls[0][1].scene).toEqual(JSON.parse(EXPORTED.scene));
+    });
+
     it("opens links of the drawing through the host and only when they are safe", async () => {
       const { host, target, chip } = await withDiagram();
       fakeScene();
@@ -968,17 +1016,7 @@ describe("NoteEditor with a memory NoteHost", () => {
     });
 
     it("gives an edited image its own checkpoint and restores an earlier version without moving the text", async () => {
-      const history = createFakeHistory({ commits: [], current: null, total: 0 });
-      const docs = new Map();
-      const checkpoint = history.checkpoint;
-      history.checkpoint = async (request) => {
-        const status = await checkpoint(request);
-        const last = status.commits.pop();
-        status.commits.unshift({ ...last, trailers: request.trailers ?? [] });
-        docs.set(last.id, request.docJson);
-        return { ...status };
-      };
-      history.readDoc = async (id) => docs.get(id);
+      const history = recordingHistory();
       history.stageAssets = vi.fn(async (_id, names) => names.map((name) => ({ name, stagedName: `old-${name}`, sizeBytes: 3 })));
       const { target, annotator, draw } = await openAnnotator({ features: { history: true }, history });
       const messages = () => history.calls.checkpoint.map(({ message, trailers }) => [message, trailers]);
