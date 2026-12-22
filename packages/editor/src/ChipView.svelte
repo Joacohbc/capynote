@@ -1,4 +1,5 @@
 <script>
+  import Icon from "@/Icon.svelte";
   import { formatBytes, mediaLabel } from "@/media.js";
 
   let {
@@ -12,6 +13,8 @@
     onRemove = null,
     onCopyImage = null,
     onAnnotate = null,
+    onOpen = null,
+    onEditDiagram = null,
     onHoverStart = () => {},
     onHoverEnd = () => {},
   } = $props();
@@ -19,6 +22,12 @@
   const media = $derived(item?.media || "image");
   const files = $derived(item?.files ?? []);
   const canCopy = $derived(Boolean(onCopyImage) && media === "image");
+  const previewActions = $derived(media !== "image" ? [] : [
+    { icon: "copy", label: t("Copiar imagen"), run: onCopyImage },
+    { icon: "open", label: t("Abrir"), run: onOpen },
+    { icon: "pencil", label: t("Anotar"), run: readOnly ? null : onAnnotate },
+    { icon: "pencil", label: t("Editar diagrama"), run: readOnly ? null : onEditDiagram },
+  ].filter(({ run }) => run));
   const title = $derived(item?.caption || item?.name || "");
 </script>
 
@@ -68,7 +77,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="preview"
-    class:interactive={canCopy}
+    class:interactive={previewActions.length > 0}
     onmouseenter={onHoverStart}
     onmouseleave={onHoverEnd}
     onmousedown={(e) => e.preventDefault()}
@@ -85,7 +94,13 @@
       <span class="num">#{item.n}</span>
       <span class="name">{title}</span>
       <span class="when">{formatBytes(item.size)}</span>
-      {#if canCopy}<button onclick={onCopyImage}>{t("Copiar imagen")}</button>{/if}
+      {#if previewActions.length}
+        <div class="actions">
+          {#each previewActions as { icon, label, run } (label)}
+            <button onclick={run} title={label} aria-label={label}><Icon name={icon} size={15} /></button>
+          {/each}
+        </div>
+      {/if}
     </div>
     {#if files.length}
       <div class="files compact">{t("Archivos asociados")}: {files.map((file) => file.assetName || file.archivePath).join(", ")}</div>
@@ -146,6 +161,9 @@
   .preview .audio { padding: 10px 4px; color: var(--cn-fg-muted); font-size: 12px; }
   .preview img { display: block; max-width: 100%; max-height: 280px; margin: 0 auto; border-radius: var(--cn-radius-ctl); }
   .preview .meta { padding: 6px 2px 0; }
+  .actions { display: flex; gap: 2px; }
+  .actions button { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border-radius: var(--cn-radius-ctl); transition: background var(--cn-ease), color var(--cn-ease); }
+  .actions button:hover { background: var(--cn-bg-hover); color: var(--cn-fg); }
   .preview .when { color: var(--cn-fg-faint); font-variant-numeric: tabular-nums; }
   .num { color: var(--cn-accent); font-variant-numeric: tabular-nums; min-width: 2.2em; }
 </style>

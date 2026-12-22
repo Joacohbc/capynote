@@ -331,7 +331,7 @@ describe("NoteEditor with a memory NoteHost", () => {
 
   describe("copy image", () => {
     const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const copyButtons = (node) => [...node.querySelectorAll("button")].filter((b) => b.textContent === "Copiar imagen");
+    const copyButtons = (node) => [...node.querySelectorAll("button")].filter((b) => (b.getAttribute("aria-label") ?? b.textContent) === "Copiar imagen");
 
     async function withChip({ name = "foto.png", ...options } = {}) {
       const host = createMemoryHost({ file: fixtureFile("v3-text"), features: { clipboardImageWrite: true }, ...options });
@@ -395,6 +395,22 @@ describe("NoteEditor with a memory NoteHost", () => {
           if (mode === "preview") expect(target.querySelector(".preview").classList.contains("interactive")).toBe(count === 1);
         }
       }
+    });
+
+    it("offers only the preview actions that apply", async () => {
+      const labels = async (props) => {
+        const target = document.createElement("div");
+        document.body.appendChild(target);
+        const component = mount(ChipView, {
+          target,
+          props: { mode: "preview", item: { n: 1, media: "image", name: "a", size: 1, files: [], top: 1 }, url: "blob:x", t, onCopyImage() {}, onOpen() {}, ...props },
+        });
+        mounted.push({ component, target });
+        await tick();
+        return [...target.querySelectorAll("button")].map((b) => b.title);
+      };
+      expect(await labels({ onEditDiagram() {} })).toEqual(["Copiar imagen", "Abrir", "Editar diagrama"]);
+      expect(await labels({ onAnnotate() {}, readOnly: true })).toEqual(["Copiar imagen", "Abrir"]);
     });
   });
 
@@ -475,12 +491,16 @@ describe("NoteEditor with a memory NoteHost", () => {
     const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent === label);
     const pointer = (node, type, clientX, clientY) => node.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY }));
 
-    async function openAnnotator(options = {}) {
+    function fakeCanvas() {
       vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function load() { queueMicrotask(() => this.onload?.()); });
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({ fillStyle: "#ff0000" }, { get: (o, k) => o[k] ?? (() => ({ width: 10 })), set: () => true }));
       vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((resolve, type) => resolve(new Blob(["flat"], { type })));
       vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 640, height: 400 });
       HTMLCanvasElement.prototype.setPointerCapture ??= () => {};
+    }
+
+    async function openAnnotator(options = {}) {
+      fakeCanvas();
       const host = createMemoryHost({ file: fixtureFile("v3-text"), ...options });
       host.queuePick([{ name: "foto.jpg", bytes: new Uint8Array([1, 2, 3]) }]);
       const dirty = [];
@@ -501,6 +521,23 @@ describe("NoteEditor with a memory NoteHost", () => {
       return { host, target, component, annotator, draw, dirty, chip };
     }
     afterEach(() => vi.restoreAllMocks());
+
+    it.each([["Abrir", ".player"], ["Anotar", ".annotator"]])("runs «%s» from the preview without selecting the chip first", async (label, opened) => {
+      fakeCanvas();
+      const host = createMemoryHost({ file: fixtureFile("v3-text") });
+      host.queuePick([{ name: "foto.png", bytes: new Uint8Array([1, 2, 3]) }]);
+      const { target } = mountEditor(host);
+      await waitFor(() => target.querySelector(".doc"), "editor");
+      target.querySelector('button[title="Insertar imagen (también pegar o arrastrar)"]').click();
+      const chip = await waitFor(() => target.querySelector(".doc .nchip"), "chip");
+      vi.spyOn(chip, "matches").mockReturnValue(true);
+      chip.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      const preview = await waitFor(() => target.querySelector(".preview"), "preview");
+      expect([...preview.querySelectorAll("button")].map((b) => b.title)).toEqual(["Abrir", "Anotar"]);
+      preview.querySelector(`button[aria-label="${label}"]`).click();
+      await waitFor(() => target.querySelector(opened), opened);
+      expect(target.querySelector(".subbar")).toBeNull();
+    });
 
     it("replaces the chip image in one undoable step", async () => {
       const { target, annotator, draw, chip } = await openAnnotator();
