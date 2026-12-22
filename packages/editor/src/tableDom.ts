@@ -1,45 +1,65 @@
 // Shared DOM helpers for resizable/wrapping tables: colgroups, handles and hover tooltips.
 
 import { MAX_COL_WIDTH, MIN_COL_WIDTH, hasFixedWidths, isColumnWidth, normalizeColumnWidths, totalWidth } from "@/tableWidths.ts";
+import type { ColumnWidths } from "@/model.ts";
 
 export const COL_RESIZE_CLASS = "col-resize";
 
-const hoveredTitles = new WeakMap();
-const activeHoverCells = new Set();
+const hoveredTitles = new WeakMap<HTMLElement, string | null>();
+const activeHoverCells = new Set<HTMLElement>();
 
-function cellSpan(cell) {
+interface TableColumnTargetOptions {
+  node?: Node | null;
+  root?: Element | null;
+  expandedHost?: Element | null;
+  expandedIndex?: number | null;
+}
+
+type TableColumnTarget = { cell: HTMLTableCellElement | null; table: HTMLTableElement; col: number };
+
+interface ClosestTarget extends EventTarget {
+  closest?(selectors: string): HTMLElement | null;
+}
+
+interface TooltipEvent {
+  type: string;
+  target?: ClosestTarget | null;
+  relatedTarget?: EventTarget | null;
+}
+
+function cellSpan(cell: HTMLTableCellElement): number {
   const raw = cell.getAttribute?.("colspan");
   const span = Number(raw ?? cell.colSpan ?? 1);
   return Number.isInteger(span) && span > 0 ? span : 1;
 }
 
-function ownCellsOf(row) {
-  return [...(row?.children ?? [])].filter((cell) => cell.tagName === "TH" || cell.tagName === "TD");
+function ownCellsOf(row: Element | null | undefined): HTMLTableCellElement[] {
+  return [...(row?.children ?? [])].filter((cell) => cell.tagName === "TH" || cell.tagName === "TD") as HTMLTableCellElement[];
 }
 
 /** Rows owned by the table, excluding rows inside nested tables. */
-export function ownRowsOf(table) {
-  const rows = [];
+export function ownRowsOf(table: HTMLTableElement | null | undefined): HTMLTableRowElement[] {
+  const rows: HTMLTableRowElement[] = [];
   for (const child of table?.children ?? []) {
-    if (child.tagName === "TR") rows.push(child);
+    if (child.tagName === "TR") rows.push(child as HTMLTableRowElement);
     else if (child.tagName === "THEAD" || child.tagName === "TBODY" || child.tagName === "TFOOT") {
-      for (const row of child.children ?? []) if (row.tagName === "TR") rows.push(row);
+      for (const row of child.children ?? []) if (row.tagName === "TR") rows.push(row as HTMLTableRowElement);
     }
   }
   return rows;
 }
 
-export function headerRowOf(table) {
+export function headerRowOf(table: HTMLTableElement | null | undefined): HTMLTableRowElement | null {
   const rows = ownRowsOf(table);
   return rows.find((row) => row.parentElement?.tagName === "THEAD") ?? rows[0] ?? null;
 }
 
-export function headerCellsOf(table) {
+export function headerCellsOf(table: HTMLTableElement | null | undefined): HTMLTableCellElement[] {
   return ownCellsOf(headerRowOf(table));
 }
 
-function headerEntriesOf(table) {
-  const entries = [];
+function headerEntriesOf(table: HTMLTableElement | null | undefined): { cell: HTMLTableCellElement; col: number; span: number; lastCol: number }[] {
+  const entries: { cell: HTMLTableCellElement; col: number; span: number; lastCol: number }[] = [];
   let col = 0;
   for (const cell of headerCellsOf(table)) {
     const span = cellSpan(cell);
@@ -50,7 +70,7 @@ function headerEntriesOf(table) {
 }
 
 /** Number of columns in the table's own rows, honoring colspan and ignoring nested tables. */
-export function tableColumnCount(table) {
+export function tableColumnCount(table: HTMLTableElement | null | undefined): number {
   let count = 0;
   for (const row of ownRowsOf(table)) {
     const cols = ownCellsOf(row).reduce((sum, cell) => sum + cellSpan(cell), 0);
@@ -59,7 +79,7 @@ export function tableColumnCount(table) {
   return count;
 }
 
-function measuredCellWidth(cell) {
+function measuredCellWidth(cell: HTMLTableCellElement): number {
   const rect = cell.getBoundingClientRect?.();
   const rendered = rect && Number.isFinite(rect.width) ? rect.width : 0;
   if (rendered > 0) return Math.max(MIN_COL_WIDTH, Math.round(rendered));
@@ -70,9 +90,9 @@ function measuredCellWidth(cell) {
 export const TABLE_MEASURE_CLASS = "table-measure-clone";
 
 /** Clones a table off-screen in the same container to measure natural widths with its real styles. */
-export function prepareTableMeasureClone(table, container = table?.parentElement) {
+export function prepareTableMeasureClone(table: HTMLTableElement | null | undefined, container: Element | null | undefined = table?.parentElement): HTMLTableElement | null {
   if (!table || !container) return null;
-  const clone = table.cloneNode(true);
+  const clone = table.cloneNode(true) as HTMLTableElement;
   for (const handle of clone.querySelectorAll(`.${COL_RESIZE_CLASS}`)) handle.remove();
   for (const colgroup of [...(clone.children ?? [])]) {
     if (colgroup.tagName === "COLGROUP") colgroup.remove();
@@ -92,7 +112,7 @@ export function prepareTableMeasureClone(table, container = table?.parentElement
     minWidth: "0",
     margin: "0",
   });
-  for (const cell of clone.querySelectorAll("th, td")) {
+  for (const cell of clone.querySelectorAll<HTMLTableCellElement>("th, td")) {
     Object.assign(cell.style, {
       whiteSpace: "nowrap",
       width: "auto",
@@ -106,19 +126,19 @@ export function prepareTableMeasureClone(table, container = table?.parentElement
   return clone;
 }
 
-function measuredCloneWidth(cell) {
+function measuredCloneWidth(cell: HTMLTableCellElement): number {
   const width = cell.getBoundingClientRect?.().width ?? 0;
   return width > 0 ? Math.ceil(width) + 1 : 0;
 }
 
 /** Natural header and content widths per column, used to fit truncated cells without squeezing headers. */
-export function measureNaturalColumnWidths(table) {
+export function measureNaturalColumnWidths(table: HTMLTableElement | null | undefined): { headers: number[]; contents: number[] } {
   const count = Math.max(1, tableColumnCount(table));
-  const headers = new Array(count).fill(0);
-  const contents = new Array(count).fill(0);
+  const headers: number[] = new Array(count).fill(0);
+  const contents: number[] = new Array(count).fill(0);
   const clone = prepareTableMeasureClone(table);
   if (!clone) {
-    const fallback = () => MIN_COL_WIDTH;
+    const fallback = (): number => MIN_COL_WIDTH;
     return { headers: Array.from({ length: count }, fallback), contents: Array.from({ length: count }, fallback) };
   }
   try {
@@ -139,12 +159,12 @@ export function measureNaturalColumnWidths(table) {
   } finally {
     clone.remove();
   }
-  const fallback = (value) => (value > 0 ? value : MIN_COL_WIDTH);
+  const fallback = (value: number): number => (value > 0 ? value : MIN_COL_WIDTH);
   return { headers: headers.map(fallback), contents: contents.map(fallback) };
 }
 
 /** Column index of a cell inside its own row, accounting for colspan. */
-export function columnIndexOfCell(cell) {
+export function columnIndexOfCell(cell: HTMLTableCellElement | null | undefined): number {
   const row = cell?.parentElement;
   if (!row) return -1;
   let col = 0;
@@ -156,22 +176,22 @@ export function columnIndexOfCell(cell) {
 }
 
 /** The resize handle of the header cell that covers `col` (its right border). */
-export function handleForColumn(table, col) {
+export function handleForColumn(table: HTMLTableElement | null | undefined, col: number): HTMLElement | null {
   if (!table) return null;
   for (const { cell, col: start, lastCol } of headerEntriesOf(table)) {
     if (col < start || col > lastCol) continue;
-    return [...(cell.children ?? [])].find((child) => child.classList?.contains(COL_RESIZE_CLASS)) ?? null;
+    return ([...(cell.children ?? [])].find((child) => child.classList?.contains(COL_RESIZE_CLASS)) as HTMLElement | undefined) ?? null;
   }
   return null;
 }
 
-export function measureColumnWidths(table) {
+export function measureColumnWidths(table: HTMLTableElement | null | undefined): number[] {
   const count = Math.max(1, tableColumnCount(table));
-  const out = new Array(count).fill(0);
-  const colgroup = [...(table?.children ?? [])].find((child) => child.tagName === "COLGROUP" && child.dataset.capyCols);
+  const out: number[] = new Array(count).fill(0);
+  const colgroup = [...(table?.children ?? [])].find((child) => child.tagName === "COLGROUP" && (child as HTMLElement).dataset.capyCols) as HTMLElement | undefined;
   if (colgroup) {
     [...colgroup.children].forEach((col, index) => {
-      const width = parseFloat(col.style?.width || "");
+      const width = parseFloat((col as HTMLElement).style?.width || "");
       if (index < count && Number.isFinite(width) && width > 0) out[index] = width;
     });
   }
@@ -189,16 +209,16 @@ export function measureColumnWidths(table) {
   return out.map((width) => (width > 0 ? Math.max(MIN_COL_WIDTH, Math.round(width)) : MIN_COL_WIDTH));
 }
 
-function handleWidths(table, widths = null) {
+function handleWidths(table: HTMLTableElement | null | undefined, widths: ColumnWidths | null = null): number[] {
   const cols = Math.max(1, tableColumnCount(table));
   const normalized = normalizeColumnWidths(widths ?? [], cols);
   const measured = measureColumnWidths(table);
   return Array.from({ length: cols }, (_, index) => normalized[index] ?? measured[index] ?? MIN_COL_WIDTH);
 }
 
-function syncColumnHandleValues(table, widths = null) {
+function syncColumnHandleValues(table: HTMLTableElement | null | undefined, widths: ColumnWidths | null = null): void {
   const values = handleWidths(table, widths);
-  for (const handle of table?.querySelectorAll?.(`.${COL_RESIZE_CLASS}`) ?? []) {
+  for (const handle of table?.querySelectorAll?.<HTMLElement>(`.${COL_RESIZE_CLASS}`) ?? []) {
     const col = Number(handle.dataset.col);
     const value = Number.isInteger(col) ? values[col] ?? MIN_COL_WIDTH : MIN_COL_WIDTH;
     handle.setAttribute("aria-orientation", "vertical");
@@ -209,10 +229,10 @@ function syncColumnHandleValues(table, widths = null) {
 }
 
 /** Adds one focusable resize handle to every header cell, idempotently. */
-export function ensureColumnHandles(table, { label = "", doc = table?.ownerDocument } = {}) {
+export function ensureColumnHandles(table: HTMLTableElement | null | undefined, { label = "", doc = table?.ownerDocument }: { label?: string; doc?: Document | null } = {}): void {
   if (!table || !doc) return;
   for (const { cell, lastCol } of headerEntriesOf(table)) {
-    const handles = [...(cell.children ?? [])].filter((child) => child.classList?.contains(COL_RESIZE_CLASS));
+    const handles = [...(cell.children ?? [])].filter((child) => child.classList?.contains(COL_RESIZE_CLASS)) as HTMLElement[];
     let handle = handles.shift();
     for (const extra of handles) extra.remove();
     if (!handle) {
@@ -234,12 +254,12 @@ export function ensureColumnHandles(table, { label = "", doc = table?.ownerDocum
 }
 
 /** Converts `colWidths` into fixed-layout `<colgroup>` widths, or removes them when all are automatic. */
-export function applyTableColumnWidths(table, rawWidths) {
+export function applyTableColumnWidths(table: HTMLTableElement | null | undefined, rawWidths: ColumnWidths | null | undefined): void {
   if (!table) return;
   const cols = tableColumnCount(table);
   const doc = table.ownerDocument;
   for (const child of [...(table.children ?? [])]) {
-    if (child.tagName === "COLGROUP" && child.dataset.capyCols) child.remove();
+    if (child.tagName === "COLGROUP" && (child as HTMLElement).dataset.capyCols) child.remove();
   }
   const fixed = hasFixedWidths(rawWidths);
   if (!fixed) {
@@ -265,7 +285,7 @@ export function applyTableColumnWidths(table, rawWidths) {
   syncColumnHandleValues(table, widths);
 }
 
-function restoreHoveredTitle(cell) {
+function restoreHoveredTitle(cell: HTMLElement): void {
   if (!hoveredTitles.has(cell)) return;
   const original = hoveredTitles.get(cell);
   hoveredTitles.delete(cell);
@@ -274,7 +294,7 @@ function restoreHoveredTitle(cell) {
   else cell.removeAttribute("title");
 }
 
-function pruneDisconnectedHoverCells(keepRoot = null) {
+function pruneDisconnectedHoverCells(keepRoot: Element | null = null): void {
   for (const cell of activeHoverCells) {
     if (cell.isConnected || keepRoot?.contains(cell)) continue;
     hoveredTitles.delete(cell);
@@ -283,25 +303,25 @@ function pruneDisconnectedHoverCells(keepRoot = null) {
 }
 
 /** Restores any transient truncate tooltip inside `root` (undo snapshots, clipboard, mode changes). */
-export function clearHoverTooltips(root) {
+export function clearHoverTooltips(root: Element | null | undefined): void {
   pruneDisconnectedHoverCells(root);
-  for (const cell of root?.querySelectorAll?.("th, td") ?? []) restoreHoveredTitle(cell);
+  for (const cell of root?.querySelectorAll?.<HTMLTableCellElement>("th, td") ?? []) restoreHoveredTitle(cell);
 }
 
 /** Removes the programmatic keyboard focus mark before snapshots/copies so it never gets stuck. */
-export function clearResizeFocus(root) {
+export function clearResizeFocus(root: Element | null | undefined): void {
   for (const handle of root?.querySelectorAll?.(`.${COL_RESIZE_CLASS}.kbd-focus`) ?? []) handle.classList.remove("kbd-focus");
 }
 
-const opensWithNewline = (pre) => pre.textContent.startsWith("\n");
+const opensWithNewline = (pre: Element): boolean => (pre.textContent as string).startsWith("\n");
 
 /** The HTML parser drops the first newline of a PRE, so in HTML it needs one more to survive. */
-export function keepLeadingNewlines(clone) {
+export function keepLeadingNewlines(clone: Element): void {
   for (const pre of clone.querySelectorAll?.("pre") ?? []) if (opensWithNewline(pre)) pre.prepend("\n");
 }
 
 /** Serializes `root` without transient focus marks or hover tooltips, leaving the live DOM intact. */
-export function snapshotInnerHtml(root) {
+export function snapshotInnerHtml(root: HTMLElement | null | undefined): string {
   if (!root) return "";
   pruneDisconnectedHoverCells(root);
   const hasFocusMark = Boolean(root.querySelector?.(`.${COL_RESIZE_CLASS}.kbd-focus`));
@@ -314,10 +334,10 @@ export function snapshotInnerHtml(root) {
   }
   const hasLeadingNewline = [...(root.querySelectorAll?.("pre") ?? [])].some(opensWithNewline);
   if (!hasFocusMark && !hasHover && !hasLeadingNewline) return root.innerHTML;
-  const clone = root.cloneNode(true);
+  const clone = root.cloneNode(true) as HTMLElement;
   keepLeadingNewlines(clone);
-  const liveCells = [...(root.querySelectorAll?.("th, td") ?? [])];
-  const cloneCells = [...(clone.querySelectorAll?.("th, td") ?? [])];
+  const liveCells = [...(root.querySelectorAll?.<HTMLTableCellElement>("th, td") ?? [])];
+  const cloneCells = [...(clone.querySelectorAll?.<HTMLTableCellElement>("th, td") ?? [])];
   liveCells.forEach((cell, index) => {
     if (!hoveredTitles.has(cell)) return;
     const target = cloneCells[index];
@@ -334,41 +354,41 @@ export function snapshotInnerHtml(root) {
  * Resolves the table and column for a table command. While the expanded table is open, cells
  * outside `expandedHost` are mapped to the matching duplicate table index and column in the host.
  */
-export function resolveTableColumnTarget({ node, root, expandedHost = null, expandedIndex = null } = {}) {
+export function resolveTableColumnTarget({ node, root, expandedHost = null, expandedIndex = null }: TableColumnTargetOptions = {}): TableColumnTarget | null {
   const el = node?.nodeType === 1 ? node : node?.parentElement;
-  const cell = el?.closest?.("td, th") ?? null;
+  const cell = (el as Element | null | undefined)?.closest?.<HTMLTableCellElement>("td, th") ?? null;
   if (!cell) return null;
   if (expandedHost) {
     if (expandedHost.contains(cell)) {
-      const table = cell.closest("table");
+      const table = cell.closest<HTMLTableElement>("table");
       if (!table || !expandedHost.contains(table)) return null;
       const col = columnIndexOfCell(cell);
       return col >= 0 ? { cell, table, col } : null;
     }
     if (!root?.contains(cell)) return null;
-    const sourceTable = cell.closest("table");
+    const sourceTable = cell.closest<HTMLTableElement>("table");
     const sourceIndex = Number(sourceTable?.dataset?.tableIndex ?? -1);
     if (!sourceTable || sourceIndex < 0) return null;
     if (expandedIndex != null && sourceIndex !== expandedIndex) return null;
     const col = columnIndexOfCell(cell);
     if (col < 0) return null;
-    const hostTable = expandedHost.querySelector(`table[data-table-index="${sourceIndex}"]`);
+    const hostTable = expandedHost.querySelector<HTMLTableElement>(`table[data-table-index="${sourceIndex}"]`);
     if (!hostTable) return null;
     const handle = handleForColumn(hostTable, col);
-    return { cell: handle?.closest?.("th, td") ?? null, table: hostTable, col };
+    return { cell: handle?.closest?.<HTMLTableCellElement>("th, td") ?? null, table: hostTable, col };
   }
   if (!root?.contains(cell)) return null;
-  const table = cell.closest("table");
+  const table = cell.closest<HTMLTableElement>("table");
   const col = columnIndexOfCell(cell);
   return table && col >= 0 ? { cell, table, col } : null;
 }
 
 /** Sets the full cell text as a native title only while hovering a truncated cell. */
-export function handleTableTooltipHover(e) {
+export function handleTableTooltipHover(e: TooltipEvent): void {
   const cell = e?.target?.closest?.("th, td");
   if (!cell) return;
   if (e.type === "mouseover") {
-    if (cell.contains(e.relatedTarget)) return;
+    if (cell.contains(e.relatedTarget as Node | null)) return;
     if (!cell.closest("table.cells-truncate")) return;
     if (!hoveredTitles.has(cell)) hoveredTitles.set(cell, cell.getAttribute("title"));
     activeHoverCells.add(cell);
@@ -377,17 +397,17 @@ export function handleTableTooltipHover(e) {
     else cell.removeAttribute("title");
     return;
   }
-  if (e.type === "mouseout" && !cell.contains(e.relatedTarget)) restoreHoveredTitle(cell);
+  if (e.type === "mouseout" && !cell.contains(e.relatedTarget as Node | null)) restoreHoveredTitle(cell);
 }
 
 /** Truncates every cell to one line, or restores wrapping; tooltips are added on hover only. */
-export function applyTableCellWrap(table, mode) {
+export function applyTableCellWrap(table: HTMLTableElement | null | undefined, mode: "wrap" | "truncate"): void {
   if (!table) return;
   clearHoverTooltips(table);
   const truncate = mode === "truncate";
   table.classList.toggle("cells-truncate", truncate);
   table.classList.toggle("cells-wrap", !truncate);
-  for (const cell of table.querySelectorAll("th, td")) {
+  for (const cell of table.querySelectorAll<HTMLTableCellElement>("th, td")) {
     if (cell.dataset.capyTitle !== "1") continue;
     if (cell.dataset.capyOrigTitle != null) cell.title = cell.dataset.capyOrigTitle;
     else cell.removeAttribute("title");
@@ -396,14 +416,14 @@ export function applyTableCellWrap(table, mode) {
   }
 }
 
-export function readTableWidths(table) {
-  let raw;
+export function readTableWidths(table: HTMLTableElement | null | undefined): ColumnWidths | undefined {
+  let raw: unknown;
   try { raw = table?.dataset?.colWidths ? JSON.parse(table.dataset.colWidths) : undefined; } catch { return undefined; }
   if (!Array.isArray(raw)) return undefined;
   return normalizeColumnWidths(raw);
 }
 
-export function writeTableWidths(table, widths) {
+export function writeTableWidths(table: HTMLTableElement | null | undefined, widths: ColumnWidths | null | undefined): void {
   if (!table) return;
   if (!Array.isArray(widths)) {
     delete table.dataset.colWidths;

@@ -2,6 +2,31 @@
 // pasted files, and confirm threshold warnings before inserting chips.
 import { fitImageDimensions, isAllowedMediaExt, makeImageChip, mediaOf, sanitizeAssetName } from "@/doc.ts";
 import { chipElement } from "@/dom.ts";
+import type { ThresholdFile, ThresholdWarning } from "capynote-core-wasm";
+import type { ConfirmFiles } from "@/annotate/session.ts";
+import type { ChipImage } from "@/model.ts";
+import type { EditorServices, ImageDimensions, StageFileSource, StagedMediaFile } from "@/editor/types.ts";
+
+interface StagedChip {
+  chip: Partial<ChipImage>;
+  assetName?: undefined;
+  stagedName?: undefined;
+  sizeBytes?: undefined;
+  dims?: undefined;
+}
+
+interface StagedFileEntry extends StagedMediaFile {
+  assetName: string;
+  chip?: undefined;
+}
+
+type StagedImage = StagedChip | StagedFileEntry;
+
+interface InsertImagesOptions {
+  skipConfirm?: boolean;
+  warningFiles?: ThresholdFile[] | null;
+  expectedGeneration?: number | null;
+}
 
 export function createImageTools({
   root,
@@ -22,16 +47,16 @@ export function createImageTools({
   restoreRange,
   importExcalidraw = null,
   contentGeneration = () => 0,
-}) {
-  const imageUrls = new Map();
+}: Pick<EditorServices, "root" | "token" | "isReadOnly" | "t" | "thresholdWarnings" | "confirmThresholds" | "mediaDataFor" | "stageFile" | "pickFiles" | "record" | "changed" | "onNotice" | "insertFragment" | "decorate" | "saveRange" | "restoreRange"> & Partial<Pick<EditorServices, "importExcalidraw" | "contentGeneration">>) {
+  const imageUrls = new Map<string, Promise<{ url: string; dims: ImageDimensions }>>();
 
-  function extensionOf(path) {
+  function extensionOf(path: string | null | undefined): string {
     const name = String(path ?? "").split(/[\\/]/).pop() ?? "";
     const dot = name.lastIndexOf(".");
     return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
   }
 
-  function nameOf(file) {
+  function nameOf(file: StageFileSource | null | undefined): string {
     if (typeof file?.name === "string" && file.name.trim()) return file.name;
     if (typeof file?.path === "string" && file.path.trim()) {
       const base = file.path.split(/[\\/]/).pop();
@@ -40,16 +65,16 @@ export function createImageTools({
     return "clipboard.png";
   }
 
-  async function urlFor(staged) {
+  async function urlFor(staged: string): Promise<{ url: string; dims: ImageDimensions }> {
     if (!imageUrls.has(staged)) {
       imageUrls.set(staged, mediaDataFor(staged).then(({ url, dims }) => ({ url, dims: dims ?? { width: 0, height: 0 } })));
     }
-    return imageUrls.get(staged);
+    return imageUrls.get(staged) as Promise<{ url: string; dims: ImageDimensions }>;
   }
 
-  function loadImages() {
-    for (const chip of root.querySelectorAll(".nchip:not([data-media])")) {
-      urlFor(chip.dataset.staged).then(({ url, dims }) => {
+  function loadImages(): void {
+    for (const chip of root.querySelectorAll<HTMLElement>(".nchip:not([data-media])")) {
+      urlFor(chip.dataset.staged as string).then(({ url, dims }) => {
         chip.style.setProperty("--img", `url("${url}")`);
         if (!Number(chip.dataset.w)) {
           chip.dataset.w = String(dims.width);
@@ -62,19 +87,19 @@ export function createImageTools({
     }
   }
 
-  function currentAssetBytes() {
+  function currentAssetBytes(): number {
     let total = 0;
-    for (const el of root?.querySelectorAll(".nchip") ?? []) {
+    for (const el of root?.querySelectorAll<HTMLElement>(".nchip") ?? []) {
       total += Number(el.dataset.size) || 0;
       try {
-        const files = JSON.parse(el.dataset.files || "[]");
-        if (Array.isArray(files)) for (const file of files) total += Number(file.stagedSize) || 0;
+        const files: unknown = JSON.parse(el.dataset.files || "[]");
+        if (Array.isArray(files)) for (const file of files) total += Number((file as { stagedSize?: unknown }).stagedSize) || 0;
       } catch {}
     }
     return total;
   }
 
-  function insertChips(chips) {
+  function insertChips(chips: readonly Partial<ChipImage>[]): boolean {
     record("image");
     const frag = root.ownerDocument.createDocumentFragment();
     for (const chip of chips) {
@@ -89,12 +114,12 @@ export function createImageTools({
   }
 
   /** Inserts one chip image already staged (for example an Excalidraw diagram) at the restored caret. */
-  function insertChipImage(image) {
+  function insertChipImage(image: Partial<ChipImage> | null | undefined): boolean {
     if (isReadOnly() || !image) return false;
     return insertChips([image]);
   }
 
-  async function insertImages(staged, { skipConfirm = false, warningFiles = null, expectedGeneration = null } = {}) {
+  async function insertImages(staged: readonly StagedImage[], { skipConfirm = false, warningFiles = null, expectedGeneration = null }: InsertImagesOptions = {}): Promise<boolean> {
     if (isReadOnly() || !staged.length) return false;
     const generation = expectedGeneration ?? contentGeneration();
     if (isReadOnly() || contentGeneration() !== generation) return false;
@@ -104,7 +129,7 @@ export function createImageTools({
     const warnings = stagedFileWarnings(files, staged.length);
     if (!skipConfirm && !(await confirmThresholds(warnings))) return false;
     if (isReadOnly() || contentGeneration() !== generation) return false;
-    const chips = [];
+    const chips: Partial<ChipImage>[] = [];
     for (const s of staged) {
       if (s.chip) {
         chips.push(s.chip);
@@ -124,7 +149,7 @@ export function createImageTools({
     return insertChips(chips);
   }
 
-  function stagedFileWarnings(files, added = files.length) {
+  function stagedFileWarnings(files: ThresholdFile[], added: number = files.length): ThresholdWarning[] {
     const count = root.querySelectorAll(".nchip").length;
     const beforeBytes = currentAssetBytes();
     const total = files.reduce((n, f) => n + (Number(f.bytes) || 0), 0);
@@ -134,17 +159,17 @@ export function createImageTools({
     );
   }
 
-  function isBlobLike(value) {
+  function isBlobLike(value: unknown): value is Blob {
     return Boolean(value)
       && typeof value === "object"
-      && typeof value.slice === "function"
-      && typeof value.arrayBuffer === "function"
-      && typeof value.size === "number";
+      && typeof (value as { slice?: unknown }).slice === "function"
+      && typeof (value as { arrayBuffer?: unknown }).arrayBuffer === "function"
+      && typeof (value as { size?: unknown }).size === "number";
   }
 
-  async function readText(file) {
+  async function readText(file: StageFileSource | null | undefined): Promise<string> {
     const blob = file?.blob ?? file?.file ?? (isBlobLike(file) ? file : null);
-    let bytes;
+    let bytes: Uint8Array;
     if (blob) bytes = new Uint8Array(await blob.arrayBuffer());
     else if (file?.bytes instanceof Uint8Array) bytes = file.bytes;
     else if (file?.bytes instanceof ArrayBuffer) bytes = new Uint8Array(file.bytes);
@@ -154,18 +179,18 @@ export function createImageTools({
     return new TextDecoder().decode(bytes);
   }
 
-  async function stageFiles(files) {
+  async function stageFiles(files: readonly (StageFileSource | null | undefined)[] | null | undefined): Promise<boolean> {
     if (isReadOnly()) return false;
     const generation = contentGeneration();
-    const staged = [];
-    const warningFiles = [];
+    const staged: StagedImage[] = [];
+    const warningFiles: ThresholdFile[] = [];
     for (const file of files ?? []) {
       if (isReadOnly() || contentGeneration() !== generation) return false;
       const sourceName = nameOf(file);
       const displayName = sourceName.split(/[\\/]/).pop() || sourceName;
       const ext = extensionOf(sourceName);
       if (ext === "excalidraw") {
-        const addedFiles = [];
+        const addedFiles: ThresholdFile[] = [];
         try {
           const text = await readText(file);
           if (typeof importExcalidraw !== "function") throw new Error("no importer");
@@ -206,7 +231,7 @@ export function createImageTools({
     return insertImages(staged, { warningFiles, expectedGeneration: generation });
   }
 
-  async function stageBlob(blob, name) {
+  async function stageBlob(blob: Blob | null | undefined, name: string | null | undefined): Promise<StagedFileEntry> {
     const fromName = extensionOf(name ?? "");
     const typeSub = (blob?.type?.split("/")[1] ?? "png")
       .replace("jpeg", "jpg")
@@ -222,16 +247,16 @@ export function createImageTools({
     return { ...res, assetName };
   }
 
-  async function pickImages() {
+  async function pickImages(): Promise<void> {
     const saved = saveRange();
     const picked = await pickFiles().catch(() => []);
     root.focus();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     if (saved) restoreRange(saved);
     if (picked?.length) await stageFiles(picked);
   }
 
-  function dispose() {
+  function dispose(): void {
     for (const pending of imageUrls.values()) {
       pending.then(({ url }) => URL.revokeObjectURL(url)).catch(() => {});
     }
@@ -239,7 +264,7 @@ export function createImageTools({
   }
 
   /** Threshold warnings for files that change an existing chip. */
-  function confirmFiles(files) {
+  function confirmFiles(files: Parameters<ConfirmFiles>[0]): ReturnType<ConfirmFiles> {
     return confirmThresholds(stagedFileWarnings(files, 0));
   }
 
@@ -256,3 +281,5 @@ export function createImageTools({
     dispose,
   };
 }
+
+export type ImageTools = ReturnType<typeof createImageTools>;

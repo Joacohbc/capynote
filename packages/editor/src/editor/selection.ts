@@ -2,33 +2,36 @@
 // can be tested in happy-dom without a mounted component.
 import { isChipNode } from "@/dom.ts";
 
-export function topOf(root, node) {
-  let cur = node;
+export type SavedSelection = { a: [number, number] | null; f: [number, number] | null };
+export type SelectionView = Pick<Window, "getSelection">;
+
+export function topOf(root: Element, node: Node | null | undefined): Element | null {
+  let cur: Node | null | undefined = node;
   while (cur && cur.parentNode !== root) cur = cur.parentNode;
-  return cur ?? null;
+  return (cur as Element | null) ?? null;
 }
 
-export function unitsOf(node) {
-  if (node.nodeType === 3) return node.data.length;
+export function unitsOf(node: Node): number {
+  if (node.nodeType === 3) return (node as Text).data.length;
   if (node.nodeName === "BR" || node.nodeName === "IMG" || isChipNode(node)) return 1;
   let units = 0;
   for (const child of node.childNodes) units += unitsOf(child);
   return units;
 }
 
-export function selectionInside(root, view = globalThis) {
+export function selectionInside(root: Element | null | undefined, view: SelectionView = globalThis): Selection | null {
   const sel = view.getSelection?.();
   return sel?.rangeCount && root?.contains(sel.anchorNode) ? sel : null;
 }
 
-export function offsetIn(block, node, offset) {
+export function offsetIn(block: Element, node: Node, offset: number): number {
   const range = block.ownerDocument.createRange();
   range.setStart(block, 0);
   range.setEnd(node, offset);
   return unitsOf(range.cloneContents());
 }
 
-export function pointAt(block, startUnits) {
+export function pointAt(block: Element, startUnits: number): [Node, number] {
   const doc = block.ownerDocument;
   const view = doc.defaultView ?? globalThis;
   const walker = doc.createTreeWalker(block, view.NodeFilter.SHOW_TEXT | view.NodeFilter.SHOW_ELEMENT);
@@ -40,32 +43,32 @@ export function pointAt(block, startUnits) {
       continue;
     }
     if (node.nodeType === 3) {
-      if (units <= node.data.length) return [node, units];
-      units -= node.data.length;
+      if (units <= (node as Text).data.length) return [node, units];
+      units -= (node as Text).data.length;
     } else if (node.nodeName === "BR" || node.nodeName === "IMG" || isChipNode(node)) {
-      const index = [...node.parentNode.childNodes].indexOf(node);
-      if (units === 0) return [node.parentNode, index];
+      const index = [...(node.parentNode as Node).childNodes].indexOf(node as ChildNode);
+      if (units === 0) return [node.parentNode as Node, index];
       units -= 1;
-      if (units === 0 && node.nodeName !== "BR") return [node.parentNode, index + 1];
+      if (units === 0 && node.nodeName !== "BR") return [node.parentNode as Node, index + 1];
     }
     node = walker.nextNode();
   }
   return [block, block.childNodes.length];
 }
 
-export function saveSel(root, view = globalThis) {
+export function saveSel(root: Element, view: SelectionView = globalThis): SavedSelection | null {
   const sel = selectionInside(root, view);
   if (!sel) return null;
-  const point = (node, offset) => {
+  const point = (node: Node | null, offset: number): [number, number] | null => {
     const block = topOf(root, node);
-    return block ? [[...root.children].indexOf(block), offsetIn(block, node, offset)] : null;
+    return block ? [[...root.children].indexOf(block), offsetIn(block, node as Node, offset)] : null;
   };
   return { a: point(sel.anchorNode, sel.anchorOffset), f: point(sel.focusNode, sel.focusOffset) };
 }
 
-export function restoreSel(root, saved, view = globalThis) {
+export function restoreSel(root: Element, saved: SavedSelection | null | undefined, view: SelectionView = globalThis): void {
   if (!saved?.a) return;
-  const resolve = ([index, units]) => {
+  const resolve = ([index, units]: [number, number]): [Node, number] => {
     const block = root.children[Math.min(index, root.children.length - 1)];
     return block ? pointAt(block, units) : [root, 0];
   };
@@ -74,57 +77,57 @@ export function restoreSel(root, saved, view = globalThis) {
   view.getSelection()?.setBaseAndExtent(an, ao, fn, fo);
 }
 
-export function placeCaret(node, offset = 0, view = globalThis) {
+export function placeCaret(node: Node, offset: number = 0, view: SelectionView = globalThis): void {
   const doc = node.ownerDocument ?? document;
   const range = doc.createRange();
   range.setStart(node, offset);
   range.collapse(true);
-  const sel = view.getSelection();
+  const sel = view.getSelection() as Selection;
   sel.removeAllRanges();
   sel.addRange(range);
 }
 
-export function selectedBlocks(root, view = globalThis) {
+export function selectedBlocks(root: Element, view: SelectionView = globalThis): Element[] {
   const sel = selectionInside(root, view);
   if (!sel) return [];
   const range = sel.getRangeAt(0);
   const first = topOf(root, range.startContainer);
   const last = topOf(root, range.endContainer);
   if (!first) return [];
-  const out = [];
-  for (let el = first; el; el = el.nextElementSibling) {
+  const out: Element[] = [];
+  for (let el: Element | null = first; el; el = el.nextElementSibling) {
     out.push(el);
     if (el === last) break;
   }
   return out;
 }
 
-export function caretBlock(root, view = globalThis) {
+export function caretBlock(root: Element, view: SelectionView = globalThis): Element | null {
   const sel = selectionInside(root, view);
   return sel ? topOf(root, sel.anchorNode) : null;
 }
 
-export function atBlockStart(root, block, view = globalThis) {
+export function atBlockStart(root: Element, block: Element, view: SelectionView = globalThis): boolean {
   const sel = selectionInside(root, view);
   if (!sel?.isCollapsed) return false;
   const range = block.ownerDocument.createRange();
   range.setStart(block, 0);
-  range.setEnd(sel.anchorNode, sel.anchorOffset);
+  range.setEnd(sel.anchorNode as Node, sel.anchorOffset);
   const frag = range.cloneContents();
-  return !frag.textContent.replace(/\u200b/g, "").length && !frag.querySelector(".nchip, img, br");
+  return !(frag.textContent as string).replace(/\u200b/g, "").length && !frag.querySelector(".nchip, img, br");
 }
 
-export function textBeforeCaret(root, block, view = globalThis) {
+export function textBeforeCaret(root: Element, block: Element, view: SelectionView = globalThis): string {
   const sel = selectionInside(root, view);
   if (!sel) return "";
   const range = block.ownerDocument.createRange();
   range.setStart(block, 0);
-  range.setEnd(sel.anchorNode, sel.anchorOffset);
+  range.setEnd(sel.anchorNode as Node, sel.anchorOffset);
   return range.toString().replace(/\u00a0/g, " ");
 }
 
-export function currentCell(root, view = globalThis) {
+export function currentCell(root: Element, view: SelectionView = globalThis): HTMLTableCellElement | null {
   const sel = selectionInside(root, view);
   const node = sel?.anchorNode;
-  return (node?.nodeType === 1 ? node : node?.parentElement)?.closest("td") ?? null;
+  return ((node?.nodeType === 1 ? node : node?.parentElement) as Element | null | undefined)?.closest<HTMLTableCellElement>("td") ?? null;
 }
