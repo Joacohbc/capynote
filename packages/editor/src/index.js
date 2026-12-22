@@ -8,6 +8,7 @@ export { t, tn, setLang, getLang, resolveLang, createTranslator, translateMessag
 export { createPreferences, followLanguage } from "@/preferences.js";
 export { createShortcuts, menuAccelerators } from "@/shortcuts.js";
 export { followFonts } from "@/fonts.js";
+export { followTheme } from "@/themes.js";
 export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.js";
 export {
   hydrateDocJson,

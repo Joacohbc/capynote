@@ -127,7 +127,7 @@ describe("fonts in the preferences dialog", () => {
     [...target.querySelectorAll("button")].find((button) => button.textContent.trim() === "Restaurar valores por defecto").click();
     await settle();
     expect(row("Tipografía del texto").value).toBe("");
-    expect(target.querySelector("input")).toBeNull();
+    expect(target.querySelector('input[aria-label="Nombre de la tipografía del texto"]')).toBeNull();
     close();
   });
 });

@@ -48,12 +48,12 @@ describe("preferences store", () => {
   });
 
   it("ignores a value it does not know without losing it, and keeps the keys of newer versions", async () => {
-    const file = storage(JSON.stringify({ language: "xx", theme: { name: "claro" } }));
+    const file = storage(JSON.stringify({ language: "xx", future: { name: "claro" } }));
     const preferences = await loaded(file);
     expect(preferences.get("language")).toBeNull();
     expect(file.writes).toBe(0);
     await preferences.set("language", "es");
-    expect(JSON.parse(file.text)).toEqual({ language: "es", theme: { name: "claro" } });
+    expect(JSON.parse(file.text)).toEqual({ language: "es", future: { name: "claro" } });
   });
 
   it("rejects an unknown key or value", async () => {
@@ -98,11 +98,11 @@ describe("preferences store", () => {
   });
 
   it("resets the known preferences and keeps the rest", async () => {
-    const file = storage(JSON.stringify({ language: "en", theme: 1 }));
+    const file = storage(JSON.stringify({ language: "en", future: 1 }));
     const preferences = await loaded(file);
     await preferences.reset();
     expect(preferences.get("language")).toBeNull();
-    expect(JSON.parse(file.text)).toEqual({ theme: 1 });
+    expect(JSON.parse(file.text)).toEqual({ future: 1 });
   });
 
   it("tells its subscribers until they leave", async () => {
