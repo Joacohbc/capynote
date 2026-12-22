@@ -26,6 +26,10 @@ Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de 
 
 ### Funciones nuevas (después de v1)
 
+#### Próximas mejoras
+
+- **N16 — Migrar a TypeScript el JavaScript que usa la web.** Pasar a TS `packages/editor`, `packages/core-wasm` y `apps/web`, incluidos los componentes Svelte (`lang="ts"`), sin cambiar el comportamiento ni los bytes que se guardan. Se hace por módulos, con las pruebas en verde en cada paso, y la CI comprueba los tipos. `NoteHost` y el modelo de la nota quedan como tipos compartidos. Al planificarlo hay que decidir si entra también la interfaz de escritorio (`apps/desktop/ui`) y cómo consume capy el paquete, que hoy importa archivos `.js`.
+
 #### Mejoras post-v1 no prioritarias
 
 N6, N7 y N12 son mejoras para después de v1, no prioritarias ahora.
