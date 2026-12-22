@@ -333,7 +333,13 @@ export function blocksFromDom(root, { token = null, foreign = false, assignIds =
       }
       return;
     }
-    if (tag === "PRE") return push({ id: idOf(el, assignIds), type: "codeblock", children: normalizeRuns([{ type: "text", text: codeText(el) }]), ...extraOf(el) });
+    if (tag === "PRE") {
+      push({ id: idOf(el, assignIds), type: "codeblock", children: normalizeRuns([{ type: "text", text: codeText(el) }]), ...extraOf(el) });
+      // An engine can join a paragraph with images into the code, which only holds text.
+      const chips = runsOf(el, opts).filter(isChip);
+      if (chips.length) push({ id: makeBlockId(), type: "paragraph", children: chips });
+      return;
+    }
     const hasBlockChildren = [...el.children].some(isBlockNode);
     if (hasBlockChildren && tag !== "BLOCKQUOTE") {
       const before = loose;

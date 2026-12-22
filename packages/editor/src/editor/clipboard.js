@@ -11,7 +11,7 @@ import {
 import { isChip, makeBlockId, makeNodeId, parseMarkdownToBlocks, serializeToMarkdown } from "@/doc.js";
 import { collectPayloadAssets } from "@/payload.js";
 import { planPaste } from "@/editing.js";
-import { clearResizeFocus } from "@/tableDom.js";
+import { clearResizeFocus, keepLeadingNewlines } from "@/tableDom.js";
 import { caretBlock, topOf } from "@/editor/selection.js";
 import { mermaidCandidate } from "@/mermaid/source.js";
 
@@ -155,10 +155,11 @@ export function createClipboardTools({
     const name = image.name || "clipboard.png";
     const sizeBytes = image.bytes?.byteLength ?? image.blob.size;
     const warnings = images.stagedFileWarnings([{ name, bytes: sizeBytes }]);
+    const generation = contentGeneration();
     if (!(await confirmThresholds(warnings))) return true;
     try {
       const blob = image.blob ?? new Blob([image.bytes], { type: image.type || "image/png" });
-      await images.insertImages([await images.stageBlob(blob, name)], { skipConfirm: true });
+      await images.insertImages([await images.stageBlob(blob, name)], { skipConfirm: true, expectedGeneration: generation });
     } catch (err) {
       onNotice(String(err));
     }
@@ -279,12 +280,13 @@ export function createClipboardTools({
         return;
       }
       const warnings = images.stagedFileWarnings(files.map((f) => ({ name: f.name || "clipboard.png", bytes: f.size })));
+      const generation = contentGeneration();
       if (!(await confirmThresholds(warnings))) return;
       const staged = [];
       for (const f of files) {
         try { staged.push(await images.stageBlob(f, f.name)); } catch (err) { onNotice(String(err)); }
       }
-      await images.insertImages(staged, { skipConfirm: true });
+      await images.insertImages(staged, { skipConfirm: true, expectedGeneration: generation });
       return;
     }
     const html = data?.getData("text/html") ?? "";
@@ -399,6 +401,7 @@ export function createClipboardTools({
     e.preventDefault();
     e.clipboardData.setData("text/plain", markdown);
     holder.setAttribute(CLIP_ATTRIBUTE, token);
+    keepLeadingNewlines(holder);
     e.clipboardData.setData("text/html", holder.outerHTML);
     return true;
   }

@@ -293,6 +293,13 @@ export function clearResizeFocus(root) {
   for (const handle of root?.querySelectorAll?.(`.${COL_RESIZE_CLASS}.kbd-focus`) ?? []) handle.classList.remove("kbd-focus");
 }
 
+const opensWithNewline = (pre) => pre.textContent.startsWith("\n");
+
+/** The HTML parser drops the first newline of a PRE, so in HTML it needs one more to survive. */
+export function keepLeadingNewlines(clone) {
+  for (const pre of clone.querySelectorAll?.("pre") ?? []) if (opensWithNewline(pre)) pre.prepend("\n");
+}
+
 /** Serializes `root` without transient focus marks or hover tooltips, leaving the live DOM intact. */
 export function snapshotInnerHtml(root) {
   if (!root) return "";
@@ -305,8 +312,10 @@ export function snapshotInnerHtml(root) {
       break;
     }
   }
-  if (!hasFocusMark && !hasHover) return root.innerHTML;
+  const hasLeadingNewline = [...(root.querySelectorAll?.("pre") ?? [])].some(opensWithNewline);
+  if (!hasFocusMark && !hasHover && !hasLeadingNewline) return root.innerHTML;
   const clone = root.cloneNode(true);
+  keepLeadingNewlines(clone);
   const liveCells = [...(root.querySelectorAll?.("th, td") ?? [])];
   const cloneCells = [...(clone.querySelectorAll?.("th, td") ?? [])];
   liveCells.forEach((cell, index) => {

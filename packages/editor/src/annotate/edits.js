@@ -4,6 +4,7 @@ import { layerBounds, moveLayer } from "@/annotate/layers.js";
 
 const MIN_SIDE = 4;
 const MAX_EXPANDED_SIDE = 8192;
+const MAX_EXPANDED_AREA = MAX_EXPANDED_SIDE ** 2;
 
 /** Whole-pixel area of a drag inside the image, or null when it is too small to be intentional. */
 export function areaFromDrag(from, to, { width, height }) {
@@ -42,8 +43,9 @@ function copyArea(source, { x, y, w, h }) {
 
 /** Space to add on one side, without making an image that canvases cannot hold. */
 export function spaceOn(side, amount, { width, height }) {
-  const current = side === "left" || side === "right" ? width : height;
-  const size = Math.min(Math.round(amount), MAX_EXPANDED_SIDE - current);
+  const [current, other] = side === "left" || side === "right" ? [width, height] : [height, width];
+  const longest = Math.min(MAX_EXPANDED_SIDE, Math.floor(MAX_EXPANDED_AREA / other));
+  const size = Math.min(Math.round(amount), longest - current);
   return size > 0 ? { left: 0, top: 0, right: 0, bottom: 0, [side]: size } : null;
 }
 

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "@/i18n.js";
 import PreferencesDialog from "@/PreferencesDialog.svelte";
 import { createPreferences } from "@/preferences.js";
@@ -139,5 +139,21 @@ describe("theme in the preferences dialog", () => {
     expect(stored().themeColors).toEqual({ light: { background: "#fdf6e3" } });
     expect(target.textContent).not.toContain("El texto se lee mal");
     unmount(component);
+  });
+
+  it("shows the colors of the system theme when it changes with the dialog open", async () => {
+    const system = systemTheme(false);
+    vi.stubGlobal("matchMedia", () => system);
+    const { preferences } = await loaded({ theme: "system" });
+    const target = document.createElement("div");
+    const component = mount(PreferencesDialog, { target, props: { preferences } });
+    flushSync();
+    const background = () => target.querySelector('[data-color="background"] input').value;
+    expect(background()).toBe("#18181b");
+    system.change(true);
+    flushSync();
+    expect(background()).toBe("#fafafa");
+    unmount(component);
+    vi.unstubAllGlobals();
   });
 });

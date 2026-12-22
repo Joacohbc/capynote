@@ -56,6 +56,7 @@ it("adds space on one side without growing past what a canvas holds", () => {
   expect(spaceOn("bottom", 1e6, size)).toEqual({ left: 0, top: 0, right: 0, bottom: 8112 });
   expect(spaceOn("top", -5, size)).toBeNull();
   expect(spaceOn("right", 10, { width: 9000, height: 10 })).toBeNull();
+  expect(spaceOn("bottom", 1e6, { width: 30_000, height: 200 })).toEqual({ left: 0, top: 0, right: 0, bottom: 2036 });
 });
 
 it("uses the usual color of an edge and none when it is transparent", () => {

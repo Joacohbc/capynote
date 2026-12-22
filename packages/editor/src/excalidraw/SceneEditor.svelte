@@ -110,7 +110,13 @@
   });
 
   function reportDirty() {
-    onDirty(dirty || look !== savedLook);
+    onDirty(dirty || mermaidDirty || look !== savedLook);
+  }
+
+  /** Closing the window must also ask before losing the code being written. */
+  function setMermaidDirty(value) {
+    mermaidDirty = value;
+    reportDirty();
   }
 
   /** Only a convenience for the next drawing, so a failure is not worth a message. */
@@ -139,7 +145,6 @@
       const tools = await loadMermaid();
       if (disposed) return;
       mermaidError = "";
-      mermaidDirty = false;
       mermaid = tools;
     } catch {
       if (!disposed) error = t("No se pudo abrir el diagrama");
@@ -150,10 +155,12 @@
 
   function closeMermaid() {
     mermaid = null;
+    setMermaidDirty(false);
     dialog?.querySelector(".excalidraw")?.focus();
   }
 
   async function cancelMermaid() {
+    if (inserting) return;
     if (mermaidDirty && !(await confirmDiscard())) return;
     if (!disposed) closeMermaid();
   }
@@ -240,7 +247,7 @@
     label={t("Insertar Mermaid")}
     action={t("Insertar")}
     failure={mermaidError}
-    onDirty={(value) => { mermaidDirty = value; }}
+    onDirty={setMermaidDirty}
     onApply={insertMermaid}
     onCancel={cancelMermaid}
   />

@@ -768,7 +768,9 @@
     try {
       const bytes = await assetStore.bytesOf(file.stagedName);
       if (disposed) return;
-      const scene = parseScene(new TextDecoder().decode(bytes));
+      const text = new TextDecoder().decode(bytes);
+      // A note can come from anyone, so its scenes are cleaned like imported ones; an empty one stays editable.
+      const scene = importScene(text) ?? parseScene(text);
       if (!scene) {
         notice(tr("No se pudo abrir el diagrama"));
         return;
