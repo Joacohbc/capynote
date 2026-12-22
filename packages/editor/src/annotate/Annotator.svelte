@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import Icon from "@/Icon.svelte";
   import { keepFocusInside } from "@/focus.ts";
@@ -21,14 +21,63 @@
   } from "@/annotate/layers.ts";
   import { ANNOTATE_TOOLS } from "@/annotate/tools.ts";
   import { createShortcuts } from "@/shortcuts.ts";
+  import type { BaseImage, ImageEdit, Side } from "@/annotate/edits.ts";
+  import type { Layer, Point, TextLayer } from "@/annotate/layers.ts";
+  import type { AnnotateToolId } from "@/annotate/tools.ts";
+  import type { Translate } from "@/host.ts";
+  import type { Shortcuts } from "@/shortcuts.ts";
 
-  let { image, width, height, layers, t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel } = $props();
+  interface AnnotationState {
+    layers: Layer[];
+    edits: ImageEdit[];
+  }
+
+  interface Drag {
+    from: Point;
+    to: Point;
+    points: number[];
+  }
+
+  interface Expansion {
+    side: Side;
+    x: number;
+    y: number;
+    amount: number;
+  }
+
+  interface Ink {
+    label: string;
+    value: string;
+  }
+
+  interface TextDraft {
+    index: number;
+    layer: Pick<TextLayer, "type" | "x" | "y" | "size" | "color"> & { text?: string };
+    text: string;
+  }
+
+  type Area = NonNullable<ReturnType<typeof areaFromDrag>>;
+
+  interface Props {
+    image: BaseImage["image"];
+    width: number;
+    height: number;
+    layers: Layer[];
+    t: Translate;
+    shortcuts?: Shortcuts | null;
+    busy?: boolean;
+    onDirty?: (dirty: boolean) => void;
+    onApply: (state: AnnotationState, dirty: boolean) => void;
+    onCancel: () => void;
+  }
+
+  let { image, width, height, layers, t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
 
   // svelte-ignore state_referenced_locally
-  const INKS = [
+  const INKS: readonly (readonly [string, string])[] = [
     ["--cn-ink-red", t("Rojo")],
     ["--cn-ink-yellow", t("Amarillo")],
     ["--cn-ink-green", t("Verde")],
@@ -51,7 +100,7 @@
   };
   const TOOLS = ANNOTATE_TOOLS.map((option) => ({ ...option, label: TOOL_LABELS[option.id] }));
 
-  function toolTitle(option) {
+  function toolTitle(option: { id: AnnotateToolId; label: string }) {
     return activeShortcuts.title(option.label, `tool.${option.id}`);
   }
   const MAX_ZOOM = 3;
@@ -63,7 +112,7 @@
   const EXPAND_STEP = 0.25;
   const MIN_EXPAND_DRAG = 4;
   // svelte-ignore state_referenced_locally
-  const SIDES = [
+  const SIDES: readonly (readonly [Side, string])[] = [
     ["left", t("Agregar espacio a la izquierda")],
     ["top", t("Agregar espacio arriba")],
     ["right", t("Agregar espacio a la derecha")],
@@ -72,36 +121,36 @@
 
   // The editor mounts once per image, so its props are only read as initial values.
   // svelte-ignore state_referenced_locally
-  const history = createAnnotationHistory({ layers, edits: [] });
+  const history = createAnnotationHistory<AnnotationState>({ layers, edits: [] });
   // svelte-ignore state_referenced_locally
   const unit = Math.max(1, Math.max(width, height) / 400);
   // svelte-ignore state_referenced_locally
-  const widths = [[t("Fino"), 1, 2], [t("Medio"), 2, 4], [t("Grueso"), 4, 6]].map(([label, factor, bar]) => ({ label, value: Math.round(unit * factor), bar }));
+  const widths = ([[t("Fino"), 1, 2], [t("Medio"), 2, 4], [t("Grueso"), 4, 6]] as readonly (readonly [string, number, number])[]).map(([label, factor, bar]) => ({ label, value: Math.round(unit * factor), bar }));
 
-  let dialog = $state();
-  let stage = $state();
-  let canvas = $state();
-  let inks = $state([]);
-  let tool = $state("arrow");
-  let previousTool = "arrow";
+  let dialog = $state() as HTMLDivElement;
+  let stage = $state() as HTMLDivElement;
+  let canvas = $state() as HTMLCanvasElement;
+  let inks = $state<Ink[]>([]);
+  let tool = $state<AnnotateToolId>("arrow");
+  let previousTool: AnnotateToolId = "arrow";
   let color = $state("");
-  let hexDraft = $state(null);
+  let hexDraft = $state<string | null>(null);
   let stroke = $state(widths[1].value);
   let undoable = $state({ canUndo: false, canRedo: false });
   // Text being typed: a text layer plus the index of the layer it replaces, or -1 when it is new.
-  let draft = $state(null);
-  let input = $state();
+  let draft = $state<TextDraft | null>(null);
+  let input = $state<HTMLTextAreaElement>();
   // The image with its pixelated areas and crops; layers use its coordinates.
   // svelte-ignore state_referenced_locally
-  let base = { image, width, height };
+  let base: BaseImage = { image, width, height };
   let baseEdits = history.state.edits;
-  let backdrop = null;
+  let backdrop: HTMLCanvasElement | null = null;
   let scale = $state(1);
   let origin = $state({ x: 0, y: 0 });
   let displayed = $state({ width: 0, height: 0 });
-  let drag = null;
+  let drag: Drag | null = null;
   // Side being dragged and the space it adds, in image pixels.
-  let expansion = $state(null);
+  let expansion = $state<Expansion | null>(null);
   let usesColor = $state(false);
   let wasDragged = false;
   const isExpanding = $derived(tool === "expand");
@@ -127,10 +176,10 @@
   });
 
   /** Resolves a theme token to the `#rrggbb` that layers store. */
-  function inkColor(token) {
-    const context = canvas.getContext("2d");
+  function inkColor(token: string) {
+    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
     context.fillStyle = getComputedStyle(dialog).getPropertyValue(token).trim();
-    return context.fillStyle;
+    return context.fillStyle as string;
   }
 
   function fit() {
@@ -147,17 +196,17 @@
     backdrop = canvas.ownerDocument.createElement("canvas");
     backdrop.width = canvas.width;
     backdrop.height = canvas.height;
-    backdrop.getContext("2d").drawImage(base.image, 0, 0, canvas.width, canvas.height);
+    (backdrop.getContext("2d") as CanvasRenderingContext2D).drawImage(base.image, 0, 0, canvas.width, canvas.height);
     draw();
   }
 
   function draw() {
     const { width, height } = base;
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
     context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     context.clearRect(0, 0, width, height);
-    context.drawImage(backdrop, 0, 0, width, height);
-    const shown = draft ? history.state.layers.filter((_, index) => index !== draft.index) : history.state.layers;
+    context.drawImage(backdrop as HTMLCanvasElement, 0, 0, width, height);
+    const shown = draft ? history.state.layers.filter((_, index) => index !== (draft as TextDraft).index) : history.state.layers;
     const pending = drag && !isAreaTool() ? pendingLayer() : null;
     drawLayers(context, pending ? [...shown, pending] : shown);
     if (drag && isAreaTool()) drawArea(context);
@@ -165,8 +214,8 @@
 
   const isAreaTool = () => tool === "pixelate" || tool === "crop";
 
-  function drawArea(context) {
-    const area = areaFromDrag(drag.from, drag.to, base);
+  function drawArea(context: CanvasRenderingContext2D) {
+    const area = areaFromDrag((drag as Drag).from, (drag as Drag).to, base);
     if (!area) return;
     context.save();
     context.strokeStyle = getComputedStyle(dialog).getPropertyValue("--cn-accent").trim();
@@ -176,22 +225,22 @@
     context.restore();
   }
 
-  function editArea(area) {
+  function editArea(area: Area) {
     const { layers: current, edits } = history.state;
     if (tool === "pixelate") return push({ layers: current, edits: [...edits, { type: "pixelate", ...area, block: blockSize(area, unit) }] });
-    push({ layers: cropLayers(canvas.getContext("2d"), current, area), edits: [...edits, { type: "crop", ...area }] });
+    push({ layers: cropLayers(canvas.getContext("2d") as CanvasRenderingContext2D, current, area), edits: [...edits, { type: "crop", ...area }] });
   }
 
-  function pendingLayer() {
+  function pendingLayer(): Layer | null {
     if (tool === "number") {
-      const { x, y } = drag.to;
+      const { x, y } = (drag as Drag).to;
       return { type: "number", x: Math.round(x), y: Math.round(y), n: nextNumber(history.state.layers), radius: stroke * RADIUS_PER_WIDTH, color };
     }
-    if (tool === "pen") return { type: "pen", points: drag.points, color, width: stroke };
-    return shapeFromDrag(tool, drag.from, drag.to, { color, width: stroke });
+    if (tool === "pen") return { type: "pen", points: (drag as Drag).points, color, width: stroke };
+    return shapeFromDrag(tool, (drag as Drag).from, (drag as Drag).to, { color, width: stroke });
   }
 
-  function addSpace(side, amount) {
+  function addSpace(side: Side, amount: number) {
     const space = spaceOn(side, amount, base);
     if (!space) return;
     const { layers: current, edits } = history.state;
@@ -201,14 +250,14 @@
     });
   }
 
-  function onSideDown(event, side) {
+  function onSideDown(event: PointerEvent & { currentTarget: EventTarget & HTMLButtonElement }, side: Side) {
     if (event.button !== 0 || busy) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     wasDragged = false;
     expansion = { side, x: event.clientX, y: event.clientY, amount: 0 };
   }
 
-  function onSideMove(event) {
+  function onSideMove(event: PointerEvent) {
     if (!expansion) return;
     const { side, x, y } = expansion;
     if (Math.hypot(event.clientX - x, event.clientY - y) >= MIN_EXPAND_DRAG) wasDragged = true;
@@ -229,7 +278,7 @@
   }
 
   /** A click, also from the keyboard, adds a quarter of the image; a drag has already added its own. */
-  function onSideClick(event, side) {
+  function onSideClick(event: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement }, side: Side) {
     const isDragEnd = wasDragged && event.detail > 0;
     wasDragged = false;
     if (isDragEnd || busy) return;
@@ -238,7 +287,7 @@
     currentTarget.focus();
   }
 
-  function expansionBox({ side, amount }) {
+  function expansionBox({ side, amount }: Expansion) {
     const extra = amount * scale;
     const isColumn = side === "left" || side === "right";
     return {
@@ -249,8 +298,8 @@
     };
   }
 
-  async function openText(point) {
-    const context = canvas.getContext("2d");
+  async function openText(point: Point) {
+    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
     const index = layerAt(context, history.state.layers, point, PICK_TOLERANCE / scale);
     const existing = history.state.layers[index];
     const size = stroke * TEXT_SIZE_PER_WIDTH;
@@ -263,8 +312,8 @@
   }
 
   function draftWidth() {
-    const context = canvas.getContext("2d");
-    return measureTextLayer(context, { text: draft.text, size: draft.layer.size }).width;
+    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
+    return measureTextLayer(context, { text: (draft as TextDraft).text, size: (draft as TextDraft).layer.size }).width;
   }
 
   function commitText() {
@@ -282,12 +331,12 @@
     refresh();
   }
 
-  function onTextInput(event) {
-    draft.text = event.currentTarget.value;
+  function onTextInput(event: Event & { currentTarget: EventTarget & HTMLTextAreaElement }) {
+    (draft as TextDraft).text = event.currentTarget.value;
     onDirty(true);
   }
 
-  function onTextKeyDown(event) {
+  function onTextKeyDown(event: KeyboardEvent) {
     // While an input method composes, its keys belong to it.
     if (event.isComposing) return event.stopPropagation();
     const isApply = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s";
@@ -318,14 +367,14 @@
     dialog.focus();
   }
 
-  function push(next) {
+  function push(next: AnnotationState) {
     // Layers that end too far away would leave the annotations of the image impossible to edit.
     if (!editableLayers({ version: ANNOTATION_VERSION, layers: next.layers })) return refresh();
     history.push(next);
     refresh();
   }
 
-  const pushLayers = (next) => push({ ...history.state, layers: next });
+  const pushLayers = (next: Layer[]) => push({ ...history.state, layers: next });
 
   function undo() {
     history.undo();
@@ -337,16 +386,16 @@
     refresh();
   }
 
-  function pointOf(event) {
+  function pointOf(event: MouseEvent): Point {
     const box = canvas.getBoundingClientRect();
-    const clamp = (value, max) => Math.max(0, Math.min(max, value));
+    const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
     return {
       x: clamp(((event.clientX - box.left) / box.width) * base.width, base.width),
       y: clamp(((event.clientY - box.top) / box.height) * base.height, base.height),
     };
   }
 
-  function selectTool(id) {
+  function selectTool(id: AnnotateToolId) {
     if (id === "pick") {
       if (tool === "pick") return;
       previousTool = tool;
@@ -356,24 +405,24 @@
     tool = id;
   }
 
-  function applyColor(next) {
+  function applyColor(next: string) {
     color = next;
     hexDraft = null;
   }
 
-  function onColorInput(event) {
+  function onColorInput(event: Event & { currentTarget: EventTarget & HTMLInputElement }) {
     const next = hexColor(event.currentTarget.value);
     if (next) applyColor(next);
   }
 
-  function onHexInput(event) {
+  function onHexInput(event: Event & { currentTarget: EventTarget & HTMLInputElement }) {
     const value = event.currentTarget.value;
     hexDraft = value;
     const next = hexColor(value);
     if (next && value.trim().replace(/^#/, "").length === 6) color = next;
   }
 
-  function onHexKeyDown(event) {
+  function onHexKeyDown(event: KeyboardEvent & { currentTarget: EventTarget & HTMLInputElement }) {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -392,35 +441,35 @@
     dialog.focus();
   }
 
-  function onHexBlur(event) {
+  function onHexBlur(event: FocusEvent & { currentTarget: EventTarget & HTMLInputElement }) {
     const next = hexDraft == null ? null : hexColor(hexDraft);
     if (next) color = next;
     hexDraft = null;
     event.currentTarget.value = color;
   }
 
-  function pickColor(point) {
-    const context = canvas.getContext("2d");
+  function pickColor(point: Point) {
+    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
     const ratioX = canvas.width / base.width;
     const ratioY = canvas.height / base.height;
-    const pixel = (value, size) => Math.max(0, Math.min(size - 1, Math.floor(value)));
+    const pixel = (value: number, size: number) => Math.max(0, Math.min(size - 1, Math.floor(value)));
     const x = pixel(point.x * ratioX, canvas.width);
     const y = pixel(point.y * ratioY, canvas.height);
     const [red, green, blue, alpha] = context.getImageData(x, y, 1, 1).data;
     if (alpha === 0) return;
-    const channel = (value) => value.toString(16).padStart(2, "0");
+    const channel = (value: number) => value.toString(16).padStart(2, "0");
     applyColor(`#${channel(red)}${channel(green)}${channel(blue)}`);
     tool = previousTool;
   }
 
-  function onPointerDown(event) {
+  function onPointerDown(event: PointerEvent) {
     if (event.button !== 0 || busy || isExpanding) return;
     if (draft) return commitText();
     const point = pointOf(event);
     if (tool === "pick") return pickColor(point);
     if (tool === "text") return openText(point);
     if (tool === "erase") {
-      const index = layerAt(canvas.getContext("2d"), history.state.layers, point, PICK_TOLERANCE / scale);
+      const index = layerAt(canvas.getContext("2d") as CanvasRenderingContext2D, history.state.layers, point, PICK_TOLERANCE / scale);
       if (index >= 0) pushLayers(history.state.layers.toSpliced(index, 1));
       return;
     }
@@ -430,7 +479,7 @@
     if (tool === "pen" || tool === "number") scheduleDraw();
   }
 
-  function onPointerMove(event) {
+  function onPointerMove(event: PointerEvent) {
     if (!drag) return;
     drag.to = pointOf(event);
     if (tool === "pen") {
@@ -440,7 +489,7 @@
     scheduleDraw();
   }
 
-  function onPointerUp(event) {
+  function onPointerUp(event: PointerEvent) {
     if (!drag) return;
     drag.to = pointOf(event);
     const area = isAreaTool() ? areaFromDrag(drag.from, drag.to, base) : null;
@@ -460,11 +509,11 @@
     if (!busy) onApply(history.state, history.dirty);
   }
 
-  function onKeyDown(event) {
+  function onKeyDown(event: KeyboardEvent) {
     // The note behind must not react to shortcuts while its image is being edited.
     event.stopPropagation();
     const key = event.key.toLowerCase();
-    const run = (action) => {
+    const run = (action: () => void) => {
       event.preventDefault();
       if (!busy) action();
     };
@@ -479,13 +528,13 @@
     if (noteAction === "save") return run(apply);
     if (noteAction === "redo") return run(redo);
     if (noteAction === "undo") return run(undo);
-    const target = event.target;
+    const target = event.target as Element | null;
     if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA") return;
     const toolAction = activeShortcuts.actionFor(event, "annotator");
     if (!toolAction?.startsWith("tool.")) return;
     event.preventDefault();
     if (busy || drag || expansion || draft) return;
-    selectTool(toolAction.slice(5));
+    selectTool(toolAction.slice(5) as AnnotateToolId);
   }
 </script>
 
