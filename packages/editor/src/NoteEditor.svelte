@@ -9,6 +9,7 @@
   import WarningsDialog from "@/WarningsDialog.svelte";
   import { assetTrailers, readAssetVersion } from "@/assetHistory.js";
   import { createAssetStore } from "@/assetStore.js";
+  import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.js";
   import { mermaidCode } from "@/mermaid/source.js";
   import { createEditorToken } from "@/dom.js";
   import { defaultCore, initCore } from "@/core.js";
@@ -107,6 +108,7 @@
   let lastHistoryErrorNotice = "";
   let disposed = false;
   let annotationDirty = false;
+  let diagramOpening = false;
 
   const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.capynote$/i, ""));
   const historyAvailable = $derived(host?.features?.history === true && Boolean(host?.history) && !readOnly);
@@ -733,17 +735,45 @@
   }
 
   async function editDiagram(item) {
+    if (readOnly || diagram || sceneSession || annotationBusy || sceneBusy || diagramOpening) return;
     const code = mermaidCode(item?.extra);
-    if (code === null || readOnly || diagram || annotationBusy) return;
-    try {
-      await loadMermaid();
-    } catch {
-      return notice(tr("No se pudo abrir el diagrama"));
+    if (code !== null) {
+      diagramOpening = true;
+      try {
+        await loadMermaid();
+      } catch {
+        if (!disposed) notice(tr("No se pudo abrir el diagrama"));
+        return;
+      } finally {
+        diagramOpening = false;
+      }
+      if (disposed) return;
+      preview = null;
+      player = null;
+      diagram = { item, code };
+      return;
     }
-    if (disposed) return;
-    preview = null;
-    player = null;
-    diagram = { item, code };
+    const file = sceneFile(item);
+    if (!file) return;
+    diagramOpening = true;
+    try {
+      const bytes = await assetStore.bytesOf(file.stagedName);
+      if (disposed) return;
+      const scene = parseScene(new TextDecoder().decode(bytes));
+      if (!scene) {
+        notice(tr("No se pudo abrir el diagrama"));
+        return;
+      }
+      await loadExcalidraw();
+      if (disposed) return;
+      preview = null;
+      player = null;
+      sceneSession = { item, scene };
+    } catch {
+      if (!disposed) notice(tr("No se pudo abrir el diagrama"));
+    } finally {
+      diagramOpening = false;
+    }
   }
 
   function closeDiagram() {
@@ -785,18 +815,22 @@
   }
 
   async function drawDiagram() {
-    if (readOnly || sceneSession || sceneBusy) return;
+    if (readOnly || sceneSession || sceneBusy || diagramOpening) return;
     const insertion = editorRef?.beginChipInsertion();
     if (!insertion) return;
+    diagramOpening = true;
     try {
       await loadExcalidraw();
     } catch {
-      return notice(tr("No se pudo abrir el diagrama"));
+      if (!disposed) notice(tr("No se pudo abrir el diagrama"));
+      return;
+    } finally {
+      diagramOpening = false;
     }
     if (disposed) return;
     preview = null;
     player = null;
-    sceneSession = { insertion };
+    sceneSession = { insertion, scene: null };
   }
 
   function closeScene() {
@@ -807,10 +841,23 @@
   async function applyScene(exported) {
     const session = sceneSession;
     if (!session) return;
-    if (!exported) return closeScene();
+    if (!exported) {
+      if (session.item) {
+        notice(tr("El diagrama está vacío"));
+        return;
+      }
+      return closeScene();
+    }
     if (sceneBusy) return;
     sceneBusy = true;
     try {
+      if (session.item) {
+        const image = await excalidrawTools.sceneImage(exported, { item: session.item, stageFile, confirmFiles: editorRef.confirmFiles });
+        if (disposed || !image) return;
+        await editAsset(session.item, image, tr("Editar imagen #{n}", { n: session.item.n }));
+        if (!disposed) closeScene();
+        return;
+      }
       const image = await excalidrawTools.sceneImage(exported, { stageFile, confirmFiles: session.insertion.confirmFiles });
       if (disposed || !image) return;
       if (!session.insertion.insert(image)) {
@@ -819,7 +866,7 @@
       }
       if (!disposed) closeScene();
     } catch {
-      notice(tr("No se pudo guardar el diagrama"));
+      if (!disposed) notice(tr("No se pudo guardar el diagrama"));
     } finally {
       sceneBusy = false;
     }
@@ -1343,7 +1390,7 @@
       onCopyImage={canCopyImage() ? () => copyImage(preview) : null}
       onOpen={() => editorRef?.openChip(preview.el)}
       onAnnotate={preview.extra?.diagram ? null : () => annotate(preview)}
-      onEditDiagram={mermaidCode(preview.extra) === null ? null : () => editDiagram(preview)}
+      onEditDiagram={isEditableDiagram(preview) ? () => editDiagram(preview) : null}
       onHoverStart={() => editorRef?.holdPreview()}
       onHoverEnd={() => editorRef?.releasePreview()}
     />
@@ -1368,7 +1415,7 @@
   {/if}
 
   {#if sceneSession}
-    <excalidrawTools.SceneEditor t={tr} lang={hostLang} busy={sceneBusy} onApply={applyScene} onCancel={closeScene} />
+    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} busy={sceneBusy} onApply={applyScene} onCancel={closeScene} />
   {/if}
 
   <WarningsDialog

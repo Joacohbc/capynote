@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   unmount: vi.fn(),
   exportToSvg: vi.fn(),
   serializeAsJSON: vi.fn(),
+  restore: vi.fn(),
 }));
 
 vi.mock("react", () => ({
@@ -27,6 +28,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
   MainMenu: { DefaultItems: { ClearCanvas: Symbol("ClearCanvas"), ChangeCanvasBackground: Symbol("ChangeCanvasBackground") } },
   exportToSvg: mocks.exportToSvg,
   serializeAsJSON: mocks.serializeAsJSON,
+  restore: mocks.restore,
 }));
 
 import { Excalidraw } from "@excalidraw/excalidraw";
@@ -39,6 +41,7 @@ describe("mountScene", () => {
     mocks.unmount.mockReset();
     mocks.exportToSvg.mockReset();
     mocks.serializeAsJSON.mockReset();
+    mocks.restore.mockReset();
   });
 
   it("exports non-deleted elements with the one-object exportToSvg call", async () => {
@@ -80,6 +83,8 @@ describe("mountScene", () => {
     expect(mocks.rendered.type).toBe(Excalidraw);
     expect(mocks.rendered.props.theme).toBe("dark");
     expect(mocks.rendered.props.langCode).toBe("en");
+    expect(mocks.rendered.props.initialData).toBeNull();
+    expect(mocks.restore).not.toHaveBeenCalled();
     expect(scene.hasElements()).toBe(true);
 
     const exported = await scene.export();
@@ -109,5 +114,35 @@ describe("mountScene", () => {
 
     scene.destroy();
     expect(mocks.unmount).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens an existing scene keeping only its canvas background", async () => {
+    const elements = [{ id: "a1", type: "rectangle" }];
+    const files = { f1: { id: "f1" } };
+    const scene = {
+      type: "excalidraw",
+      version: 2,
+      source: "capynote",
+      elements,
+      appState: { viewBackgroundColor: "#123456", theme: "dark", zoom: { value: 3 }, selectedElementIds: { a1: true } },
+      files,
+    };
+    mocks.restore.mockImplementation((data) => ({
+      elements: data.elements,
+      appState: data.appState,
+      files: data.files,
+    }));
+    mocks.api = { getSceneElements: () => [] };
+
+    const target = document.createElement("div");
+    await mountScene(target, { theme: "light", lang: "es", scene });
+
+    expect(mocks.restore).toHaveBeenCalledWith(scene, null, null);
+    expect(mocks.rendered.props.initialData).toEqual({
+      elements,
+      files,
+      appState: { viewBackgroundColor: "#123456" },
+      scrollToContent: true,
+    });
   });
 });

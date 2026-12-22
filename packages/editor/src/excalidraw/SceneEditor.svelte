@@ -3,42 +3,42 @@
   import { isDarkBackground } from "@/editor/theme.js";
   import { mountScene } from "@/excalidraw/render.js";
 
-  let { t, lang, busy = false, onApply = () => {}, onCancel = () => {} } = $props();
+  let { t, lang, scene = null, busy = false, onApply = () => {}, onCancel = () => {} } = $props();
 
   let dialog = $state();
   let stage = $state();
   let ready = $state(false);
   let exporting = $state(false);
   let error = $state("");
-  let scene = null;
+  let instance = null;
   let disposed = false;
 
   onMount(() => {
     const theme = isDarkBackground(dialog) ? "dark" : "light";
-    mountScene(stage, { theme, lang }).then((mounted) => {
+    mountScene(stage, { theme, lang, scene }).then((mounted) => {
       if (disposed) {
         mounted.destroy();
         return;
       }
-      scene = mounted;
+      instance = mounted;
       ready = true;
     }).catch(() => {
       if (!disposed) error = t("No se pudo abrir el diagrama");
     });
     return () => {
       disposed = true;
-      scene?.destroy();
-      scene = null;
+      instance?.destroy();
+      instance = null;
     };
   });
 
   async function apply() {
-    if (busy || exporting || !scene) return;
-    if (!scene.hasElements()) return onApply(null);
+    if (busy || exporting || !instance) return;
+    if (!instance.hasElements()) return onApply(null);
     exporting = true;
     error = "";
     try {
-      const exported = await scene.export();
+      const exported = await instance.export();
       if (!disposed) onApply(exported);
     } catch {
       if (!disposed) error = t("No se pudo guardar el diagrama");
