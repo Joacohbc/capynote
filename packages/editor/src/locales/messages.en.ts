@@ -263,6 +263,12 @@ export default {
   "solo se pueden abrir enlaces http, https o mailto":
     "only http, https or mailto links can be opened",
   "no se pudo abrir el enlace: {error}": "could not open the link: {1}",
+  "no se pudo copiar el texto al portapapeles: {error}": "could not copy the text to the clipboard: {1}",
+  "{} no es una carpeta privada de este usuario": "{1} is not a private folder of this user",
+  "no se pudo crear la carpeta de la exportación": "could not create the export folder",
+  "la exportación tiene adjuntos repetidos": "the export has repeated attachments",
+  "no se pudo exportar {}: {error}": "could not export {1}: {2}",
+  "no se pudo exportar {NOTE_FILE}: {error}": "could not export {1}: {2}",
   "imagen del portapapeles inválida: {error}": "invalid clipboard image: {1}",
   "no se pudo copiar la imagen al portapapeles: {error}":
     "could not copy the image to the clipboard: {1}",

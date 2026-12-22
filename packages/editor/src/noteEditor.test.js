@@ -2520,6 +2520,54 @@ describe("NoteEditor review fixes", () => {
     expect(clipboard.data["text/plain"]).toContain("capy://foto");
   });
 
+  describe("copy as export", () => {
+    const LABEL = 'button[aria-label="Copiar como exportación"]';
+
+    it("exports a note that was never saved, without saving it", async () => {
+      const copyAsExport = vi.fn(async () => ({ folder: "/tmp/x" }));
+      const host = createMemoryHost({ copyAsExport });
+      const { target, component } = mountEditor(host);
+      await waitFor(() => target.querySelector(".doc"), "editor");
+      target.querySelector(LABEL).click();
+      await waitFor(() => host.calls.notices.includes("No hay nada que copiar"), "empty notice");
+      await component.insertFiles([{ name: "foto.png", bytes: new Uint8Array([1, 2, 3]) }]);
+      await waitFor(() => target.querySelector(".nchip"), "chip");
+      const press = new KeyboardEvent("keydown", { key: "C", code: "KeyC", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
+      target.querySelector(".doc").dispatchEvent(press);
+      expect(press.defaultPrevented).toBe(true);
+      await waitFor(() => host.calls.notices.some((text) => text.includes("/tmp/x")), "done notice");
+      const [{ markdown, assetPrefix, assets }] = copyAsExport.mock.calls[0];
+      expect(markdown).toBe(`![foto.png](${assetPrefix}01-foto.png)`);
+      expect(assets).toEqual([{ stagedName: target.querySelector(".nchip").dataset.staged, exportName: "01-foto.png" }]);
+      expect(host.calls.saves).toHaveLength(0);
+      expect(component.isDirty()).toBe(true);
+    });
+
+    it("exports only what is selected", async () => {
+      const copyAsExport = vi.fn(async () => ({ folder: "/tmp/x" }));
+      const { target } = mountEditor(createMemoryHost({ file: fixtureFile("v3-images"), copyAsExport }));
+      const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+      await waitFor(() => doc.querySelectorAll(".nchip").length === 2, "chips");
+      const range = document.createRange();
+      range.selectNode(doc.querySelector(".nchip"));
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      target.querySelector(LABEL).click();
+      await waitFor(() => copyAsExport.mock.calls.length === 1, "export");
+      expect(copyAsExport.mock.calls[0][0].assets.map(({ exportName }) => exportName)).toEqual(["01-foto.png"]);
+    });
+
+    it("reports a failure and is hidden when the host cannot do it", async () => {
+      const failing = createMemoryHost({ file: fixtureFile("v3-text"), copyAsExport: async () => { throw new Error("sin espacio"); } });
+      const { target } = mountEditor(failing);
+      (await waitFor(() => target.querySelector(`${LABEL}:not(:disabled)`), "action")).click();
+      await waitFor(() => failing.calls.notices.some((text) => text.includes("sin espacio")), "failure notice");
+      const other = mountEditor(createMemoryHost({ file: fixtureFile("v3-text") }));
+      await waitFor(() => other.target.querySelector(".doc"), "editor");
+      expect(other.target.querySelector(LABEL)).toBeNull();
+    });
+  });
+
   it("insertFiles accepts a file array or a host drop descriptor {path,name,bytes}", async () => {
     const host = createMemoryHost();
     const changes = [];

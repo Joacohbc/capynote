@@ -16,6 +16,7 @@ import type {
   DraftAsset,
   HistoryStatus,
   Language,
+  NoteExportRequest,
   NoteHost,
   NoteHostAction,
   NoteHostBytes,
@@ -93,6 +94,7 @@ export interface DesktopHostSystem extends NoteHostSystem {
   readonly lang: Language;
   openUrl(url: string): Promise<void>;
   listFonts(): Promise<string[]>;
+  copyAsExport(request: NoteExportRequest): Promise<{ folder: string }>;
 }
 
 export interface DesktopOpenedFile extends NoteFile {
@@ -210,6 +212,12 @@ function toBody(value: unknown): Uint8Array {
 }
 
 const RGBA_HEADER_BYTES = 8;
+
+/** Local date and time for a folder name, such as `20261222-154210`. */
+function localStamp(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
 
 /** Encodes the `clipboard_read_image` body: width and height (u32 little endian) and RGBA pixels. */
 export async function rgbaToPng(body: Uint8Array, doc: Document = globalThis.document): Promise<Blob> {
@@ -718,6 +726,10 @@ export function createDesktopHost({
       await invoke("open_url", { url });
     },
     listFonts: () => invoke("system_fonts"),
+    async copyAsExport({ title, markdown, assetPrefix, assets }: NoteExportRequest) {
+      const name = `${title.slice(0, 50)} ${localStamp(new Date())}`;
+      return invoke("note_copy_export", { token: await ensureToken(), request: { name, markdown, assetPrefix, assets } });
+    },
   };
 
   const host: DesktopHost = {

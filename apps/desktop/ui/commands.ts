@@ -111,6 +111,7 @@ export interface Commands {
   history_stage_assets: StagedAssetRef[];
   history_jump: JumpedDocument;
   history_export: unknown;
+  note_copy_export: { folder: string };
   clipboard_write_image: void;
   clipboard_read_image: unknown;
   clipboard_read_text: string;

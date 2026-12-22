@@ -38,6 +38,7 @@
     checkpointRequestOf,
     collectPayloadAssets,
     packInputOf,
+    exportRequestOf,
   } from "@/payload.ts";
   import { inspectRequest, thresholdRequest } from "@/warnings.ts";
   import { getLang, t as packageT } from "@/i18n.ts";
@@ -177,6 +178,7 @@
   let annotateTools = $state.raw<AnnotateModule | null>(null) as AnnotateModule;
   let annotating = $state.raw<AnnotationSession | null>(null);
   let annotationBusy = $state(false);
+  let exporting = $state(false);
   let mermaidTools = $state.raw<MermaidModule | null>(null) as MermaidModule;
   let diagram = $state.raw<DiagramState | null>(null);
   let excalidrawTools = $state.raw<ExcalidrawModule | null>(null) as ExcalidrawModule;
@@ -737,6 +739,26 @@
       written = Promise.reject(cause);
     }
     written.then(() => notice(tr("Imagen copiada")), () => notice(tr("No se pudo copiar la imagen")));
+  }
+
+  const canCopyAsExport = $derived(typeof host?.system?.copyAsExport === "function");
+
+  /** Uses the content of the editor as it is now, so the note does not have to be saved. */
+  async function copyAsExport(): Promise<void> {
+    if (exporting || loading || error || !editorRef) return;
+    const doc = editorRef.getExportDoc(title, fileStem || tr("sin-titulo"));
+    if (!doc) return;
+    const request = exportRequestOf(doc, `capynote-${crypto.randomUUID()}/`);
+    if (!request.markdown) return notice(tr("No hay nada que copiar"));
+    exporting = true;
+    try {
+      const { folder } = await (host.system.copyAsExport as NonNullable<NoteHostSystem["copyAsExport"]>)(request);
+      notice(tr("Copiado. Las imágenes y recursos están en {folder}", { folder }));
+    } catch (cause) {
+      notice(tr("No se pudo copiar como exportación: {error}", { error: cause instanceof Error ? cause.message : String(cause) }));
+    } finally {
+      exporting = false;
+    }
   }
 
   async function annotate(item: ChipInfo | null | undefined): Promise<void> {
@@ -1362,6 +1384,9 @@
     if (action === "attachments") {
       event.preventDefault();
       toggleAttachments();
+    } else if (action === "copyExport" && canCopyAsExport) {
+      event.preventDefault();
+      void copyAsExport();
     } else if (action === "history" && historyAvailable) {
       event.preventDefault();
       toggleHistory();
@@ -1408,6 +1433,9 @@
     <IconButton icon="paperclip" label={tr("Adjuntos")} title={shortcuts.title(tr("Imágenes y textos pegados de la nota, con su número"), "attachments")} on={showAttachments} onclick={toggleAttachments} />
     {#if historyAvailable}
       <IconButton icon="history" label={`${tr("Historial")} (${historyStatus?.total ?? 0})`} title={shortcuts.title(tr("Checkpoints guardados en la nota"), "history")} on={showHistory} onclick={toggleHistory}>{historyStatus?.total ?? 0}</IconButton>
+    {/if}
+    {#if canCopyAsExport}
+      <IconButton icon="folderOutput" label={tr("Copiar como exportación")} title={shortcuts.title(tr("Copia la nota, o lo seleccionado, con sus imágenes y recursos en una carpeta temporal"), "copyExport")} disabled={exporting || loading || Boolean(error)} onmousedown={(event) => event.preventDefault()} onclick={copyAsExport} />
     {/if}
     <span class="spacer"></span>
     {#each hostActions as action (action.id)}

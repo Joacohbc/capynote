@@ -56,6 +56,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "undo", group: "note", scope: "note", keys: ["Mod+Z"] },
   { id: "redo", group: "note", scope: "note", keys: ["Mod+Y", "Mod+Shift+Z"] },
   { id: "pastePlain", group: "note", scope: "note", keys: ["Mod+Shift+V"] },
+  { id: "copyExport", group: "note", scope: "note", keys: ["Mod+Shift+C"] },
   { id: "link", group: "note", scope: "note", keys: ["Mod+K"] },
   { id: "attachments", group: "note", scope: "note", keys: [] },
   { id: "history", group: "note", scope: "note", keys: [] },

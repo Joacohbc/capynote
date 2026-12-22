@@ -117,6 +117,7 @@
   }
 
   export function getDoc(...args: Parameters<EditorController["getDoc"]>) { return controller?.getDoc(...args); }
+  export function getExportDoc(...args: Parameters<EditorController["getExportDoc"]>) { return controller?.getExportDoc(...args); }
   export function blocks() { return controller?.blocks() ?? []; }
   export function focus() { controller?.focus(); }
   export function focusFirstBlock() { controller?.focusFirstBlock(); }

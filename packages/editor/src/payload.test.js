@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { archiveStagedName, createAssetStore, safeStagedComponent } from "@/assetStore.ts";
 import { initCore, limits } from "@/core.ts";
 import { makeImageChip, serializeDocJson } from "@/doc.ts";
-import { buildPayload, checkpointRequestOf, collectPayloadAssets, packInputOf } from "@/payload.ts";
+import { buildPayload, checkpointRequestOf, collectPayloadAssets, exportRequestOf, packInputOf } from "@/payload.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
 beforeAll(async () => { await initCore(wasmBytes); });
@@ -12,6 +12,22 @@ beforeAll(async () => { await initCore(wasmBytes); });
 const text = (value) => ({ type: "text", text: value, bold: false, italic: false, underline: false, strike: false, code: false, link: null });
 
 describe("payload", () => {
+  it("exports what the note shows and its sources, never the original of an edited image", () => {
+    const edited = makeImageChip({
+      assetName: "foto.png", stagedName: "edited", sizeBytes: 1,
+      files: [{ archivePath: "assets/foto.png", assetName: "foto.png", stagedName: "secret", role: "original" }],
+    });
+    const diagram = makeImageChip({
+      assetName: "dibujo.svg", stagedName: "svg", sizeBytes: 1,
+      files: [{ archivePath: "assets/dibujo.excalidraw", assetName: "dibujo.excalidraw", stagedName: "scene", role: "source" }],
+    });
+    const doc = { title: "Nota", blocks: [{ id: "b1", type: "paragraph", children: [edited, diagram] }] };
+    const request = exportRequestOf(doc, "token/");
+    expect(request.assets.map(({ stagedName }) => stagedName)).toEqual(["edited", "svg", "scene"]);
+    expect(request.markdown).toBe("![foto.png](token/01-foto.png)![dibujo.svg](token/02-dibujo.svg)");
+    expect(collectPayloadAssets(doc).map(({ stagedName }) => stagedName)).toContain("secret");
+  });
+
   it("keeps v3 meta untouched and bumps meta version only for media chips", () => {
     const image = makeImageChip({ assetName: "a.png", stagedName: "s1", width: 10, height: 10, sizeBytes: 1 });
     const doc = { title: "Nota", blocks: [{ id: "b1", type: "paragraph", children: [text("hola"), image] }] };

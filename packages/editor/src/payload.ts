@@ -3,6 +3,7 @@
 // caller through core-wasm/NoteHost and never cross JSON.
 import type { Limits, PackInput } from "capynote-core-wasm";
 import { MEDIA_DOC_VERSION, computeAssetPlan, hasMedia, listImageChips, serializeDocJson, serializeToMarkdown } from "@/doc.ts";
+import type { NoteExportRequest } from "@/host.ts";
 import type { Fields, NoteDoc } from "@/model.ts";
 
 interface PayloadAsset {
@@ -51,7 +52,7 @@ interface CheckpointPayload {
 }
 
 /** Deduplicated assets in document order, keeping a chip and its associated files together. */
-export function collectPayloadAssets(doc: Partial<NoteDoc> | null | undefined): PayloadAsset[] {
+export function collectPayloadAssets(doc: Partial<NoteDoc> | null | undefined, { skipRole = null }: { skipRole?: string | null } = {}): PayloadAsset[] {
   const plan = computeAssetPlan(doc?.blocks ?? []);
   const seen = new Set<string>();
   const seenStaged = new Set<string>();
@@ -66,6 +67,7 @@ export function collectPayloadAssets(doc: Partial<NoteDoc> | null | undefined): 
     const chipPlan = plan.get(chip.id);
     addAsset(chip.image.stagedName, chipPlan?.main);
     for (const [index, file] of (chip.image.files ?? []).entries()) {
+      if (skipRole && file.role === skipRole) continue;
       addAsset(file.stagedName, chipPlan?.files?.[index]?.exportName);
     }
   }
@@ -87,6 +89,19 @@ export function buildPayload(doc: Partial<NoteDoc> | null | undefined, { meta = 
     title: doc?.title ?? "",
     sourceVersion,
     assets,
+  };
+}
+
+/**
+ * Content to copy as an export. The original of an edited image stays out: the export shows what
+ * the note shows, and the original can hold what was pixelated or cropped.
+ */
+export function exportRequestOf(doc: NoteDoc, assetPrefix: string): NoteExportRequest {
+  return {
+    title: doc.title,
+    markdown: serializeToMarkdown(doc, { imagePathPrefix: assetPrefix }).trimEnd(),
+    assetPrefix,
+    assets: collectPayloadAssets(doc, { skipRole: "original" }),
   };
 }
 

@@ -4,6 +4,7 @@
 
 use crate::atomic::FileVersion;
 use crate::codecs::{self, CodecTable};
+use crate::export::{ExportRequest, ExportedNote};
 use crate::locale::{self, Locale};
 use crate::state::{
     AppState, CheckpointAssetInput, CheckpointInput, CloseGuard, JumpedDocument, NewDocument,
@@ -486,6 +487,28 @@ pub async fn clipboard_write_image(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn note_copy_export(
+    app: tauri::AppHandle,
+    state: SharedState<'_>,
+    token: String,
+    request: ExportRequest,
+) -> Result<ExportedNote, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let state = state.inner().clone();
+    blocking(move || {
+        let exported = state.export_note(&token, &request)?;
+        app.clipboard()
+            .write_text(exported.markdown.as_str())
+            .map_err(|error| {
+                let _ = std::fs::remove_dir_all(&exported.folder);
+                format!("no se pudo copiar el texto al portapapeles: {error}")
+            })?;
+        Ok(exported)
+    })
+    .await
 }
 
 #[tauri::command]

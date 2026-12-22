@@ -361,6 +361,17 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("open_url", { url: "https://example.com" });
   });
 
+  it("exports a new note that was never saved", async () => {
+    const { host, invoke } = makeHost();
+    await host.newFile();
+    const assets = [{ stagedName: "00000001-foto.png", exportName: "01-foto.png" }];
+    await host.system.copyAsExport({ title: "Plan", markdown: "![a](x/01-foto.png)", assetPrefix: "x/", assets });
+    expect(invoke).toHaveBeenLastCalledWith("note_copy_export", {
+      token: "doc-1",
+      request: { name: expect.stringMatching(/^Plan \d{8}-\d{6}$/), markdown: "![a](x/01-foto.png)", assetPrefix: "x/", assets },
+    });
+  });
+
   it("lists the fonts of the computer", async () => {
     const { host, invoke } = makeHost();
     await host.system.listFonts();

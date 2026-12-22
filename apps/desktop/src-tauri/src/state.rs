@@ -6,6 +6,7 @@ use crate::atomic::{
     atomic_write_expected, atomic_write_private, check_expected_version, file_version,
     version_from_metadata, FileVersion,
 };
+use crate::export::{self, ExportRequest, ExportedNote};
 use crate::resources::{
     archive_staged_name, check_free_memory_against, default_config_root, default_data_root,
     draft_assets_dir, draft_file, ensure_free_inodes_with, ensure_free_memory_with,
@@ -89,6 +90,7 @@ impl Default for CloseGuard {
 pub struct AppState {
     root: PathBuf,
     config_root: PathBuf,
+    exports_root: PathBuf,
     sessions: Mutex<HashMap<String, Session>>,
     pending_open: Mutex<Vec<String>>,
     picked_paths: Mutex<HashSet<PathBuf>>,
@@ -187,6 +189,7 @@ impl AppState {
         Ok(Self::with_roots(
             root,
             config_root,
+            export::default_exports_root(),
             crate::resources::filesystem_space,
             crate::resources::system_memory,
             system_clock_ms,
@@ -201,12 +204,14 @@ impl AppState {
         C: Fn() -> u64 + Send + Sync + 'static,
     {
         let config_root = root.join("config");
-        Self::with_roots(root, config_root, space, memory, clock)
+        let exports_root = root.join("exports");
+        Self::with_roots(root, config_root, exports_root, space, memory, clock)
     }
 
     fn with_roots<S, M, C>(
         root: PathBuf,
         config_root: PathBuf,
+        exports_root: PathBuf,
         space: S,
         memory: M,
         clock: C,
@@ -219,6 +224,7 @@ impl AppState {
         Self {
             root,
             config_root,
+            exports_root,
             sessions: Mutex::new(HashMap::new()),
             pending_open: Mutex::new(Vec::new()),
             picked_paths: Mutex::new(HashSet::new()),
@@ -720,6 +726,43 @@ impl AppState {
         fs::read(&path).map_err(|error| format!("no se puede leer el adjunto {name}: {error}"))
     }
 
+    /// Writes the content of the editor, saved or not, with the staged files it uses.
+    pub fn export_note(
+        &self,
+        token: &str,
+        request: &ExportRequest,
+    ) -> Result<ExportedNote, String> {
+        if !self
+            .sessions
+            .lock()
+            .map_err(|_| "estado de la aplicación bloqueado".to_string())?
+            .contains_key(token)
+        {
+            return Err("la nota no está abierta".into());
+        }
+        let assets_dir = session_assets_dir(&self.root, token)?;
+        let mut sources = Vec::with_capacity(request.assets.len());
+        let mut needed = request.markdown.len() as u64;
+        for asset in &request.assets {
+            validate_plain_name(&asset.export_name)?;
+            let source = joined_in_dir(&assets_dir, &asset.staged_name)?;
+            let metadata = fs::symlink_metadata(&source)
+                .map_err(|_| format!("no existe el adjunto: {}", asset.staged_name))?;
+            if !metadata.file_type().is_file() {
+                return Err(format!("no es un archivo válido: {}", asset.staged_name));
+            }
+            needed = needed.saturating_add(metadata.len());
+            sources.push(source);
+        }
+        export::ensure_root(&self.exports_root)?;
+        self.ensure_space(&self.exports_root, needed)?;
+        export::write_export(&self.exports_root, request, &sources)
+    }
+
+    pub fn prune_exports(&self) {
+        export::prune(&self.exports_root, std::time::SystemTime::now());
+    }
+
     pub fn discard_staged(&self, token: &str, names: &[String]) -> Result<(), String> {
         {
             let sessions = self
@@ -1195,6 +1238,34 @@ mod tests {
             bytes,
             fs::read(fixture("v3-history/expected.capynote")).unwrap()
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn exports_a_note_that_was_never_saved() {
+        let root = temp_root("export");
+        let state = permissive_state(&root);
+        let token = state.new_document().unwrap().token;
+        let staged = state.stage_asset(&token, "foto.png", b"png").unwrap();
+        let request = |staged_name: &str| ExportRequest {
+            name: "sin-titulo".into(),
+            markdown: "![foto](x/01-foto.png)".into(),
+            asset_prefix: "x/".into(),
+            assets: vec![crate::export::ExportAsset {
+                staged_name: staged_name.into(),
+                export_name: "01-foto.png".into(),
+            }],
+        };
+        let exported = state
+            .export_note(&token, &request(&staged.staged_name))
+            .unwrap();
+        let folder = PathBuf::from(&exported.folder);
+        assert_eq!(fs::read(folder.join("assets/01-foto.png")).unwrap(), b"png");
+        assert!(state.export_note(&token, &request("../secret")).is_err());
+        assert!(state.export_note(&token, &request("missing.png")).is_err());
+        assert!(state
+            .export_note("other", &request(&staged.staged_name))
+            .is_err());
         let _ = fs::remove_dir_all(&root);
     }
 
