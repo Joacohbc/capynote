@@ -505,6 +505,7 @@ export function createClipboardTools({
   return {
     insertFragment,
     insertBlocks,
+    keepCaret,
     onPasteKey,
     onPaste,
     onCopy,

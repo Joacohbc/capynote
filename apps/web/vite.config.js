@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { excalidrawOffline } from "capynote-editor/vite";
 
 const fromRoot = (path) => fileURLToPath(new URL(path, import.meta.url));
 const appSrc = fromRoot("./src/");
@@ -58,7 +59,7 @@ function pwaPlugin(mode) {
         "./index.html",
         "./icon.svg",
         "./manifest.webmanifest",
-        ...Object.keys(bundle).filter((name) => !name.endsWith(".map") && name !== "sw.js"),
+        ...Object.keys(bundle).filter((name) => !name.endsWith(".map") && name !== "sw.js" && !name.includes("Xiaolai")),
       ]
         .map((name) => (name.startsWith("./") ? name : `./${name}`))
         .filter((name, index, list) => list.indexOf(name) === index)
@@ -115,7 +116,7 @@ export default defineConfig(({ mode }) => {
   const single = mode === "single";
   return {
     base: "./",
-    plugins: [packageAlias(), svelte(), pwaPlugin(mode)],
+    plugins: [packageAlias(), excalidrawOffline({ inlineFonts: single }), svelte(), pwaPlugin(mode)],
     resolve: {
       conditions: ["browser"],
     },

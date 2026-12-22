@@ -12,6 +12,7 @@ import { sequence } from "@mermaid-js/diagram-sequence";
 import { state } from "@mermaid-js/diagram-state";
 import { timeline } from "@mermaid-js/diagram-timeline";
 import { createMermaid } from "@mermaid-js/mermaid-base";
+import { diagramPalette } from "@/editor/theme.js";
 import { MAX_CODE_CHARS } from "@/mermaid/source.js";
 
 const DIAGRAMS = [flowchart, sequence, classDiagram, state, er, gantt, pie, mindmap, timeline, gitGraph, journey, quadrant];
@@ -23,10 +24,9 @@ const ready = mermaid.registerPlugins(DIAGRAMS);
 
 /** Reads the editor theme, so a diagram looks like the note it is made in. */
 export function diagramTheme(element) {
-  const style = getComputedStyle(element);
-  const token = (name) => style.getPropertyValue(name).trim();
-  const [background, raised, fg, muted] = ["--cn-bg-card", "--cn-bg-raised", "--cn-fg", "--cn-fg-muted"].map(token);
-  if (!background || !raised || !fg || !muted) return null;
+  const palette = diagramPalette(element);
+  if (!palette) return null;
+  const { background, raised, fg, muted } = palette;
   return {
     background,
     primaryColor: raised,

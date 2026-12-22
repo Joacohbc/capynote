@@ -656,6 +656,36 @@ export function createEditorController({
     root.focus();
   }
 
+  /** Saves the caret before an editor overlay opens and inserts one chip image there if still valid. */
+  function beginChipInsertion() {
+    const saved = saveRange();
+    if (saved) {
+      const caret = clipboard.keepCaret();
+      return {
+        stale: () => caret.stale(),
+        insert: (image) => {
+          if (caret.stale()) return false;
+          caret.restore();
+          return images.insertChipImage(image);
+        },
+        confirmFiles: (files) => confirmThresholds(images.stagedFileWarnings(files, 1)),
+      };
+    }
+    const generation = contentGeneration;
+    const stale = () => readOnly || contentGeneration !== generation;
+    return {
+      stale,
+      insert: (image) => {
+        if (stale()) return false;
+        root.focus();
+        const last = root.lastElementChild;
+        if (last) placeCaretRoot(last, last.childNodes.length);
+        return images.insertChipImage(image);
+      },
+      confirmFiles: (files) => confirmThresholds(images.stagedFileWarnings(files, 1)),
+    };
+  }
+
   // ---- input pipeline ----
 
   function inCode() {
@@ -999,6 +1029,7 @@ export function createEditorController({
     commitCaption,
     removeChip,
     replaceChipImage,
+    beginChipInsertion,
     confirmFiles: (files) => images.confirmFiles(files),
     openChip,
     listAttachments,

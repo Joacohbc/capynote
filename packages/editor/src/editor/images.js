@@ -72,6 +72,26 @@ export function createImageTools({
     return total;
   }
 
+  function insertChips(chips) {
+    record("image");
+    const frag = root.ownerDocument.createDocumentFragment();
+    for (const chip of chips) {
+      const built = makeImageChip({ ...chip, relPath: chip.relPath ?? chip.stagedName });
+      frag.append(chipElement(root.ownerDocument, built, token));
+    }
+    insertFragment(frag);
+    decorate();
+    loadImages();
+    changed(chips.every((chip) => mediaOf(chip.assetName ?? chip.stagedName ?? "") === "image") ? "Imagen" : "Adjunto");
+    return true;
+  }
+
+  /** Inserts one chip image already staged (for example an Excalidraw diagram) at the restored caret. */
+  function insertChipImage(image) {
+    if (isReadOnly() || !image) return false;
+    return insertChips([image]);
+  }
+
   async function insertImages(staged, { skipConfirm = false } = {}) {
     if (isReadOnly() || !staged.length) return false;
     const count = root.querySelectorAll(".nchip").length;
@@ -86,26 +106,19 @@ export function createImageTools({
       },
     );
     if (!skipConfirm && !(await confirmThresholds(warnings))) return false;
-    record("image");
-    const frag = root.ownerDocument.createDocumentFragment();
+    const chips = [];
     for (const s of staged) {
       const dims = s.dims ?? (await urlFor(s.stagedName).catch(() => ({ dims: { width: 0, height: 0 } }))).dims;
-      const chip = makeImageChip({
+      chips.push({
         assetName: s.assetName,
         stagedName: s.stagedName,
-        relPath: s.stagedName,
         width: dims.width,
         height: dims.height,
         sizeBytes: s.sizeBytes,
         media: mediaOf(s.assetName),
       });
-      frag.append(chipElement(root.ownerDocument, chip, token));
     }
-    insertFragment(frag);
-    decorate();
-    loadImages();
-    changed(staged.every((s) => mediaOf(s.assetName) === "image") ? "Imagen" : "Adjunto");
-    return true;
+    return insertChips(chips);
   }
 
   function stagedFileWarnings(files, added = files.length) {
@@ -194,6 +207,7 @@ export function createImageTools({
     urlFor,
     loadImages,
     insertImages,
+    insertChipImage,
     stagedFileWarnings,
     stageFiles,
     stageBlob,

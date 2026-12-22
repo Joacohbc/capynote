@@ -80,6 +80,9 @@
   let annotationBusy = $state(false);
   let mermaidTools = $state.raw(null);
   let diagram = $state.raw(null);
+  let excalidrawTools = $state.raw(null);
+  let sceneSession = $state.raw(null);
+  let sceneBusy = $state(false);
   let noteRoot = $state();
 
   let editorRef = $state(null);
@@ -776,6 +779,52 @@
     }
   }
 
+  async function loadExcalidraw() {
+    excalidrawTools ??= await import("@/excalidraw/index.js");
+    return excalidrawTools;
+  }
+
+  async function drawDiagram() {
+    if (readOnly || sceneSession || sceneBusy) return;
+    const insertion = editorRef?.beginChipInsertion();
+    if (!insertion) return;
+    try {
+      await loadExcalidraw();
+    } catch {
+      return notice(tr("No se pudo abrir el diagrama"));
+    }
+    if (disposed) return;
+    preview = null;
+    player = null;
+    sceneSession = { insertion };
+  }
+
+  function closeScene() {
+    sceneSession = null;
+    editorRef?.focusRoot();
+  }
+
+  async function applyScene(exported) {
+    const session = sceneSession;
+    if (!session) return;
+    if (!exported) return closeScene();
+    if (sceneBusy) return;
+    sceneBusy = true;
+    try {
+      const image = await excalidrawTools.sceneImage(exported, { stageFile, confirmFiles: session.insertion.confirmFiles });
+      if (disposed || !image) return;
+      if (!session.insertion.insert(image)) {
+        notice(tr("No se pudo insertar el diagrama"));
+        return;
+      }
+      if (!disposed) closeScene();
+    } catch {
+      notice(tr("No se pudo guardar el diagrama"));
+    } finally {
+      sceneBusy = false;
+    }
+  }
+
   function onChipActivate(info) {
     preview = null;
     player = info;
@@ -1167,6 +1216,7 @@
     onClearFormatting={() => editorRef?.clearFormatting()}
     onOpenLinkBar={() => editorRef?.openLinkBar()}
     onPickImages={() => editorRef?.pickImages()}
+    onDrawDiagram={drawDiagram}
     onToggleBig={() => { bigImages = !bigImages; }}
     onInsertTable={() => editorRef?.insertTable()}
     onInsertDivider={() => editorRef?.insertDivider()}
@@ -1315,6 +1365,10 @@
 
   {#if diagram}
     <mermaidTools.DiagramEditor code={diagram.code} t={tr} busy={annotationBusy} onDirty={setAnnotationDirty} onApply={applyDiagram} onCancel={cancelDiagram} />
+  {/if}
+
+  {#if sceneSession}
+    <excalidrawTools.SceneEditor t={tr} lang={hostLang} busy={sceneBusy} onApply={applyScene} onCancel={closeScene} />
   {/if}
 
   <WarningsDialog
