@@ -263,4 +263,7 @@ Versiones fijadas en `package.json` de la raíz y `pnpm-lock.yaml`; sus transiti
 | --- | --- | --- | --- |
 | `eslint` | 10.17.0 | MIT | Guardia de `no-undef` y `no-unused-vars` sobre el JS y los `.svelte` del editor, la web y la UI de escritorio |
 | `eslint-plugin-svelte` | 3.24.1 | MIT | Lint de los `.svelte` |
+| `typescript` | 6.0.3 | Apache-2.0 | Tipos del frontend; solo en desarrollo |
+| `svelte-check` | 4.8.1 | MIT | Tipos de los `.svelte` |
+| `typescript-eslint` | 8.76.0 | MIT | Lint de los `.ts` |
 | `globals` | 17.15.0 | MIT | Listas de globales (`browser`, `es2022`) para la config plana de ESLint |

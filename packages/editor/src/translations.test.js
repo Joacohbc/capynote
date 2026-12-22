@@ -5,13 +5,13 @@ import en from "@/locales/en.js";
 
 const REPO = join(import.meta.dirname, "../../..");
 const ROOTS = ["packages/editor/src", "apps/web/src", "apps/desktop/ui"].map((root) => join(REPO, root));
-const SKIPPED = /^(?:node_modules|locales|testing)$|\.test\.js$/;
+const SKIPPED = /^(?:node_modules|locales|testing)$|\.test\.[jt]s$/;
 
 function sources(dir) {
   return readdirSync(dir).filter((name) => !SKIPPED.test(name)).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return sources(path);
-    return /\.(svelte|js)$/.test(name) ? [[relative(REPO, path), readFileSync(path, "utf8")]] : [];
+    return /\.(svelte|js|ts)$/.test(name) ? [[relative(REPO, path), readFileSync(path, "utf8")]] : [];
   });
 }
 

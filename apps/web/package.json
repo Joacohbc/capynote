@@ -8,7 +8,8 @@
     "build": "node scripts/build.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:offline": "node e2e/offline.mjs"
+    "test:offline": "node e2e/offline.mjs",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "dependencies": {
     "capynote-core-wasm": "workspace:*",

@@ -1,7 +1,7 @@
 //! Thin `wasm-bindgen` bindings over `capynote-core`.
 //!
 //! These exports only convert between JS and Rust types; every format rule lives in the core.
-//! JavaScript wrappers in `packages/core-wasm/index.js` check the memory ceilings before calling
+//! JavaScript wrappers in `packages/core-wasm/index.ts` check the memory ceilings before calling
 //! into WASM, pass the pack text fields as separate strings and stringify only small metadata and
 //! threshold snapshots. Binaries always cross as `Uint8Array`.
 

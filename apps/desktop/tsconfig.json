@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": [
+        "./ui/*",
+        "../../packages/editor/src/*"
+      ]
+    }
+  },
+  "include": [
+    "ui"
+  ]
+}

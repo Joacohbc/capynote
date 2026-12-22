@@ -10,7 +10,7 @@ function sources(dir) {
   return readdirSync(dir).filter((name) => name !== "node_modules").flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return sources(path);
-    return /\.(svelte|js)$/.test(name) ? [path] : [];
+    return /\.(svelte|js|ts)$/.test(name) ? [path] : [];
   });
 }
 

@@ -23,6 +23,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Frontend deps | `pnpm install` (root) |
 | Frontend tests | `pnpm test` (one test: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`) |
 | Frontend lint | `pnpm lint` |
+| Frontend types | `pnpm typecheck` |
 | Frontend build | `pnpm build` |
 | Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core`) |
 | Rust clippy | `cargo clippy --workspace --all-targets -- -D warnings` |
