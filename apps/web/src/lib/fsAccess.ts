@@ -1,20 +1,34 @@
 // File System Access API, hidden <input type=file> and Blob download adapters. Browser APIs are
 // injected through `env` so the selection logic is testable without a real DOM.
 import { t } from "capynote-editor";
+import type { PickedFile } from "capynote-editor";
+import type { FilePickerAcceptType, WebEnv, WebFileHandle } from "@/lib/env.ts";
 import { downloadName } from "@/lib/names.ts";
 
-export function notePickerTypes() {
+export interface OpenedFile {
+  path: string;
+  file: File;
+  handle: WebFileHandle | null;
+}
+
+interface ErrorShape {
+  name?: unknown;
+  code?: unknown;
+}
+
+export function notePickerTypes(): FilePickerAcceptType[] {
   return [{
     description: t("Nota capynote"),
     accept: { "application/zip": [".capynote"] },
   }];
 }
 
-function isAbort(error) {
-  return error?.name === "AbortError" || error?.code === 20;
+function isAbort(error: unknown): boolean {
+  return (error as ErrorShape | null | undefined)?.name === "AbortError"
+    || (error as ErrorShape | null | undefined)?.code === 20;
 }
 
-export async function openWithFsa(env) {
+export async function openWithFsa(env: Required<Pick<WebEnv, "showOpenFilePicker">>): Promise<OpenedFile | null> {
   try {
     const handles = await env.showOpenFilePicker({
       multiple: false,
@@ -30,7 +44,11 @@ export async function openWithFsa(env) {
   }
 }
 
-export async function saveWithFsa(env, handle, { path, bytes, suggestedName } = {}) {
+export async function saveWithFsa(
+  env: Required<Pick<WebEnv, "showSaveFilePicker">>,
+  handle: WebFileHandle | null,
+  { path, bytes, suggestedName }: { path?: string; bytes?: Uint8Array; suggestedName?: string } = {},
+): Promise<(WebFileHandle & { cancelled?: undefined }) | { cancelled: true }> {
   const explicitAsNew = typeof suggestedName === "string" && suggestedName.trim().length > 0;
   let target = explicitAsNew ? null : handle;
   if (!target) {
@@ -54,7 +72,7 @@ export async function saveWithFsa(env, handle, { path, bytes, suggestedName } = 
   }
   const writable = await target.createWritable();
   try {
-    await writable.write(bytes);
+    await writable.write(bytes as BlobPart);
     await writable.close();
   } catch (error) {
     await Promise.resolve(writable.abort?.()).catch(() => {});
@@ -63,11 +81,14 @@ export async function saveWithFsa(env, handle, { path, bytes, suggestedName } = 
   return target;
 }
 
-export function saveWithDownload(env, { path, bytes }) {
+export function saveWithDownload(
+  env: WebEnv & Required<Pick<WebEnv, "document" | "Blob">>,
+  { path, bytes }: { path?: string | null; bytes: Uint8Array },
+) {
   const name = downloadName(path);
   const doc = env.document;
   const urlApi = env.URL ?? URL;
-  const blob = new env.Blob([bytes], { type: "application/zip" });
+  const blob = new env.Blob([bytes as BlobPart], { type: "application/zip" });
   const url = urlApi.createObjectURL(blob);
   const anchor = doc.createElement("a");
   anchor.href = url;
@@ -81,10 +102,10 @@ export function saveWithDownload(env, { path, bytes }) {
   return { path: name };
 }
 
-function waitForInput(input, env) {
-  return new Promise((resolve) => {
+function waitForInput(input: HTMLInputElement, env: WebEnv): Promise<File[] | null> {
+  return new Promise<File[] | null>((resolve) => {
     let settled = false;
-    const finish = (files) => {
+    const finish = (files: File[] | null) => {
       if (settled) return;
       settled = true;
       input.removeEventListener("change", onChange);
@@ -103,7 +124,7 @@ function waitForInput(input, env) {
   });
 }
 
-export function openWithInput(env) {
+export function openWithInput(env: Required<Pick<WebEnv, "document">>): Promise<OpenedFile | null> {
   const doc = env.document;
   const input = doc.createElement("input");
   input.type = "file";
@@ -117,12 +138,19 @@ export function openWithInput(env) {
   });
 }
 
-export function pickMediaWithInput(env, options = {}) {
+interface MediaFilter {
+  extensions?: string[];
+}
+
+export function pickMediaWithInput(
+  env: Required<Pick<WebEnv, "document">>,
+  options: Record<string, unknown> = {},
+): Promise<PickedFile[]> {
   const doc = env.document;
   const input = doc.createElement("input");
   input.type = "file";
   input.multiple = options.multiple !== false;
-  const extensions = (options.filters ?? []).flatMap((filter) => filter.extensions ?? []);
+  const extensions = ((options.filters as MediaFilter[] | undefined) ?? []).flatMap((filter) => filter.extensions ?? []);
   const unique = [...new Set(extensions)];
   if (unique.length) input.accept = unique.map((ext) => (ext.startsWith(".") ? ext : `.${ext}`)).join(",");
   input.style.display = "none";

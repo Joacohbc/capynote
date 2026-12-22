@@ -2,8 +2,20 @@
 // format always runs in WASM and the web build never has git history.
 import { createFontLister } from "@/lib/fonts.ts";
 import { checkArchiveSize, limits as wasmLimits } from "capynote-core-wasm";
+import type { MemoryCeilings } from "capynote-core-wasm";
 import { getLang, t } from "capynote-editor";
+import type {
+  ClipboardImage,
+  ConfirmRequest,
+  NoteHost,
+  NoteHostPreferences,
+  PickedFile,
+  SaveRequest,
+  TranslateParams,
+} from "capynote-editor";
 import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.ts";
+import type { Capabilities, FileIoMode } from "@/lib/capabilities.ts";
+import type { WebEnv, WebFileHandle } from "@/lib/env.ts";
 import {
   openWithFsa,
   openWithInput,
@@ -11,10 +23,45 @@ import {
   saveWithDownload,
   saveWithFsa,
 } from "@/lib/fsAccess.ts";
+import type { OpenedFile } from "@/lib/fsAccess.ts";
 import { extensionFromMime, stagedNameFor } from "@/lib/names.ts";
 import { openWebStorage } from "@/lib/storage.ts";
+import type { WebStorage } from "@/lib/storage.ts";
 
-function isAllowedUrl(url) {
+interface StagedRecord {
+  name: string;
+  sizeBytes: number;
+  blob: Blob;
+}
+
+export interface CurrentFile {
+  path: string | null | undefined;
+  hasHandle: boolean;
+}
+
+export interface WebHostOptions {
+  env?: WebEnv;
+  initialFile?: OpenedFile | null;
+  onNotice?: (message: string) => void;
+  onFileChange?: (file: CurrentFile) => void;
+  getLimits?: () => MemoryCeilings;
+  checkSize?: (byteLength: number, limits: MemoryCeilings) => void;
+  storage?: WebStorage | null;
+  preferences?: NoteHostPreferences | null;
+}
+
+export interface WebHost extends NoteHost {
+  capabilities: Capabilities;
+  ioMode: FileIoMode;
+  getCurrentFile(): CurrentFile;
+  dispose(): Promise<void>;
+}
+
+type ClipboardWriteEnv = Required<Pick<WebEnv, "navigator" | "ClipboardItem">> & {
+  navigator: { clipboard: { write(data: ClipboardItem[]): Promise<void> } };
+};
+
+function isAllowedUrl(url: string) {
   try {
     const parsed = new URL(String(url));
     return ["http:", "https:", "mailto:"].includes(parsed.protocol);
@@ -23,24 +70,24 @@ function isAllowedUrl(url) {
   }
 }
 
-function isBlob(value) {
+function isBlob(value: unknown): value is Blob {
   return Boolean(value)
     && typeof value === "object"
-    && typeof value.slice === "function"
-    && typeof value.arrayBuffer === "function"
-    && typeof value.size === "number";
+    && typeof (value as Partial<Blob>).slice === "function"
+    && typeof (value as Partial<Blob>).arrayBuffer === "function"
+    && typeof (value as Partial<Blob>).size === "number";
 }
 
-function toBlob(env, { bytes, blob }) {
+function toBlob(env: WebEnv, { bytes, blob }: { bytes?: Uint8Array; blob?: Blob }): Blob {
   if (isBlob(blob)) return blob;
   const BlobCtor = env.Blob ?? Blob;
-  return new BlobCtor([bytes ?? new Uint8Array()]);
+  return new BlobCtor([bytes as BlobPart ?? new Uint8Array()]);
 }
 
-export async function chooseNoteFile({ env = globalThis } = {}) {
+export async function chooseNoteFile({ env = globalThis }: { env?: WebEnv } = {}): Promise<OpenedFile | null> {
   const capabilities = detectCapabilities(env);
-  if (selectFileIoMode(capabilities) === "fsa") return openWithFsa(env);
-  return openWithInput(env);
+  if (selectFileIoMode(capabilities) === "fsa") return openWithFsa(env as Required<Pick<WebEnv, "showOpenFilePicker">>);
+  return openWithInput(env as Required<Pick<WebEnv, "document">>);
 }
 
 export function createWebHost({
@@ -52,24 +99,24 @@ export function createWebHost({
   checkSize = checkArchiveSize,
   storage = null,
   preferences = null,
-} = {}) {
+}: WebHostOptions = {}): WebHost {
   const capabilities = detectCapabilities(env);
   const ioMode = selectFileIoMode(capabilities);
   const urlApi = env.URL ?? URL;
   const storagePromise = storage ? Promise.resolve(storage) : openWebStorage(env, capabilities);
-  const stagedRecords = new Map();
-  const urls = new Map();
-  let stagedKeys = [];
+  const stagedRecords = new Map<string, StagedRecord>();
+  const urls = new Map<string, string>();
+  let stagedKeys: string[] = [];
   let seq = 0;
-  let fileHandle = initialFile?.handle ?? null;
-  let sourceFile = initialFile?.file ?? null;
-  let currentPath = initialFile?.path ?? null;
+  let fileHandle: WebFileHandle | null = initialFile?.handle ?? null;
+  let sourceFile: File | null = initialFile?.file ?? null;
+  let currentPath: string | null | undefined = initialFile?.path ?? null;
 
-  function notice(message) {
+  function notice(message: string) {
     onNotice(String(message));
   }
 
-  function getCurrentFile() {
+  function getCurrentFile(): CurrentFile {
     return { path: currentPath, hasHandle: Boolean(fileHandle) };
   }
 
@@ -77,11 +124,11 @@ export function createWebHost({
     onFileChange(getCurrentFile());
   }
 
-  function systemConfirm(request) {
+  function systemConfirm(request: ConfirmRequest) {
     return Promise.resolve(Boolean(env.confirm?.(request?.message ?? "")));
   }
 
-  async function clipboardReadImage() {
+  async function clipboardReadImage(): Promise<ClipboardImage | null> {
     if (!capabilities.clipboardImage) return null;
     const clipboard = env.navigator?.clipboard;
     if (!clipboard?.read) return null;
@@ -105,19 +152,19 @@ export function createWebHost({
   }
 
   // `write` must be called before any await: browsers tie it to the user's click.
-  function clipboardWriteImage(image) {
+  function clipboardWriteImage(image: Uint8Array | Blob | Promise<Blob>): Promise<void> {
     if (!capabilities.clipboardImageWrite) return Promise.reject(new Error(t("no se pueden copiar imágenes al portapapeles")));
-    const data = image instanceof Uint8Array ? new Blob([image], { type: "image/png" }) : image;
-    return env.navigator.clipboard.write([new env.ClipboardItem({ "image/png": data })]);
+    const data = image instanceof Uint8Array ? new Blob([image as BlobPart], { type: "image/png" }) : image;
+    return (env as ClipboardWriteEnv).navigator.clipboard.write([new (env as ClipboardWriteEnv).ClipboardItem({ "image/png": data })]);
   }
 
-  async function readClipboardText() {
+  async function readClipboardText(): Promise<string> {
     const clipboard = env.navigator?.clipboard;
     if (!clipboard?.readText) throw new Error(t("no se puede leer el texto del portapapeles"));
     return clipboard.readText();
   }
 
-  async function writeClipboardText(text) {
+  async function writeClipboardText(text: string) {
     const clipboard = env.navigator?.clipboard;
     if (!clipboard?.writeText) return;
     try {
@@ -127,7 +174,7 @@ export function createWebHost({
     }
   }
 
-  const host = {
+  const host: WebHost = {
     capabilities,
     ioMode,
     getCurrentFile,
@@ -143,9 +190,13 @@ export function createWebHost({
         notifyFileChange();
         return { path, bytes };
       },
-      async saveFile({ path, bytes, suggestedName }) {
+      async saveFile({ path, bytes, suggestedName }: SaveRequest) {
         if (ioMode === "fsa") {
-          const target = await saveWithFsa(env, fileHandle, { path, bytes, suggestedName });
+          const target = await saveWithFsa(
+            env as Required<Pick<WebEnv, "showSaveFilePicker">>,
+            fileHandle,
+            { path, bytes, suggestedName },
+          );
           if (!target || target.cancelled) return { cancelled: true };
           fileHandle = target;
           const savedPath = target.name || path || suggestedName;
@@ -153,12 +204,15 @@ export function createWebHost({
           notifyFileChange();
           return { path: savedPath };
         }
-        const saved = saveWithDownload(env, { path: path ?? suggestedName, bytes });
+        const saved = saveWithDownload(
+          env as WebEnv & Required<Pick<WebEnv, "document" | "Blob">>,
+          { path: path ?? suggestedName, bytes },
+        );
         if (saved?.path) currentPath = saved.path;
         notifyFileChange();
         return saved;
       },
-      async stageAsset({ name, bytes, blob }) {
+      async stageAsset({ name, bytes, blob }: PickedFile) {
         const data = toBlob(env, { bytes, blob });
         seq += 1;
         const stagedName = stagedNameFor(seq, name);
@@ -168,7 +222,7 @@ export function createWebHost({
         stagedRecords.set(stagedName, { name, sizeBytes: data.size, blob: data });
         return { stagedName, sizeBytes: data.size };
       },
-      async readAsset(stagedName) {
+      async readAsset(stagedName: string) {
         const record = stagedRecords.get(stagedName);
         let blob = record?.blob ?? null;
         if (!blob) {
@@ -178,7 +232,7 @@ export function createWebHost({
         if (!blob) throw new Error(t("no se encontró {name}", { name: stagedName }));
         return new Uint8Array(await blob.arrayBuffer());
       },
-      async headOf(stagedName, maxBytes = 65536) {
+      async headOf(stagedName: string, maxBytes = 65536) {
         const record = stagedRecords.get(stagedName);
         let blob = record?.blob ?? null;
         if (!blob) {
@@ -189,8 +243,8 @@ export function createWebHost({
         const head = blob.slice(0, Math.max(0, Number(maxBytes) || 0));
         return new Uint8Array(await head.arrayBuffer());
       },
-      async urlFor(stagedName) {
-        if (urls.has(stagedName)) return urls.get(stagedName);
+      async urlFor(stagedName: string) {
+        if (urls.has(stagedName)) return urls.get(stagedName) as string;
         const record = stagedRecords.get(stagedName);
         let blob = record?.blob ?? null;
         if (!blob) {
@@ -202,8 +256,8 @@ export function createWebHost({
         urls.set(stagedName, url);
         return url;
       },
-      async pickFile(options = {}) {
-        return pickMediaWithInput(env, options);
+      async pickFile(options: Record<string, unknown> = {}) {
+        return pickMediaWithInput(env as Required<Pick<WebEnv, "document">>, options);
       },
     },
     system: {
@@ -213,14 +267,14 @@ export function createWebHost({
         readImage: clipboardReadImage,
         writeImage: clipboardWriteImage,
       },
-      t: (text, params) => t(text, params),
+      t: (text: string, params?: TranslateParams) => t(text, params),
       get lang() {
         return getLang();
       },
       notice,
       confirm: systemConfirm,
       listFonts: createFontLister(env),
-      openUrl(url) {
+      openUrl(url: string) {
         if (!isAllowedUrl(url)) return;
         const open = env.open ?? env.window?.open ?? globalThis.open;
         if (typeof open !== "function") return;
@@ -235,7 +289,7 @@ export function createWebHost({
     },
     ...(preferences ? { preferences } : {}),
     // NoteEditor also accepts top-level aliases for hosts that expose the contract at the root.
-    t: (text, params) => t(text, params),
+    t: (text: string, params?: TranslateParams) => t(text, params),
     notice,
     confirm: systemConfirm,
     features: {

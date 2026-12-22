@@ -1,28 +1,37 @@
-<script>
+<script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { IconButton, NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, t } from "capynote-editor";
+  import type { Core, NoteEditorInstance, NoteHostPreferences, TranslateParams } from "capynote-editor";
   import { createFontLister } from "@/lib/fonts.ts";
+  import type { WebEnv } from "@/lib/env.ts";
+  import type { OpenedFile } from "@/lib/fsAccess.ts";
   import { chooseNoteFile, createWebHost } from "@/lib/webHost.ts";
+  import type { CurrentFile, WebHost } from "@/lib/webHost.ts";
 
-  let { env = globalThis, preferences = null } = $props();
+  interface Props {
+    env?: WebEnv;
+    preferences?: NoteHostPreferences | null;
+  }
+
+  let { env = globalThis, preferences = null }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const shortcuts = createShortcuts(preferences);
 
-  let host = $state(null);
-  let editorCore = $state(null);
-  let editor = $state(null);
+  let host = $state<WebHost | null>(null);
+  let editorCore = $state<Core | undefined>(undefined);
+  let editor = $state<NoteEditorInstance | null>(null);
   let dirty = $state(false);
-  let currentFile = $state({ path: null, hasHandle: false });
+  let currentFile = $state<CurrentFile>({ path: null, hasHandle: false });
   let notice = $state("");
   let error = $state("");
   let busy = $state(false);
   let showPreferences = $state(false);
 
-  const tr = (text, params = null) => t(text, params);
+  const tr = (text: string, params: TranslateParams = null): string => t(text, params);
 
-  function inlineWasmBytes() {
-    const el = env.document?.getElementById("capynote-wasm");
+  function inlineWasmBytes(): Uint8Array | null {
+    const el = env.document?.getElementById("capynote-wasm") as HTMLTemplateElement | null;
     const raw = (el?.content?.textContent ?? el?.textContent ?? "").trim();
     if (!raw) return null;
     const binary = atob(raw.replace(/\s+/g, ""));
@@ -31,34 +40,34 @@
     return bytes;
   }
 
-  function coreForBuild() {
+  function coreForBuild(): Core {
     if (!env.document?.getElementById("capynote-wasm")) return defaultCore;
-    let bytes = null;
+    let bytes: Uint8Array | null = null;
     return {
       ...defaultCore,
       init: () => {
         bytes ??= inlineWasmBytes();
-        return initCore(bytes);
+        return initCore(bytes as Parameters<typeof initCore>[0]);
       },
     };
   }
 
-  function closeHost() {
+  function closeHost(): void {
     host?.dispose?.();
     host = null;
-    editorCore = null;
+    editorCore = undefined;
     editor = null;
     dirty = false;
     currentFile = { path: null, hasHandle: false };
     notice = "";
   }
 
-  function discardCurrent() {
+  function discardCurrent(): boolean {
     if (!host || !dirty) return true;
     return env.confirm?.(tr("¿Cerrar la nota actual sin guardar los cambios?")) ?? true;
   }
 
-  function startWith(fileInfo) {
+  function startWith(fileInfo: OpenedFile | null): void {
     closeHost();
     editorCore = coreForBuild();
     error = "";
@@ -80,7 +89,7 @@
     });
   }
 
-  async function openNote() {
+  async function openNote(): Promise<void> {
     if (busy) return;
     if (!discardCurrent()) return;
     busy = true;
@@ -89,18 +98,18 @@
       const picked = await chooseNoteFile({ env });
       if (picked) startWith(picked);
     } catch (err) {
-      error = String(err?.message ?? err);
+      error = String((err as { message?: unknown } | null | undefined)?.message ?? err);
     } finally {
       busy = false;
     }
   }
 
-  function newNote() {
+  function newNote(): void {
     if (!discardCurrent()) return;
     startWith(null);
   }
 
-  function saveHint(hasHandle) {
+  function saveHint(hasHandle: boolean): string {
     const keys = shortcuts.label("save");
     if (!keys) {
       return hasHandle ? tr("Guardar escribe en este archivo.") : tr("Guardar descarga una copia.");
@@ -108,7 +117,7 @@
     return hasHandle ? tr("{keys} guarda en este archivo.", { keys }) : tr("{keys} descarga una copia.", { keys });
   }
 
-  function onKeydown(event) {
+  function onKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented) return;
     const action = shortcuts.actionFor(event);
     if (action === "save") {
@@ -140,7 +149,7 @@
     }
   }
 
-  function onBeforeUnload(event) {
+  function onBeforeUnload(event: BeforeUnloadEvent): void {
     if (!dirty) return;
     event.preventDefault();
     event.returnValue = "";
