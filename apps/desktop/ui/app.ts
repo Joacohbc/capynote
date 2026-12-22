@@ -16,6 +16,8 @@ import type {
 } from "capynote-editor";
 import type { DesktopHost } from "@/desktopHost.ts";
 import type { UpdateInfo } from "@/commands.ts";
+import { createTitleBar } from "@/titleBar.ts";
+import type { TitleBar } from "@/titleBar.ts";
 import "@/style.css";
 
 export type DesktopAppHost = NoteHost
@@ -59,6 +61,13 @@ export function applySystemLang(nav: { language?: string } | null = globalThis.n
   return next;
 }
 
+function noteNameFromPath(path: string | null | undefined): string | null {
+  if (!path) return null;
+  const base = path.split(/[\\/]/).filter(Boolean).pop() ?? "";
+  if (!base) return null;
+  return base.replace(/\.capynote$/i, "");
+}
+
 /**
  * Creates the desktop application shell around the shared editor.
  *
@@ -99,6 +108,8 @@ export function createDesktopApp({
   let stopLanguage: (() => void) | null = null;
   let stopFonts: (() => void) | null = null;
   let stopTheme: (() => void) | null = null;
+  let stopWindow: (() => void) | null = null;
+  let titleBar: TitleBar | null = null;
   const systemLang = host.lang ?? host.system?.lang ?? getLang();
   const shortcuts = createShortcuts(host.preferences);
 
@@ -134,7 +145,17 @@ export function createDesktopApp({
   updateBanner.append(updateText, updateActions, updateDismiss);
   const editorRoot = document.createElement("div");
   editorRoot.className = "app-editor";
-  shell.append(notice, updateBanner, editorRoot);
+  if (host.window) {
+    titleBar = createTitleBar({
+      platform: host.platform ?? "unknown",
+      controls: host.window,
+      t: tr,
+      onClose: () => { void handleCloseRequested(); },
+    });
+    shell.append(titleBar.element, notice, updateBanner, editorRoot);
+  } else {
+    shell.append(notice, updateBanner, editorRoot);
+  }
   target.replaceChildren(shell);
 
   function notify(message: unknown): void {
@@ -216,6 +237,13 @@ export function createDesktopApp({
           if (blank) return null;
           return baseBytes.openFile ? baseBytes.openFile() : null;
         },
+        async saveFile(file) {
+          const result = await baseBytes.saveFile(file);
+          if (result && !result.cancelled && result.path) {
+            titleBar?.setNote(noteNameFromPath(result.path));
+          }
+          return result;
+        },
       },
     };
   }
@@ -231,6 +259,7 @@ export function createDesktopApp({
     }
     editorRoot.replaceChildren();
     dirty = false;
+    titleBar?.setDirty(false);
   }
 
   async function renderEditor(wrappedHost: NoteHost): Promise<void> {
@@ -238,24 +267,31 @@ export function createDesktopApp({
     if (editor) await unmountEditor({ discard: true });
     editorRoot.replaceChildren();
     dirty = false;
+    titleBar?.setDirty(false);
     editor = mount(NoteEditor, {
       target: editorRoot,
       props: {
         host: wrappedHost,
         core,
         clock,
-        onDirtyChange: (value) => { dirty = Boolean(value); },
+        onDirtyChange: (value) => {
+          const next = Boolean(value);
+          dirty = next;
+          titleBar?.setDirty(next);
+        },
       },
     });
   }
 
   async function showOpened(opened: NoteFile): Promise<void> {
     notify("");
+    titleBar?.setNote(noteNameFromPath(opened.path));
     await renderEditor(hostFor(opened, false));
   }
 
   async function startBlank(): Promise<void> {
     notify("");
+    titleBar?.setNote(null);
     await renderEditor(hostFor(null, true));
   }
 
@@ -267,6 +303,7 @@ export function createDesktopApp({
       if (opened) await showOpened(opened);
       else if (!started) await startBlank();
     } catch (error) {
+      titleBar?.setNote(null);
       notify((error as { message?: unknown })?.message ?? error);
       if (!started) await startBlank();
     }
@@ -450,6 +487,7 @@ export function createDesktopApp({
 
   async function onLanguage(lang: Language): Promise<void> {
     renderUpdate();
+    titleBar?.refreshLabels();
     try {
       const accelerators = menuAccelerators(host.preferences?.get("shortcuts") ?? null);
       await host.setLocale?.(lang, accelerators);
@@ -483,6 +521,12 @@ export function createDesktopApp({
     stopOpen = host.onOpenFile?.((path) => { void openPath(path); }) ?? null;
     stopMenu = host.onMenuAction?.((action) => { void runMenuAction(action); }) ?? null;
     stopClose = host.onCloseRequested?.(() => { void handleCloseRequested(); }) ?? null;
+    stopWindow = host.window?.onState((state) => { titleBar?.setState(state); }) ?? null;
+    if (host.window) {
+      void host.window.state()
+        .then((state) => { if (!disposed) titleBar?.setState(state); })
+        .catch(() => {});
+    }
     windowObject?.addEventListener("keydown", onKeyDown);
     windowObject?.addEventListener("beforeunload", onBeforeUnload);
     scheduleUpdateChecks();
@@ -504,6 +548,10 @@ export function createDesktopApp({
     stopOpen?.();
     stopMenu?.();
     stopClose?.();
+    stopWindow?.();
+    stopWindow = null;
+    titleBar?.dispose();
+    titleBar = null;
     windowObject?.removeEventListener("keydown", onKeyDown);
     windowObject?.removeEventListener("beforeunload", onBeforeUnload);
     const current = editor;

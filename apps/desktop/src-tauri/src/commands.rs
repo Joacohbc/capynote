@@ -664,6 +664,40 @@ pub fn window_close(app: tauri::AppHandle, guard: State<'_, CloseGuard>) -> Resu
     }
 }
 
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowState {
+    pub maximized: bool,
+    pub fullscreen: bool,
+}
+
+#[tauri::command]
+pub fn window_drag(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.start_dragging().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn window_minimize(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.minimize().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn window_toggle_maximize(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.is_maximized().map_err(|error| error.to_string())? {
+        window.unmaximize().map_err(|error| error.to_string())
+    } else {
+        window.maximize().map_err(|error| error.to_string())
+    }
+}
+
+#[tauri::command]
+pub fn window_state(window: tauri::WebviewWindow) -> Result<WindowState, String> {
+    Ok(WindowState {
+        maximized: window.is_maximized().map_err(|error| error.to_string())?,
+        fullscreen: window.is_fullscreen().map_err(|error| error.to_string())?,
+    })
+}
+
 /// Resolves the path of a `.capynote` file passed on the command line (file association).
 pub fn initial_open_paths(args: impl Iterator<Item = String>) -> Vec<String> {
     let mut paths = Vec::new();

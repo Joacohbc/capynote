@@ -45,6 +45,7 @@ import type {
   StagedAssetRef,
   StagedFile,
   UpdateInfo,
+  WindowState,
 } from "@/commands.ts";
 
 export type DesktopInvoke = (
@@ -57,6 +58,7 @@ export interface DesktopEventPayloads {
   "open-file": string;
   "menu-action": string;
   "close-requested": null;
+  "window-state": unknown;
 }
 
 export type DesktopListen = <Name extends keyof DesktopEventPayloads>(
@@ -134,6 +136,14 @@ export interface DesktopHostHistory extends Omit<NoteHostHistory, "checkpoint"> 
   ): Promise<HistoryStatus>;
 }
 
+export interface DesktopHostWindow {
+  drag(): Promise<void>;
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  state(): Promise<WindowState>;
+  onState(handler: (state: WindowState) => void): () => void;
+}
+
 export interface DesktopHost extends NoteHost {
   name: "desktop";
   platform: Platform;
@@ -170,6 +180,7 @@ export interface DesktopHost extends NoteHost {
   onMenuAction(handler: (action: string) => void): () => void;
   onCloseRequested(handler: () => void): () => void;
   closeWindow(): Promise<void>;
+  window: DesktopHostWindow;
   openUrl(url: string): Promise<void>;
   checkUpdate(): Promise<UpdateInfo>;
   installUpdate(): Promise<InstalledUpdate>;
@@ -242,6 +253,16 @@ export async function rgbaToPng(body: Uint8Array, doc: Document = globalThis.doc
 
 function baseName(path: string | null | undefined): string {
   return String(path ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+}
+
+function parseWindowState(value: unknown): WindowState {
+  const source = value && typeof value === "object"
+    ? value as { maximized?: unknown; fullscreen?: unknown }
+    : null;
+  return {
+    maximized: source?.maximized === true,
+    fullscreen: source?.fullscreen === true,
+  };
 }
 
 function safeStageName(name: string | null | undefined): string {
@@ -555,9 +576,40 @@ export function createDesktopHost({
     };
   }
 
+  function onWindowState(handler: (state: WindowState) => void): () => void {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    Promise.resolve(listen("window-state", (event) => handler(parseWindowState(event.payload))))
+      .then((stop) => {
+        if (disposed) stop?.();
+        else unlisten = stop;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }
+
   async function closeWindow(): Promise<void> {
     await invoke("window_close");
   }
+
+  const windowHost: DesktopHostWindow = {
+    async drag() {
+      await invoke("window_drag");
+    },
+    async minimize() {
+      await invoke("window_minimize");
+    },
+    async toggleMaximize() {
+      await invoke("window_toggle_maximize");
+    },
+    async state() {
+      return parseWindowState(await invoke("window_state"));
+    },
+    onState: onWindowState,
+  };
 
   async function checkUpdate(): Promise<UpdateInfo> {
     return invoke("update_check");
@@ -779,6 +831,7 @@ export function createDesktopHost({
     onMenuAction,
     onCloseRequested,
     closeWindow,
+    window: windowHost,
     openUrl: (url: string) => system.openUrl(url),
     checkUpdate,
     installUpdate,

@@ -26,6 +26,11 @@ export interface FileVersion {
   hash: string;
 }
 
+export interface WindowState {
+  maximized: boolean;
+  fullscreen: boolean;
+}
+
 export interface NewDocument {
   token: string;
 }
@@ -122,6 +127,10 @@ export interface Commands {
   preferences_read: string | null;
   preferences_write: void;
   window_close: void;
+  window_drag: void;
+  window_minimize: void;
+  window_toggle_maximize: void;
+  window_state: WindowState;
   update_check: UpdateInfo;
   update_install: InstalledUpdate;
   app_restart: void;
