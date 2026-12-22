@@ -1,4 +1,7 @@
-use capynote_history::{checkpoint, export_bundle, history_needs, import_bundle, status, CheckpointFiles, ObjectId, Repository};
+use capynote_history::{
+    checkpoint, export_bundle, history_needs, import_bundle, status, CheckpointFiles, ObjectId,
+    Repository,
+};
 use gix_hash::Kind as HashKind;
 use gix_object::Kind as ObjectKind;
 use gix_pack::data::entry::Header;
@@ -6,7 +9,8 @@ use std::time::Instant;
 
 fn deflate(data: &[u8]) -> Vec<u8> {
     use std::io::Write as _;
-    let mut encoder = gix_zlib::stream::deflate::Write::new(Vec::new(), gix_zlib::Compression::DEFAULT);
+    let mut encoder =
+        gix_zlib::stream::deflate::Write::new(Vec::new(), gix_zlib::Compression::DEFAULT);
     encoder.write_all(data).unwrap();
     encoder.flush().unwrap();
     encoder.into_inner()
@@ -92,7 +96,11 @@ fn valid_history_entries() -> (Vec<(Header, u64, Vec<u8>)>, ObjectId) {
     let note_oid = object_id(ObjectKind::Blob, &note);
     let doc_oid = object_id(ObjectKind::Blob, &doc);
     let meta_oid = object_id(ObjectKind::Blob, &meta);
-    let tree = tree_bytes(&[("note.md", note_oid), ("doc.json", doc_oid), ("meta.json", meta_oid)]);
+    let tree = tree_bytes(&[
+        ("note.md", note_oid),
+        ("doc.json", doc_oid),
+        ("meta.json", meta_oid),
+    ]);
     let tree_oid = object_id(ObjectKind::Tree, &tree);
     let commit = commit_bytes(&tree_oid, None, "history");
     let commit_oid = object_id(ObjectKind::Commit, &commit);
@@ -120,7 +128,8 @@ fn base_pack(objects: &[(ObjectKind, Vec<u8>)]) -> Vec<u8> {
 fn bundle_with_pack(main: ObjectId, tip: ObjectId, pack: &[u8]) -> Vec<u8> {
     let main_hex = main.to_hex().to_string();
     let tip_hex = tip.to_hex().to_string();
-    let header = format!("{main_hex} HEAD\n{main_hex} refs/heads/main\n{tip_hex} refs/capy/tip\n\n");
+    let header =
+        format!("{main_hex} HEAD\n{main_hex} refs/heads/main\n{tip_hex} refs/capy/tip\n\n");
     let mut out = b"# v2 git bundle\n".to_vec();
     out.extend_from_slice(header.as_bytes());
     out.extend_from_slice(pack);
@@ -177,7 +186,10 @@ fn truncated_pack_and_bad_trailer_give_spanish_errors() {
     let bundle = sample_bundle();
     for cut in [1usize, bundle.len() / 2, bundle.len() - 1] {
         let error = import_bundle(&bundle[..bundle.len() - cut], u64::MAX).unwrap_err();
-        assert!(error.contains("historial") || error.contains("bundle"), "{error}");
+        assert!(
+            error.contains("historial") || error.contains("bundle"),
+            "{error}"
+        );
         assert!(history_needs(&bundle[..bundle.len() - cut]).is_err());
     }
     let mut wrong = bundle.clone();
@@ -195,11 +207,18 @@ fn delta_out_of_bounds_and_cycle_give_spanish_errors() {
     let delta = vec![5, 2, 0x91, 10, 1];
     let pack = raw_pack(&[
         (Header::Blob, 5, b"hello".to_vec()),
-        (Header::RefDelta { base_id: base_oid }, delta.len() as u64, delta),
+        (
+            Header::RefDelta { base_id: base_oid },
+            delta.len() as u64,
+            delta,
+        ),
     ]);
     let out_of_bounds = bundle_with_pack(missing, missing, &pack);
     let error = import_bundle(&out_of_bounds, u64::MAX).unwrap_err();
-    assert!(error.contains("delta") && (error.contains("rango") || error.contains("inválido")), "{error}");
+    assert!(
+        error.contains("delta") && (error.contains("rango") || error.contains("inválido")),
+        "{error}"
+    );
 
     let x = b"aaaa";
     let y = b"bbbbb";
@@ -210,12 +229,23 @@ fn delta_out_of_bounds_and_cycle_give_spanish_errors() {
     let mut delta_b = vec![x.len() as u8, y.len() as u8, y.len() as u8];
     delta_b.extend_from_slice(y);
     let cycle = raw_pack(&[
-        (Header::RefDelta { base_id: oid_y }, delta_a.len() as u64, delta_a),
-        (Header::RefDelta { base_id: oid_x }, delta_b.len() as u64, delta_b),
+        (
+            Header::RefDelta { base_id: oid_y },
+            delta_a.len() as u64,
+            delta_a,
+        ),
+        (
+            Header::RefDelta { base_id: oid_x },
+            delta_b.len() as u64,
+            delta_b,
+        ),
     ]);
     let cycle_bundle = bundle_with_pack(missing, missing, &cycle);
     let error = import_bundle(&cycle_bundle, u64::MAX).unwrap_err();
-    assert!(error.contains("delta") && error.contains("ciclo"), "{error}");
+    assert!(
+        error.contains("delta") && error.contains("ciclo"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -229,7 +259,9 @@ fn delta_chain_longer_than_fifty_is_rejected() {
         let mut delta = vec![previous.len() as u8, length as u8, length as u8];
         delta.extend_from_slice(&target);
         entries.push((
-            Header::RefDelta { base_id: previous_oid },
+            Header::RefDelta {
+                base_id: previous_oid,
+            },
             delta.len() as u64,
             delta,
         ));
@@ -239,7 +271,10 @@ fn delta_chain_longer_than_fifty_is_rejected() {
     let pack = raw_pack(&entries);
     let bundle = bundle_with_pack(missing, missing, &pack);
     let error = import_bundle(&bundle, u64::MAX).unwrap_err();
-    assert!(error.contains("deltas") && error.contains("profunda"), "{error}");
+    assert!(
+        error.contains("deltas") && error.contains("profunda"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -249,7 +284,10 @@ fn huge_declared_size_and_memory_budget_are_rejected_before_materializing() {
     let bundle = bundle_with_pack(missing, missing, &huge);
     let started = Instant::now();
     let error = import_bundle(&bundle, 1024 * 1024).unwrap_err();
-    assert!(error.contains("tamaño") || error.contains("memoria"), "{error}");
+    assert!(
+        error.contains("tamaño") || error.contains("memoria"),
+        "{error}"
+    );
     assert!(history_needs(&bundle).is_err());
     assert!(started.elapsed().as_secs() < 2);
 
@@ -259,19 +297,28 @@ fn huge_declared_size_and_memory_budget_are_rejected_before_materializing() {
     let error = import_bundle(&valid, budget_below_total).unwrap_err();
     assert!(error.contains("memoria"), "{error}");
     let error = import_bundle(&valid, 1).unwrap_err();
-    assert!(error.contains("tamaño") || error.contains("memoria"), "{error}");
+    assert!(
+        error.contains("tamaño") || error.contains("memoria"),
+        "{error}"
+    );
 }
 
 type TestCommit = (Vec<u8>, Vec<(ObjectKind, Vec<u8>)>, ObjectId);
 
-fn commit_with_tree(tree_entries: Vec<(&str, ObjectId)>, extra_blobs: Vec<(&str, Vec<u8>)>) -> TestCommit {
+fn commit_with_tree(
+    tree_entries: Vec<(&str, ObjectId)>,
+    extra_blobs: Vec<(&str, Vec<u8>)>,
+) -> TestCommit {
     let tree = tree_bytes(&tree_entries);
     let tree_oid = object_id(ObjectKind::Tree, &tree);
     let commit = commit_bytes(&tree_oid, None, "history");
     let commit_oid = object_id(ObjectKind::Commit, &commit);
     let mut objects = vec![
         (ObjectKind::Blob, b"uno\n".to_vec()),
-        (ObjectKind::Blob, br#"{"version":3,"title":"T","blocks":[]}"#.to_vec()),
+        (
+            ObjectKind::Blob,
+            br#"{"version":3,"title":"T","blocks":[]}"#.to_vec(),
+        ),
         (ObjectKind::Blob, br#"{"title":"T","version":3}"#.to_vec()),
     ];
     for (_, bytes) in extra_blobs {
@@ -286,7 +333,10 @@ fn commit_with_tree(tree_entries: Vec<(&str, ObjectId)>, extra_blobs: Vec<(&str,
 #[test]
 fn wrong_tree_shape_sort_order_and_duplicates_are_rejected() {
     let note = object_id(ObjectKind::Blob, b"uno\n");
-    let doc = object_id(ObjectKind::Blob, br#"{"version":3,"title":"T","blocks":[]}"#);
+    let doc = object_id(
+        ObjectKind::Blob,
+        br#"{"version":3,"title":"T","blocks":[]}"#,
+    );
     let meta = object_id(ObjectKind::Blob, br#"{"title":"T","version":3}"#);
     let attr = object_id(ObjectKind::Blob, b"* ident\n");
     let (pack, _, commit_oid) = commit_with_tree(
@@ -314,7 +364,10 @@ fn wrong_tree_shape_sort_order_and_duplicates_are_rejected() {
     let commit_oid = object_id(ObjectKind::Commit, &commit);
     let objects = vec![
         (ObjectKind::Blob, b"uno\n".to_vec()),
-        (ObjectKind::Blob, br#"{"version":3,"title":"T","blocks":[]}"#.to_vec()),
+        (
+            ObjectKind::Blob,
+            br#"{"version":3,"title":"T","blocks":[]}"#.to_vec(),
+        ),
         (ObjectKind::Blob, br#"{"title":"T","version":3}"#.to_vec()),
         (ObjectKind::Tree, raw_tree),
         (ObjectKind::Commit, commit),
@@ -322,7 +375,10 @@ fn wrong_tree_shape_sort_order_and_duplicates_are_rejected() {
     let pack = base_pack(&objects);
     let bundle = bundle_with_pack(commit_oid, commit_oid, &pack);
     let error = import_bundle(&bundle, u64::MAX).unwrap_err();
-    assert!(error.contains("orden") || error.contains("historial inválido"), "{error}");
+    assert!(
+        error.contains("orden") || error.contains("historial inválido"),
+        "{error}"
+    );
 
     let mut duplicate_tree = Vec::new();
     duplicate_tree.extend_from_slice(b"100644 doc.json\0");
@@ -338,7 +394,10 @@ fn wrong_tree_shape_sort_order_and_duplicates_are_rejected() {
     let commit_oid = object_id(ObjectKind::Commit, &commit);
     let objects = vec![
         (ObjectKind::Blob, b"uno\n".to_vec()),
-        (ObjectKind::Blob, br#"{"version":3,"title":"T","blocks":[]}"#.to_vec()),
+        (
+            ObjectKind::Blob,
+            br#"{"version":3,"title":"T","blocks":[]}"#.to_vec(),
+        ),
         (ObjectKind::Blob, br#"{"title":"T","version":3}"#.to_vec()),
         (ObjectKind::Tree, duplicate_tree),
         (ObjectKind::Commit, commit),
@@ -346,7 +405,10 @@ fn wrong_tree_shape_sort_order_and_duplicates_are_rejected() {
     let pack = base_pack(&objects);
     let bundle = bundle_with_pack(commit_oid, commit_oid, &pack);
     let error = import_bundle(&bundle, u64::MAX).unwrap_err();
-    assert!(error.contains("duplicada") || error.contains("historial inválido"), "{error}");
+    assert!(
+        error.contains("duplicada") || error.contains("historial inválido"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -358,7 +420,9 @@ fn malformed_pack_entries_under_a_valid_trailer_never_panic() {
     let truncated = pack_with_compressed(&[(Header::Blob, 5, full[..1].to_vec())]);
     let truncated_bundle = bundle_with_pack(missing, missing, &truncated);
     let caught = std::panic::catch_unwind(|| import_bundle(&truncated_bundle, u64::MAX));
-    let error = caught.expect("import_bundle panicked on a truncated entry").unwrap_err();
+    let error = caught
+        .expect("import_bundle panicked on a truncated entry")
+        .unwrap_err();
     assert!(error.contains("historial"), "{error}");
 
     // Malformed delta instructions (reserved command 0) with a valid trailer.
@@ -366,12 +430,21 @@ fn malformed_pack_entries_under_a_valid_trailer_never_panic() {
     let bad_delta = vec![5, 5, 0];
     let malformed = raw_pack(&[
         (Header::Blob, 5, b"hello".to_vec()),
-        (Header::RefDelta { base_id: base_oid }, bad_delta.len() as u64, bad_delta),
+        (
+            Header::RefDelta { base_id: base_oid },
+            bad_delta.len() as u64,
+            bad_delta,
+        ),
     ]);
     let malformed_bundle = bundle_with_pack(missing, missing, &malformed);
     let caught = std::panic::catch_unwind(|| import_bundle(&malformed_bundle, u64::MAX));
-    let error = caught.expect("import_bundle panicked on a malformed delta").unwrap_err();
-    assert!(error.contains("historial") || error.contains("delta"), "{error}");
+    let error = caught
+        .expect("import_bundle panicked on a malformed delta")
+        .unwrap_err();
+    assert!(
+        error.contains("historial") || error.contains("delta"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -386,7 +459,9 @@ fn fan_out_delta_bundle_decodes_fast_without_rewalking_chains() {
         let result = format!("chain-{step:03}-abcdefghijklmnopqrst").into_bytes();
         let delta = literal_delta(previous.len(), &result);
         entries.push((
-            Header::RefDelta { base_id: previous_oid },
+            Header::RefDelta {
+                base_id: previous_oid,
+            },
             delta.len() as u64,
             delta,
         ));
@@ -398,7 +473,9 @@ fn fan_out_delta_bundle_decodes_fast_without_rewalking_chains() {
         let result = format!("leaf-{leaf:010}-xx").into_bytes();
         let delta = literal_delta(previous.len(), &result);
         entries.push((
-            Header::RefDelta { base_id: chain_tip_oid },
+            Header::RefDelta {
+                base_id: chain_tip_oid,
+            },
             delta.len() as u64,
             delta,
         ));
@@ -428,7 +505,9 @@ fn fan_out_delta_work_exceeding_the_host_budget_is_rejected_in_spanish() {
         result[..6].copy_from_slice(format!("{step:06}").as_bytes());
         let delta = literal_delta(previous.len(), &result);
         entries.push((
-            Header::RefDelta { base_id: previous_oid },
+            Header::RefDelta {
+                base_id: previous_oid,
+            },
             delta.len() as u64,
             delta,
         ));
@@ -440,7 +519,9 @@ fn fan_out_delta_work_exceeding_the_host_budget_is_rejected_in_spanish() {
         let result = leaf.to_be_bytes().to_vec();
         let delta = literal_delta(previous.len(), &result);
         entries.push((
-            Header::RefDelta { base_id: chain_tip_oid },
+            Header::RefDelta {
+                base_id: chain_tip_oid,
+            },
             delta.len() as u64,
             delta,
         ));
@@ -452,7 +533,10 @@ fn fan_out_delta_work_exceeding_the_host_budget_is_rejected_in_spanish() {
     let started = Instant::now();
     let error = import_bundle(&bundle, budget).unwrap_err();
     assert!(error.contains("historial"), "{error}");
-    assert!(error.contains("memoria") || error.contains("trabajo"), "{error}");
+    assert!(
+        error.contains("memoria") || error.contains("trabajo"),
+        "{error}"
+    );
     assert!(started.elapsed().as_secs() < 5);
 }
 
@@ -467,7 +551,14 @@ fn more_than_twenty_thousand_objects_warn_but_import_when_the_host_budget_allows
     let bundle = bundle_with_pack(commit_oid, commit_oid, &pack);
     let needs = history_needs(&bundle).unwrap();
     assert!(needs.objects > 20_000);
-    assert!(needs.warnings.iter().any(|warning| warning.contains("20 000")), "{:?}", needs.warnings);
+    assert!(
+        needs
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("20 000")),
+        "{:?}",
+        needs.warnings
+    );
     let budget = needs.bytes + needs.payload_bytes + needs.compressed_bytes;
     let repo = import_bundle(&bundle, budget).unwrap();
     assert_eq!(status(&repo).total, 1);
@@ -579,6 +670,9 @@ fn many_tiny_objects_with_a_small_budget_fail_with_a_spanish_memory_error() {
     let started = Instant::now();
     let error = import_bundle(&bundle, content_budget).unwrap_err();
     assert!(error.contains("historial"), "{error}");
-    assert!(error.contains("memoria") || error.contains("demasiados objetos"), "{error}");
+    assert!(
+        error.contains("memoria") || error.contains("demasiados objetos"),
+        "{error}"
+    );
     assert!(started.elapsed().as_secs() < 5);
 }

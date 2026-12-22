@@ -219,8 +219,12 @@ fn install_linux() -> Result<InstalledUpdate, String> {
         .map(Path::to_path_buf)
         .ok_or_else(|| "no se pudo ubicar la carpeta de instalación".to_string())?;
     let probe = dir.join(".capynote-write-test");
-    std::fs::write(&probe, b"")
-        .map_err(|_| format!("{} no es escribible: actualiza con install.sh", dir.display()))?;
+    std::fs::write(&probe, b"").map_err(|_| {
+        format!(
+            "{} no es escribible: actualiza con install.sh",
+            dir.display()
+        )
+    })?;
     let _ = std::fs::remove_file(&probe);
 
     let release = latest_release()?;

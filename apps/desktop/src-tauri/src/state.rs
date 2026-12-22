@@ -7,11 +7,12 @@ use crate::atomic::{
     version_from_metadata, FileVersion,
 };
 use crate::resources::{
-    archive_staged_name, check_free_memory_against, default_config_root, default_data_root, draft_assets_dir, draft_file,
-    ensure_free_inodes_with, ensure_free_memory_with, ensure_free_space_with,
-    ensure_private_data_dirs, ensure_private_dir, history_memory_budget_with, normalize_note_save_path, safe_staged_component, session_assets_dir,
-    session_dir, validate_absolute_path, validate_archive_asset_name, validate_plain_name, validate_token,
-    InodeFn, MemoryFn, SpaceFn,
+    archive_staged_name, check_free_memory_against, default_config_root, default_data_root,
+    draft_assets_dir, draft_file, ensure_free_inodes_with, ensure_free_memory_with,
+    ensure_free_space_with, ensure_private_data_dirs, ensure_private_dir,
+    history_memory_budget_with, normalize_note_save_path, safe_staged_component,
+    session_assets_dir, session_dir, validate_absolute_path, validate_archive_asset_name,
+    validate_plain_name, validate_token, InodeFn, MemoryFn, SpaceFn,
 };
 use capynote_history::{self as history, CheckpointAsset, Repository, Status, Trailer};
 use serde::{Deserialize, Serialize};
@@ -203,7 +204,13 @@ impl AppState {
         Self::with_roots(root, config_root, space, memory, clock)
     }
 
-    fn with_roots<S, M, C>(root: PathBuf, config_root: PathBuf, space: S, memory: M, clock: C) -> Self
+    fn with_roots<S, M, C>(
+        root: PathBuf,
+        config_root: PathBuf,
+        space: S,
+        memory: M,
+        clock: C,
+    ) -> Self
     where
         S: Fn(&Path) -> Result<(u64, u64), String> + Send + Sync + 'static,
         M: Fn() -> Result<(u64, u64), String> + Send + Sync + 'static,
@@ -369,7 +376,11 @@ impl AppState {
         let available_budget = self.history_memory_budget(0)?;
         let needs = history::history_needs_with_budget(bundle, available_budget)?;
         let kept_compressed = needs.compressed_bytes;
-        let original_clone = if keep_original { bundle.len() as u64 } else { 0 };
+        let original_clone = if keep_original {
+            bundle.len() as u64
+        } else {
+            0
+        };
         let needed = needs
             .bytes
             .saturating_add(needs.payload_bytes)
@@ -552,7 +563,9 @@ impl AppState {
         let confirmed_existing = expected_version.is_none()
             && session.path.as_deref() != Some(target.as_path())
             && self.take_confirmed_save_path(&target)
-            && fs::metadata(&target).map(|metadata| metadata.is_file()).unwrap_or(false);
+            && fs::metadata(&target)
+                .map(|metadata| metadata.is_file())
+                .unwrap_or(false);
         let expected = match expected_version.or(session_version) {
             Some(version) => Some(version),
             None if confirmed_existing => Some(file_version(&target)?),
@@ -647,9 +660,12 @@ impl AppState {
         let in_staging = canonical.starts_with(root.join("staging"));
         let in_drafts = canonical.starts_with(root.join("drafts"));
         if !in_staging && !in_drafts {
-            return Err("solo se pueden enviar a la papelera archivos del staging o borradores".into());
+            return Err(
+                "solo se pueden enviar a la papelera archivos del staging o borradores".into(),
+            );
         }
-        trash::delete(&canonical).map_err(|error| format!("no se pudo mover a la papelera: {error}"))
+        trash::delete(&canonical)
+            .map_err(|error| format!("no se pudo mover a la papelera: {error}"))
     }
 
     pub fn stage_asset(
@@ -777,12 +793,13 @@ impl AppState {
         validate_plain_name(name)?;
         let dir = draft_assets_dir(&self.root, token)?;
         let path = joined_in_dir(&dir, name)?;
-        let metadata =
-            fs::symlink_metadata(&path).map_err(|_| format!("no existe el adjunto del borrador: {name}"))?;
+        let metadata = fs::symlink_metadata(&path)
+            .map_err(|_| format!("no existe el adjunto del borrador: {name}"))?;
         if metadata.file_type().is_symlink() || !metadata.is_file() {
             return Err(format!("no es un archivo válido: {name}"));
         }
-        fs::read(&path).map_err(|error| format!("no se puede leer el adjunto del borrador {name}: {error}"))
+        fs::read(&path)
+            .map_err(|error| format!("no se puede leer el adjunto del borrador {name}: {error}"))
     }
 
     pub fn history_status(&self, token: &str) -> Result<Status, String> {
@@ -850,8 +867,9 @@ impl AppState {
             let (oid, bytes) = match cached.get(staged) {
                 Some(entry) if entry.len == len && entry.modified == modified => (entry.oid, None),
                 _ => {
-                    let bytes = fs::read(&path)
-                        .map_err(|error| format!("no se puede leer el adjunto {}: {error}", asset.name))?;
+                    let bytes = fs::read(&path).map_err(|error| {
+                        format!("no se puede leer el adjunto {}: {error}", asset.name)
+                    })?;
                     let oid = history::blob_oid(&bytes)?;
                     (oid, Some(bytes))
                 }
@@ -997,7 +1015,8 @@ impl AppState {
         assets
             .into_iter()
             .map(|asset| {
-                let staged = self.stage_asset(token, &safe_staged_component(&asset.name), &asset.bytes)?;
+                let staged =
+                    self.stage_asset(token, &safe_staged_component(&asset.name), &asset.bytes)?;
                 Ok(StagedAssetRef {
                     name: asset.name,
                     staged_name: staged.staged_name,
@@ -1063,7 +1082,8 @@ fn swap_staged_assets(
             for entry in fs::read_dir(assets_dir)
                 .map_err(|error| format!("no se pudo leer la carpeta de adjuntos: {error}"))?
             {
-                let entry = entry.map_err(|error| format!("no se pudo leer la carpeta de adjuntos: {error}"))?;
+                let entry = entry
+                    .map_err(|error| format!("no se pudo leer la carpeta de adjuntos: {error}"))?;
                 let path = entry.path();
                 let metadata = fs::symlink_metadata(&path)
                     .map_err(|error| format!("no se pudo leer un adjunto preparado: {error}"))?;
@@ -1078,8 +1098,9 @@ fn swap_staged_assets(
                 // and jumped assets get fresh names, so undo never rebinds bytes to another name.
                 let target = joined_in_dir(&temp_dir, name)?;
                 if fs::hard_link(&path, &target).is_err() {
-                    fs::copy(&path, &target)
-                        .map_err(|error| format!("no se pudo conservar el adjunto {name}: {error}"))?;
+                    fs::copy(&path, &target).map_err(|error| {
+                        format!("no se pudo conservar el adjunto {name}: {error}")
+                    })?;
                 }
             }
         }
@@ -1101,7 +1122,9 @@ fn swap_staged_assets(
                 .map_err(|error| format!("no se pudo apartar la carpeta de adjuntos: {error}"))?;
             if let Err(error) = fs::rename(&temp_dir, assets_dir) {
                 let _ = fs::rename(&backup_dir, assets_dir);
-                return Err(format!("no se pudo reemplazar la carpeta de adjuntos: {error}"));
+                return Err(format!(
+                    "no se pudo reemplazar la carpeta de adjuntos: {error}"
+                ));
             }
         } else {
             fs::rename(&temp_dir, assets_dir)
@@ -1184,7 +1207,9 @@ mod tests {
         let core_opened = capynote_core::open(&fixture_bytes).unwrap();
         let staged_name = archive_staged_name(core_opened.assets[0].entry_index, "01-foto.png");
         let opened = state.open_document(fixture_path.to_str().unwrap()).unwrap();
-        let png = state.read_staged_asset(&opened.token, &staged_name).unwrap();
+        let png = state
+            .read_staged_asset(&opened.token, &staged_name)
+            .unwrap();
         assert_eq!(
             png,
             fs::read(fixture("v3-images/files/01-foto.png")).unwrap()
@@ -1245,7 +1270,10 @@ mod tests {
             .history_checkpoint(
                 &doc.token,
                 CheckpointInput {
-                    trailers: vec![Trailer { key: "Asset".into(), value: "c1".into() }],
+                    trailers: vec![Trailer {
+                        key: "Asset".into(),
+                        value: "c1".into(),
+                    }],
                     message: "Primera".into(),
                     clock_ms: Some(1_700_000_000_000),
                     markdown: "# Uno\n".into(),
@@ -1283,11 +1311,19 @@ mod tests {
             .history_stage_assets(&doc.token, &first, &["01-foto.png".into()])
             .unwrap();
         assert_ne!(old[0].staged_name, staged.staged_name);
-        assert_eq!(state.read_staged_asset(&doc.token, &old[0].staged_name).unwrap(), b"png-bytes");
+        assert_eq!(
+            state
+                .read_staged_asset(&doc.token, &old[0].staged_name)
+                .unwrap(),
+            b"png-bytes"
+        );
         assert!(state
             .history_stage_assets(&doc.token, &first, &["../fuera.png".into()])
             .is_err());
-        assert_eq!(state.history_status(&doc.token).unwrap().current, second.current);
+        assert_eq!(
+            state.history_status(&doc.token).unwrap().current,
+            second.current
+        );
         let jumped = state.history_jump(&doc.token, &first).unwrap();
         assert_eq!(jumped.markdown, "# Uno\n");
         assert_eq!(jumped.title, "Uno");
@@ -1432,7 +1468,9 @@ mod tests {
         let staged_name = archive_staged_name(core_opened.assets[0].entry_index, "01-foto.png");
         let opened = state.open_document(note.to_str().unwrap()).unwrap();
         assert_eq!(
-            state.read_staged_asset(&opened.token, &staged_name).unwrap(),
+            state
+                .read_staged_asset(&opened.token, &staged_name)
+                .unwrap(),
             fs::read(fixture("v3-images/files/01-foto.png")).unwrap()
         );
         let prepared = state
@@ -1626,7 +1664,8 @@ mod tests {
             zip.start_file("meta.json", options).unwrap();
             zip.write_all(br#"{"version":5,"title":"Futura"}"#).unwrap();
             zip.start_file("doc.json", options).unwrap();
-            zip.write_all(br#"{"version":5,"title":"Futura","blocks":[]}"#).unwrap();
+            zip.write_all(br#"{"version":5,"title":"Futura","blocks":[]}"#)
+                .unwrap();
             zip.start_file("note.md", options).unwrap();
             zip.write_all(b"Futura\n").unwrap();
             zip.finish().unwrap().into_inner()
@@ -1715,7 +1754,9 @@ mod tests {
         let state = AppState::with_probes(root.clone(), space, memory, || 1_700_000_000_000);
         let doc = state.new_document().unwrap();
         let big_asset = vec![b'x'; 100_000];
-        let staged = state.stage_asset(&doc.token, "01-foto.png", &big_asset).unwrap();
+        let staged = state
+            .stage_asset(&doc.token, "01-foto.png", &big_asset)
+            .unwrap();
         state
             .history_checkpoint(
                 &doc.token,
@@ -1733,7 +1774,9 @@ mod tests {
                 },
             )
             .unwrap();
-        let first = state.history_status(&doc.token).unwrap().commits[0].id.clone();
+        let first = state.history_status(&doc.token).unwrap().commits[0]
+            .id
+            .clone();
         let second = state
             .history_checkpoint(
                 &doc.token,
@@ -1805,7 +1848,9 @@ mod tests {
                 },
             )
             .unwrap();
-        let first = state.history_status(&doc.token).unwrap().commits[0].id.clone();
+        let first = state.history_status(&doc.token).unwrap().commits[0]
+            .id
+            .clone();
         let second = state
             .history_checkpoint(
                 &doc.token,
@@ -1845,7 +1890,9 @@ mod tests {
                 },
             )
             .unwrap();
-        let first = state.history_status(&doc.token).unwrap().commits[0].id.clone();
+        let first = state.history_status(&doc.token).unwrap().commits[0]
+            .id
+            .clone();
         let second = state
             .history_checkpoint(
                 &doc.token,
@@ -1877,15 +1924,26 @@ mod tests {
         let root = temp_root("private");
         let state = permissive_state(&root);
         let doc = state.new_document().unwrap();
-        let staged = state.stage_asset(&doc.token, "01-foto.png", b"png").unwrap();
-        let asset_path = session_assets_dir(&root, &doc.token).unwrap().join(&staged.staged_name);
+        let staged = state
+            .stage_asset(&doc.token, "01-foto.png", b"png")
+            .unwrap();
+        let asset_path = session_assets_dir(&root, &doc.token)
+            .unwrap()
+            .join(&staged.staged_name);
         state.draft_save(&doc.token, Some("{}")).unwrap();
         let draft_path = draft_file(&root, &doc.token).unwrap();
         state
             .draft_asset_save(&doc.token, "draft-asset.png", b"draft")
             .unwrap();
-        let draft_asset_path = draft_assets_dir(&root, &doc.token).unwrap().join("draft-asset.png");
-        assert_eq!(state.draft_asset_read(&doc.token, "draft-asset.png").unwrap(), b"draft");
+        let draft_asset_path = draft_assets_dir(&root, &doc.token)
+            .unwrap()
+            .join("draft-asset.png");
+        assert_eq!(
+            state
+                .draft_asset_read(&doc.token, "draft-asset.png")
+                .unwrap(),
+            b"draft"
+        );
         assert!(asset_path.is_file());
         assert!(draft_path.is_file());
         #[cfg(unix)]
@@ -1909,7 +1967,9 @@ mod tests {
         assert!(!draft_asset_path.exists());
         let outside = root.join("nota.capynote");
         fs::write(&outside, b"ajena").unwrap();
-        let error = state.trash_data_file(outside.to_str().unwrap()).unwrap_err();
+        let error = state
+            .trash_data_file(outside.to_str().unwrap())
+            .unwrap_err();
         assert!(error.contains("staging"), "{error}");
         assert!(outside.exists());
 
@@ -1929,7 +1989,15 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let path = joined_in_dir(&dir, "01-foto.png").unwrap();
         assert_eq!(path.parent(), Some(dir.as_path()));
-        for bad in ["../escape.png", "sub/x.png", "CON.txt", "a:b", "x.", "x ", "a\nb"] {
+        for bad in [
+            "../escape.png",
+            "sub/x.png",
+            "CON.txt",
+            "a:b",
+            "x.",
+            "x ",
+            "a\nb",
+        ] {
             assert!(joined_in_dir(&dir, bad).is_err(), "{bad:?}");
         }
         let _ = fs::remove_dir_all(&root);
@@ -2037,7 +2105,9 @@ mod tests {
             )
             .unwrap();
         assert_eq!(first.total, 1);
-        let path = session_assets_dir(&root, &doc.token).unwrap().join(&staged.staged_name);
+        let path = session_assets_dir(&root, &doc.token)
+            .unwrap()
+            .join(&staged.staged_name);
         let mtime = fs::metadata(&path).unwrap().modified().unwrap();
         fs::write(&path, b"BBBB").unwrap();
         let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
@@ -2061,9 +2131,15 @@ mod tests {
             .unwrap();
         let second_id = second.commits[0].id.clone();
         let jumped = state.history_jump(&doc.token, &second_id).unwrap();
-        let photo = jumped.assets.iter().find(|asset| asset.name == "01-a.png").unwrap();
+        let photo = jumped
+            .assets
+            .iter()
+            .find(|asset| asset.name == "01-a.png")
+            .unwrap();
         assert_eq!(
-            state.read_staged_asset(&doc.token, &photo.staged_name).unwrap(),
+            state
+                .read_staged_asset(&doc.token, &photo.staged_name)
+                .unwrap(),
             b"AAAA"
         );
         let _ = fs::remove_dir_all(&root);
@@ -2099,7 +2175,9 @@ mod tests {
             .id
             .clone();
         let other_bytes = b"other-image-bytes".to_vec();
-        let other = state.stage_asset(&opened.token, "01-foto.png", &other_bytes).unwrap();
+        let other = state
+            .stage_asset(&opened.token, "01-foto.png", &other_bytes)
+            .unwrap();
         let second = state
             .history_checkpoint(
                 &opened.token,
@@ -2121,10 +2199,24 @@ mod tests {
             .clone();
         let _ = first;
         let jumped_second = state.history_jump(&opened.token, &second).unwrap();
-        let jumped_asset = jumped_second.assets.iter().find(|asset| asset.name == "01-foto.png").unwrap();
+        let jumped_asset = jumped_second
+            .assets
+            .iter()
+            .find(|asset| asset.name == "01-foto.png")
+            .unwrap();
         assert_ne!(jumped_asset.staged_name, "01-foto.png");
-        assert_eq!(state.read_staged_asset(&opened.token, &jumped_asset.staged_name).unwrap(), other_bytes);
-        assert_eq!(state.read_staged_asset(&opened.token, &archive_staged).unwrap(), archive_bytes);
+        assert_eq!(
+            state
+                .read_staged_asset(&opened.token, &jumped_asset.staged_name)
+                .unwrap(),
+            other_bytes
+        );
+        assert_eq!(
+            state
+                .read_staged_asset(&opened.token, &archive_staged)
+                .unwrap(),
+            archive_bytes
+        );
 
         let third = state
             .history_checkpoint(
@@ -2146,8 +2238,17 @@ mod tests {
             .id
             .clone();
         let jumped_third = state.history_jump(&opened.token, &third).unwrap();
-        let third_asset = jumped_third.assets.iter().find(|asset| asset.name == "01-foto.png").unwrap();
-        assert_eq!(state.read_staged_asset(&opened.token, &third_asset.staged_name).unwrap(), archive_bytes);
+        let third_asset = jumped_third
+            .assets
+            .iter()
+            .find(|asset| asset.name == "01-foto.png")
+            .unwrap();
+        assert_eq!(
+            state
+                .read_staged_asset(&opened.token, &third_asset.staged_name)
+                .unwrap(),
+            archive_bytes
+        );
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -2162,7 +2263,8 @@ mod tests {
             zip.start_file("meta.json", options).unwrap();
             zip.write_all(br#"{"version":3,"title":"Capy"}"#).unwrap();
             zip.start_file("doc.json", options).unwrap();
-            zip.write_all(br#"{"version":3,"title":"Capy","blocks":[]}"#).unwrap();
+            zip.write_all(br#"{"version":3,"title":"Capy","blocks":[]}"#)
+                .unwrap();
             zip.start_file("note.md", options).unwrap();
             zip.write_all(b"Capy\n").unwrap();
             zip.start_file("assets/aux.png", options).unwrap();
@@ -2173,14 +2275,32 @@ mod tests {
         };
         fs::write(&note, &bytes).unwrap();
         let core_opened = capynote_core::open(&bytes).unwrap();
-        let aux_idx = core_opened.assets.iter().find(|a| a.asset_name == "aux.png").unwrap().entry_index;
-        let colon_idx = core_opened.assets.iter().find(|a| a.asset_name == "a:b.png").unwrap().entry_index;
+        let aux_idx = core_opened
+            .assets
+            .iter()
+            .find(|a| a.asset_name == "aux.png")
+            .unwrap()
+            .entry_index;
+        let colon_idx = core_opened
+            .assets
+            .iter()
+            .find(|a| a.asset_name == "a:b.png")
+            .unwrap()
+            .entry_index;
         let aux_staged = archive_staged_name(aux_idx, "aux.png");
         let colon_staged = archive_staged_name(colon_idx, "a:b.png");
         let state = permissive_state(&root);
         let opened = state.open_document(note.to_str().unwrap()).unwrap();
-        assert_eq!(state.read_staged_asset(&opened.token, &aux_staged).unwrap(), b"aux-bytes");
-        assert_eq!(state.read_staged_asset(&opened.token, &colon_staged).unwrap(), b"colon-bytes");
+        assert_eq!(
+            state.read_staged_asset(&opened.token, &aux_staged).unwrap(),
+            b"aux-bytes"
+        );
+        assert_eq!(
+            state
+                .read_staged_asset(&opened.token, &colon_staged)
+                .unwrap(),
+            b"colon-bytes"
+        );
         let status = state
             .history_checkpoint(
                 &opened.token,
@@ -2190,16 +2310,29 @@ mod tests {
                     doc_json: r#"{"version":3,"title":"Capy","blocks":[]}"#.into(),
                     title: "Capy".into(),
                     assets: vec![
-                        CheckpointAssetInput { name: "aux.png".into(), staged_name: Some(aux_staged) },
-                        CheckpointAssetInput { name: "a:b.png".into(), staged_name: Some(colon_staged) },
+                        CheckpointAssetInput {
+                            name: "aux.png".into(),
+                            staged_name: Some(aux_staged),
+                        },
+                        CheckpointAssetInput {
+                            name: "a:b.png".into(),
+                            staged_name: Some(colon_staged),
+                        },
                     ],
                     ..Default::default()
                 },
             )
             .unwrap();
-        let jumped = state.history_jump(&opened.token, &status.commits[0].id).unwrap();
+        let jumped = state
+            .history_jump(&opened.token, &status.commits[0].id)
+            .unwrap();
         let aux = jumped.assets.iter().find(|a| a.name == "aux.png").unwrap();
-        assert_eq!(state.read_staged_asset(&opened.token, &aux.staged_name).unwrap(), b"aux-bytes");
+        assert_eq!(
+            state
+                .read_staged_asset(&opened.token, &aux.staged_name)
+                .unwrap(),
+            b"aux-bytes"
+        );
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -2208,14 +2341,25 @@ mod tests {
         let root = temp_root("draft-assets");
         let state = permissive_state(&root);
         let first = state.new_document().unwrap();
-        state.draft_asset_save(&first.token, "staged-1.png", b"pasted").unwrap();
-        state.draft_save(&first.token, Some("{\"version\":2}")).unwrap();
+        state
+            .draft_asset_save(&first.token, "staged-1.png", b"pasted")
+            .unwrap();
+        state
+            .draft_save(&first.token, Some("{\"version\":2}"))
+            .unwrap();
         state.close_document(&first.token).unwrap();
         let second = state.new_document().unwrap();
-        assert_eq!(state.draft_asset_read(&first.token, "staged-1.png").unwrap(), b"pasted");
+        assert_eq!(
+            state
+                .draft_asset_read(&first.token, "staged-1.png")
+                .unwrap(),
+            b"pasted"
+        );
         assert!(state.draft_read(&first.token).unwrap().is_some());
         state.draft_save(&first.token, None).unwrap();
-        assert!(state.draft_asset_read(&first.token, "staged-1.png").is_err());
+        assert!(state
+            .draft_asset_read(&first.token, "staged-1.png")
+            .is_err());
         assert_eq!(state.draft_read(&first.token).unwrap(), None);
         let _ = second;
         let _ = fs::remove_dir_all(&root);
@@ -2273,8 +2417,14 @@ mod tests {
         state.preferences_write(r#"{"language":"es"}"#).unwrap();
         let dir = root.join("config");
         let file = dir.join("preferences.json");
-        assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
-        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(
+            fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

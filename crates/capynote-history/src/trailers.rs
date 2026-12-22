@@ -14,7 +14,9 @@ pub struct Trailer {
 
 fn is_trailer_key(key: &str) -> bool {
     let mut chars = key.chars();
-    let Some(first) = chars.next() else { return false };
+    let Some(first) = chars.next() else {
+        return false;
+    };
     if !first.is_ascii_alphanumeric() {
         return false;
     }
@@ -40,7 +42,10 @@ pub fn parse_trailers(message: &str) -> (String, Vec<Trailer>) {
     if without_trailing.is_empty() {
         return (String::new(), Vec::new());
     }
-    let lines: Vec<&str> = without_trailing.split('\n').map(|line| line.trim_end_matches('\r')).collect();
+    let lines: Vec<&str> = without_trailing
+        .split('\n')
+        .map(|line| line.trim_end_matches('\r'))
+        .collect();
     let Some(mut block_start) = lines.iter().rposition(|line| !line.is_empty()) else {
         return (String::new(), Vec::new());
     };
@@ -136,7 +141,11 @@ fn sanitize_trailers(trailers: &[Trailer]) -> Vec<Trailer> {
 /// The same cleanup capy applies to a checkpoint message: drop control characters, keep at most
 /// 80 characters, trim, and fall back to `Edit` when empty.
 pub(crate) fn clean_subject(message: &str) -> String {
-    let clean: String = message.chars().filter(|c| !c.is_control()).take(80).collect();
+    let clean: String = message
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect();
     let trimmed = clean.trim();
     if trimmed.is_empty() {
         "Edit".to_string()
@@ -186,15 +195,24 @@ mod tests {
             }]
         );
         assert_eq!(format_trailers(&trailers), "Asset: chip-7");
-        assert_eq!(format_message("Editar imagen #3", &trailers), "Editar imagen #3\n\nAsset: chip-7\n");
+        assert_eq!(
+            format_message("Editar imagen #3", &trailers),
+            "Editar imagen #3\n\nAsset: chip-7\n"
+        );
     }
 
     #[test]
     fn plain_messages_follow_capy_cleanup() {
-        assert_eq!(build_checkpoint_message("  Editar\tnota\n", &[]), "Editarnota\n");
+        assert_eq!(
+            build_checkpoint_message("  Editar\tnota\n", &[]),
+            "Editarnota\n"
+        );
         assert_eq!(build_checkpoint_message("", &[]), "Edit\n");
         let long = "x".repeat(200);
-        assert_eq!(build_checkpoint_message(&long, &[]), format!("{}\n", "x".repeat(80)));
+        assert_eq!(
+            build_checkpoint_message(&long, &[]),
+            format!("{}\n", "x".repeat(80))
+        );
     }
 
     #[test]
@@ -220,7 +238,10 @@ mod tests {
         assert_eq!(trailers.len(), 2);
         assert_eq!(trailers[0].value, "chip-1\nextra");
         assert_eq!(trailers[1].value, "v");
-        assert_eq!(format_trailers(&trailers), "Asset: chip-1\n extra\nOther: v");
+        assert_eq!(
+            format_trailers(&trailers),
+            "Asset: chip-1\n extra\nOther: v"
+        );
 
         let (visible, trailers) = parse_trailers("line one\nline two");
         assert_eq!(visible, "line one\nline two");

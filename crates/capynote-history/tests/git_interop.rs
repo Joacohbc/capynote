@@ -1,6 +1,6 @@
 use capynote_history::{
-    checkpoint, export_bundle, export_bundle_with_stats, history_needs, import_bundle, jump, status, trim,
-    CheckpointAsset, CheckpointFiles, ObjectKind, Repository,
+    checkpoint, export_bundle, export_bundle_with_stats, history_needs, import_bundle, jump,
+    status, trim, CheckpointAsset, CheckpointFiles, ObjectKind, Repository,
 };
 use std::fs;
 use std::io::Write;
@@ -111,7 +111,11 @@ fn actual_objects(repo: &Repository) -> Vec<(String, String, u64)> {
                 ObjectKind::Blob => "blob",
                 ObjectKind::Tag => "tag",
             };
-            (oid.to_hex().to_string(), kind.to_string(), data.len() as u64)
+            (
+                oid.to_hex().to_string(),
+                kind.to_string(),
+                data.len() as u64,
+            )
         })
         .collect();
     objects.sort();
@@ -169,7 +173,10 @@ fn own_bundle_passes_git_bundle_verify_and_git_clone_restores_main() {
 
     let verify_dir = dir.join("verify");
     init_repo(&verify_dir);
-    let verify = run_git(&verify_dir, &["bundle", "verify", bundle_path.to_str().unwrap()]);
+    let verify = run_git(
+        &verify_dir,
+        &["bundle", "verify", bundle_path.to_str().unwrap()],
+    );
     assert!(
         verify.status.success(),
         "git bundle verify: {}",
@@ -194,8 +201,14 @@ fn own_bundle_passes_git_bundle_verify_and_git_clone_restores_main() {
         String::from_utf8_lossy(&clone.stderr)
     );
     assert_eq!(git_ok(&clone_dir, &["rev-parse", "HEAD"]), second);
-    assert_eq!(fs::read_to_string(clone_dir.join("note.md")).unwrap(), "dos\n");
-    assert_eq!(fs::read(clone_dir.join("assets/01-foto.png")).unwrap(), b"\x89PNGother");
+    assert_eq!(
+        fs::read_to_string(clone_dir.join("note.md")).unwrap(),
+        "dos\n"
+    );
+    assert_eq!(
+        fs::read(clone_dir.join("assets/01-foto.png")).unwrap(),
+        b"\x89PNGother"
+    );
 
     let jumped = jump(&mut repo, &first).unwrap();
     assert_eq!(jumped.markdown, "uno\n");
@@ -213,13 +226,18 @@ fn own_bundle_passes_git_bundle_verify_and_git_clone_restores_main() {
         "git clone jumped: {}",
         String::from_utf8_lossy(&clone.stderr)
     );
-    assert_eq!(fs::read_to_string(jumped_clone.join("note.md")).unwrap(), "uno\n");
+    assert_eq!(
+        fs::read_to_string(jumped_clone.join("note.md")).unwrap(),
+        "uno\n"
+    );
     assert_eq!(git_ok(&jumped_clone, &["rev-parse", "HEAD"]), first);
 }
 
 #[test]
 fn git_bundle_with_ofs_deltas_imports_matches_cat_file_and_reexports_without_deflating() {
-    if skip_without_git("git_bundle_with_ofs_deltas_imports_matches_cat_file_and_reexports_without_deflating") {
+    if skip_without_git(
+        "git_bundle_with_ofs_deltas_imports_matches_cat_file_and_reexports_without_deflating",
+    ) {
         return;
     }
     let dir = temp_dir("ofs-deltas");
@@ -283,7 +301,12 @@ fn git_pack_with_ref_deltas_imports_and_matches_git_cat_file() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(objects.as_bytes()).unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(objects.as_bytes())
+        .unwrap();
     let output = child.wait_with_output().unwrap();
     assert!(
         output.status.success(),
@@ -293,7 +316,8 @@ fn git_pack_with_ref_deltas_imports_and_matches_git_cat_file() {
     let pack = output.stdout;
     let main = git_ok(&build, &["rev-parse", "main"]);
     let tip = git_ok(&build, &["rev-parse", "refs/capy/tip"]);
-    let header = format!("# v2 git bundle\n{main} HEAD\n{main} refs/heads/main\n{tip} refs/capy/tip\n\n");
+    let header =
+        format!("# v2 git bundle\n{main} HEAD\n{main} refs/heads/main\n{tip} refs/capy/tip\n\n");
     let mut bundle = header.into_bytes();
     bundle.extend_from_slice(&pack);
     let repo = import_bundle(&bundle, u64::MAX).unwrap();
@@ -307,7 +331,9 @@ fn git_pack_with_ref_deltas_imports_and_matches_git_cat_file() {
 #[test]
 fn capy_fixture_bundle_imports_with_its_two_commits_and_trailers() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let bundle = fs::read(dir.join("../capynote-core/tests/fixtures/v3-history/files/history.bundle")).unwrap();
+    let bundle =
+        fs::read(dir.join("../capynote-core/tests/fixtures/v3-history/files/history.bundle"))
+            .unwrap();
     let repo = import_bundle(&bundle, u64::MAX).unwrap();
     let state = status(&repo);
     assert_eq!(state.total, 2);
@@ -318,9 +344,10 @@ fn capy_fixture_bundle_imports_with_its_two_commits_and_trailers() {
     let tip = state.commits[0].id.clone();
     let mut repo = repo;
     let files = jump(&mut repo, &tip).unwrap();
-    let input: serde_json::Value =
-        serde_json::from_slice(&fs::read(dir.join("../capynote-core/tests/fixtures/v3-history/input.json")).unwrap())
-            .unwrap();
+    let input: serde_json::Value = serde_json::from_slice(
+        &fs::read(dir.join("../capynote-core/tests/fixtures/v3-history/input.json")).unwrap(),
+    )
+    .unwrap();
     assert_eq!(files.markdown, input["markdown"].as_str().unwrap());
     assert_eq!(files.doc_json.as_deref(), input["docJson"].as_str());
     let needs = history_needs(&bundle).unwrap();
@@ -331,9 +358,10 @@ fn capy_fixture_bundle_imports_with_its_two_commits_and_trailers() {
 #[test]
 fn fixture_inputs_build_the_capy_tree_id() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let input: serde_json::Value =
-        serde_json::from_slice(&fs::read(dir.join("../capynote-core/tests/fixtures/v3-history/input.json")).unwrap())
-            .unwrap();
+    let input: serde_json::Value = serde_json::from_slice(
+        &fs::read(dir.join("../capynote-core/tests/fixtures/v3-history/input.json")).unwrap(),
+    )
+    .unwrap();
     let files = CheckpointFiles {
         markdown: input["markdown"].as_str().unwrap().to_string(),
         doc_json: input["docJson"].as_str().unwrap().to_string(),
@@ -457,7 +485,10 @@ fn trim_matches_capy_on_an_85_commit_history() {
     git_ok(&capy, &["update-ref", "refs/heads/main", &main_target]);
     git_ok(&capy, &["update-ref", "refs/capy/tip", &tip]);
 
-    let capy_log = git_ok(&capy, &["log", "-n80", "--format=%H%x1f%ct%x1f%s", "refs/capy/tip"]);
+    let capy_log = git_ok(
+        &capy,
+        &["log", "-n80", "--format=%H%x1f%ct%x1f%s", "refs/capy/tip"],
+    );
     let expected: Vec<(String, u64, String)> = capy_log
         .lines()
         .map(|line| {

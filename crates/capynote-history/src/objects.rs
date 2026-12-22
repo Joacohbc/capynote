@@ -35,8 +35,9 @@ pub(crate) struct ValidationCaches {
 }
 
 pub(crate) fn object_oid(kind: ObjectKind, data: &[u8]) -> Result<ObjectId, String> {
-    compute_hash(HASH_KIND, kind, data)
-        .map_err(|error| format!("historial inválido: no se pudo calcular el id de un objeto ({error})"))
+    compute_hash(HASH_KIND, kind, data).map_err(|error| {
+        format!("historial inválido: no se pudo calcular el id de un objeto ({error})")
+    })
 }
 
 pub(crate) fn oid_hex(oid: &ObjectId) -> String {
@@ -61,7 +62,12 @@ pub(crate) fn encode_tree(entries: &[TreeEntry]) -> Vec<u8> {
     order.sort_by(|&left, &right| {
         let left_tree = entries[left].mode == "40000";
         let right_tree = entries[right].mode == "40000";
-        gix_object::tree::name_order(&entries[left].name, left_tree, &entries[right].name, right_tree)
+        gix_object::tree::name_order(
+            &entries[left].name,
+            left_tree,
+            &entries[right].name,
+            right_tree,
+        )
     });
     let mut out = Vec::new();
     for index in order {
@@ -171,8 +177,8 @@ pub(crate) fn parse_commit(data: &[u8]) -> Result<ParsedCommit, String> {
         .windows(2)
         .position(|pair| pair == b"\n\n")
         .ok_or_else(|| "historial inválido: commit malformado".to_string())?;
-    let headers =
-        std::str::from_utf8(&data[..split]).map_err(|_| "historial inválido: commit malformado".to_string())?;
+    let headers = std::str::from_utf8(&data[..split])
+        .map_err(|_| "historial inválido: commit malformado".to_string())?;
     let message = String::from_utf8_lossy(&data[split + 2..]).into_owned();
     let mut tree: Option<ObjectId> = None;
     let mut parents = Vec::new();
@@ -186,11 +192,17 @@ pub(crate) fn parse_commit(data: &[u8]) -> Result<ParsedCommit, String> {
             if tree.is_some() {
                 return Err("historial inválido: commit con varios árboles".to_string());
             }
-            tree = Some(parse_hex_oid(rest).map_err(|_| "historial inválido: commit malformado".to_string())?);
+            tree = Some(
+                parse_hex_oid(rest)
+                    .map_err(|_| "historial inválido: commit malformado".to_string())?,
+            );
             continue;
         }
         if let Some(rest) = line.strip_prefix("parent ") {
-            parents.push(parse_hex_oid(rest).map_err(|_| "historial inválido: commit malformado".to_string())?);
+            parents.push(
+                parse_hex_oid(rest)
+                    .map_err(|_| "historial inválido: commit malformado".to_string())?,
+            );
             continue;
         }
         if let Some(rest) = line.strip_prefix("author ") {
@@ -209,8 +221,10 @@ pub(crate) fn parse_commit(data: &[u8]) -> Result<ParsedCommit, String> {
         }
     }
     let tree = tree.ok_or_else(|| "historial inválido: commit sin árbol".to_string())?;
-    let author_line = author_line.ok_or_else(|| "historial inválido: commit sin autor".to_string())?;
-    let committer_line = committer_line.ok_or_else(|| "historial inválido: commit sin committer".to_string())?;
+    let author_line =
+        author_line.ok_or_else(|| "historial inválido: commit sin autor".to_string())?;
+    let committer_line =
+        committer_line.ok_or_else(|| "historial inválido: commit sin committer".to_string())?;
     let _ = identity_time(&author_line)?;
     let committer_time = identity_time(&committer_line)?;
     Ok(ParsedCommit {
@@ -221,7 +235,9 @@ pub(crate) fn parse_commit(data: &[u8]) -> Result<ParsedCommit, String> {
     })
 }
 
-fn mode_info(mode: gix_object::tree::EntryMode) -> Result<(&'static str, &'static str, bool), String> {
+fn mode_info(
+    mode: gix_object::tree::EntryMode,
+) -> Result<(&'static str, &'static str, bool), String> {
     let mut backing = [0u8; 6];
     let bytes = mode.as_bytes(&mut backing);
     let raw: &[u8] = bytes.as_ref();
@@ -243,8 +259,12 @@ fn check_tree_order<'a>(
     if let Some((previous_name, previous_is_tree)) = *previous {
         match gix_object::tree::name_order(previous_name, previous_is_tree, name, is_tree) {
             Ordering::Less => {}
-            Ordering::Equal => return Err("historial inválido: entrada de árbol duplicada".to_string()),
-            Ordering::Greater => return Err("historial inválido: árbol git fuera de orden".to_string()),
+            Ordering::Equal => {
+                return Err("historial inválido: entrada de árbol duplicada".to_string())
+            }
+            Ordering::Greater => {
+                return Err("historial inválido: árbol git fuera de orden".to_string())
+            }
         }
     }
     *previous = Some((name, is_tree));
@@ -262,7 +282,11 @@ fn object_lookup<'a>(
     Ok((object.kind, object.data.as_slice()))
 }
 
-fn tree_data<'a>(objects: &'a ObjectStore, oid: &ObjectId, label: &str) -> Result<&'a [u8], String> {
+fn tree_data<'a>(
+    objects: &'a ObjectStore,
+    oid: &ObjectId,
+    label: &str,
+) -> Result<&'a [u8], String> {
     let (kind, data) = object_lookup(objects, oid, label)?;
     if kind != ObjectKind::Tree {
         return Err(format!("historial inválido: {label} no es un árbol"));
@@ -286,7 +310,8 @@ pub(crate) fn validate_tree_shape(
     let mut previous: Option<(&[u8], bool)> = None;
     let mut assets_oid: Option<ObjectId> = None;
     for item in TreeRefIter::from_bytes(root_data, HASH_KIND) {
-        let entry = item.map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
+        let entry =
+            item.map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
         let (mode, kind, is_tree) = mode_info(entry.mode)?;
         let name: &[u8] = entry.filename.as_ref();
         check_tree_order(&mut previous, name, is_tree)?;
@@ -301,7 +326,9 @@ pub(crate) fn validate_tree_shape(
                     };
                     let (object_kind, data) = object_lookup(objects, &oid, label)?;
                     if object_kind != ObjectKind::Blob {
-                        return Err(format!("historial inválido: {label} no es un archivo regular"));
+                        return Err(format!(
+                            "historial inválido: {label} no es un archivo regular"
+                        ));
                     }
                     let accepted = shape.accept(name, mode, kind, Some(data.len() as u64))?;
                     debug_assert!(matches!(
@@ -340,8 +367,9 @@ pub(crate) fn validate_tree_shape(
             let mut assets_previous: Option<(&[u8], bool)> = None;
             let mut path_buf: Vec<u8> = Vec::with_capacity(32);
             for item in TreeRefIter::from_bytes(assets_data, HASH_KIND) {
-                let entry =
-                    item.map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
+                let entry = item.map_err(|error| {
+                    format!("historial inválido: árbol git malformado ({error})")
+                })?;
                 let (mode, kind, is_tree) = mode_info(entry.mode)?;
                 let name: &[u8] = entry.filename.as_ref();
                 check_tree_order(&mut assets_previous, name, is_tree)?;
@@ -362,7 +390,12 @@ pub(crate) fn validate_tree_shape(
                             String::from_utf8_lossy(name)
                         ));
                     }
-                    shape.accept(path_buf.as_slice(), mode, kind, Some(object.data.len() as u64))?;
+                    shape.accept(
+                        path_buf.as_slice(),
+                        mode,
+                        kind,
+                        Some(object.data.len() as u64),
+                    )?;
                 } else {
                     shape.accept(path_buf.as_slice(), mode, kind, None)?;
                     return Err("historial inválido: entrada de assets inválida".to_string());

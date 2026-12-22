@@ -16,13 +16,12 @@ use tauri::{Emitter, Manager};
 
 use commands::{
     app_info, clipboard_read_image, clipboard_read_text, clipboard_write_image, codec_table,
-    discard_staged, document_bytes, document_close,
-    document_new, document_open, document_prepare_save, document_save_bytes, draft_asset_read,
-    draft_asset_save, draft_read, draft_save, file_pick_media, file_pick_open, file_pick_save,
-    history_checkpoint, history_export, history_jump, history_read_doc,
-    history_stage_assets, history_status, open_url, preferences_read, preferences_write,
-    read_picked_file, read_staged_asset, set_locale, stage_asset, take_pending_open, trash_file,
-    window_close,
+    discard_staged, document_bytes, document_close, document_new, document_open,
+    document_prepare_save, document_save_bytes, draft_asset_read, draft_asset_save, draft_read,
+    draft_save, file_pick_media, file_pick_open, file_pick_save, history_checkpoint,
+    history_export, history_jump, history_read_doc, history_stage_assets, history_status, open_url,
+    preferences_read, preferences_write, read_picked_file, read_staged_asset, set_locale,
+    stage_asset, take_pending_open, trash_file, window_close,
 };
 use state::AppState;
 use update::{app_restart, update_check, update_install};
@@ -206,7 +205,11 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if !window.app_handle().state::<crate::state::CloseGuard>().is_allowed() {
+                if !window
+                    .app_handle()
+                    .state::<crate::state::CloseGuard>()
+                    .is_allowed()
+                {
                     api.prevent_close();
                     let _ = window.emit("close-requested", ());
                 }

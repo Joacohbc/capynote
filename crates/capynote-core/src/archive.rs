@@ -37,7 +37,8 @@ pub const VIDEO_EXTS: [&str; 5] = ["mp4", "webm", "mov", "m4v", "ogv"];
 pub const AUDIO_EXTS: [&str; 8] = ["mp3", "ogg", "oga", "opus", "wav", "m4a", "flac", "aac"];
 
 pub const ALREADY_COMPRESSED: [&str; 18] = [
-    "png", "jpg", "jpeg", "webp", "gif", "avif", "mp4", "webm", "mov", "m4v", "ogv", "ogg", "oga", "opus", "mp3", "m4a", "aac", "flac",
+    "png", "jpg", "jpeg", "webp", "gif", "avif", "mp4", "webm", "mov", "m4v", "ogv", "ogg", "oga",
+    "opus", "mp3", "m4a", "aac", "flac",
 ];
 
 const MIB: u64 = 1024 * 1024;
@@ -128,10 +129,12 @@ pub fn media_limit_bytes(name: &str) -> u64 {
 
 fn is_windows_reserved_stem(stem: &str) -> bool {
     let upper = stem.trim_end_matches([' ', '.']).to_ascii_uppercase();
-    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        || (upper.len() == 4
-            && (upper.starts_with("COM") || upper.starts_with("LPT"))
-            && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+    matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || (upper.len() == 4
+        && (upper.starts_with("COM") || upper.starts_with("LPT"))
+        && matches!(upper.as_bytes()[3], b'1'..=b'9'))
 }
 
 /// A bare file name that is safe on every platform notes travel between: no separators, not
@@ -141,10 +144,13 @@ pub fn is_plain_name(name: &str) -> bool {
     if name.is_empty() || name.starts_with('.') || name.ends_with([' ', '.']) {
         return false;
     }
-    if name
-        .chars()
-        .any(|c| c.is_control() || matches!(c, '/' | '\\' | '\0' | ':' | '<' | '>' | '"' | '|' | '?' | '*'))
-    {
+    if name.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '/' | '\\' | '\0' | ':' | '<' | '>' | '"' | '|' | '?' | '*'
+            )
+    }) {
         return false;
     }
     let stem = name.split('.').next().unwrap_or(name);
@@ -155,14 +161,13 @@ pub fn is_plain_name(name: &str) -> bool {
 /// capy and is only enforced when writing files to disk; reading keeps names capy accepts (for
 /// example `aux.png` or names with `:`) and hosts map them to safe staging file names.
 pub fn is_archive_asset_name(name: &str) -> bool {
-    !name.is_empty()
-        && name != "."
-        && name != ".."
-        && !name.contains(['/', '\\', '\0'])
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0'])
 }
 
 pub fn extension(name: &str) -> String {
-    name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
+    name.rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default()
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -270,14 +275,20 @@ fn put_indent(out: &mut Vec<u8>, depth: usize) {
 fn copy_raw_string<R: Read>(reader: &mut ByteReader<R>, out: &mut Vec<u8>) -> Result<(), String> {
     out.push(b'"');
     loop {
-        let Some(byte) = reader.next_byte()? else { return Err("cadena JSON incompleta".into()) };
+        let Some(byte) = reader.next_byte()? else {
+            return Err("cadena JSON incompleta".into());
+        };
         out.push(byte);
         if byte == b'\\' {
-            let Some(escape) = reader.next_byte()? else { return Err("cadena JSON incompleta".into()) };
+            let Some(escape) = reader.next_byte()? else {
+                return Err("cadena JSON incompleta".into());
+            };
             out.push(escape);
             if escape == b'u' {
                 for _ in 0..4 {
-                    let Some(hex) = reader.next_byte()? else { return Err("cadena JSON incompleta".into()) };
+                    let Some(hex) = reader.next_byte()? else {
+                        return Err("cadena JSON incompleta".into());
+                    };
                     out.push(hex);
                 }
             }
@@ -287,14 +298,22 @@ fn copy_raw_string<R: Read>(reader: &mut ByteReader<R>, out: &mut Vec<u8>) -> Re
     }
 }
 
-fn pretty_raw_value<R: Read>(reader: &mut ByteReader<R>, depth: usize, out: &mut Vec<u8>) -> Result<(), String> {
+fn pretty_raw_value<R: Read>(
+    reader: &mut ByteReader<R>,
+    depth: usize,
+    out: &mut Vec<u8>,
+) -> Result<(), String> {
     if depth >= MAX_JSON_SCAN_DEPTH as usize {
         return Err("meta.json demasiado anidado".into());
     }
-    let Some(byte) = reader.next_non_ws()? else { return Err("valor JSON incompleto".into()) };
+    let Some(byte) = reader.next_non_ws()? else {
+        return Err("valor JSON incompleto".into());
+    };
     match byte {
         b'{' => {
-            let Some(next) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+            let Some(next) = reader.next_non_ws()? else {
+                return Err("objeto JSON incompleto".into());
+            };
             if next == b'}' {
                 out.extend_from_slice(b"{}");
                 return Ok(());
@@ -302,19 +321,25 @@ fn pretty_raw_value<R: Read>(reader: &mut ByteReader<R>, depth: usize, out: &mut
             reader.put_back(next);
             out.extend_from_slice(b"{\n");
             loop {
-                let Some(quote) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+                let Some(quote) = reader.next_non_ws()? else {
+                    return Err("objeto JSON incompleto".into());
+                };
                 if quote != b'"' {
                     return Err("clave JSON inválida".into());
                 }
                 put_indent(out, depth + 1);
                 copy_raw_string(reader, out)?;
-                let Some(colon) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+                let Some(colon) = reader.next_non_ws()? else {
+                    return Err("objeto JSON incompleto".into());
+                };
                 if colon != b':' {
                     return Err("falta ':' en meta.json".into());
                 }
                 out.extend_from_slice(b": ");
                 pretty_raw_value(reader, depth + 1, out)?;
-                let Some(sep) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+                let Some(sep) = reader.next_non_ws()? else {
+                    return Err("objeto JSON incompleto".into());
+                };
                 if sep == b'}' {
                     out.push(b'\n');
                     put_indent(out, depth);
@@ -328,7 +353,9 @@ fn pretty_raw_value<R: Read>(reader: &mut ByteReader<R>, depth: usize, out: &mut
             }
         }
         b'[' => {
-            let Some(next) = reader.next_non_ws()? else { return Err("arreglo JSON incompleto".into()) };
+            let Some(next) = reader.next_non_ws()? else {
+                return Err("arreglo JSON incompleto".into());
+            };
             if next == b']' {
                 out.extend_from_slice(b"[]");
                 return Ok(());
@@ -338,7 +365,9 @@ fn pretty_raw_value<R: Read>(reader: &mut ByteReader<R>, depth: usize, out: &mut
             loop {
                 put_indent(out, depth + 1);
                 pretty_raw_value(reader, depth + 1, out)?;
-                let Some(sep) = reader.next_non_ws()? else { return Err("arreglo JSON incompleto".into()) };
+                let Some(sep) = reader.next_non_ws()? else {
+                    return Err("arreglo JSON incompleto".into());
+                };
                 if sep == b']' {
                     out.push(b'\n');
                     put_indent(out, depth);
@@ -376,7 +405,11 @@ fn pretty_raw_value<R: Read>(reader: &mut ByteReader<R>, depth: usize, out: &mut
     }
 }
 
-fn insert_meta_value(map: &mut BTreeMap<String, Box<RawValue>>, key: &str, value: &Value) -> Result<(), String> {
+fn insert_meta_value(
+    map: &mut BTreeMap<String, Box<RawValue>>,
+    key: &str,
+    value: &Value,
+) -> Result<(), String> {
     let encoded = serde_json::to_string(value).map_err(|e| e.to_string())?;
     let raw = RawValue::from_string(encoded).map_err(|e| e.to_string())?;
     map.insert(key.to_string(), raw);
@@ -393,12 +426,21 @@ pub fn merged_meta(previous: &str, title: &str, now_ms: u64) -> Result<String, S
     }
     let mut meta: BTreeMap<String, Box<RawValue>> = match serde_json::from_str(previous) {
         Ok(map) => map,
-        Err(_) if serde_json::from_str::<serde::de::IgnoredAny>(previous).is_ok() => BTreeMap::new(),
+        Err(_) if serde_json::from_str::<serde::de::IgnoredAny>(previous).is_ok() => {
+            BTreeMap::new()
+        }
         Err(e) => return Err(format!("meta.json inválido: {e}")),
     };
-    let version = JsonHeader::parse(previous).map(|header| header.version).unwrap_or(FORMAT_VERSION).max(FORMAT_VERSION);
+    let version = JsonHeader::parse(previous)
+        .map(|header| header.version)
+        .unwrap_or(FORMAT_VERSION)
+        .max(FORMAT_VERSION);
     insert_meta_value(&mut meta, "version", &json!(version))?;
-    let clean_title = if title.trim().is_empty() { "Untitled Note" } else { title.trim() };
+    let clean_title = if title.trim().is_empty() {
+        "Untitled Note"
+    } else {
+        title.trim()
+    };
     insert_meta_value(&mut meta, "title", &json!(clean_title))?;
     insert_meta_value(&mut meta, "updatedAt", &json!(now_ms))?;
     insert_meta_value(&mut meta, "app", &json!("capy"))?;
@@ -433,7 +475,9 @@ fn version_value(version: Option<&Value>) -> u64 {
 
 /// Missing version is v3; any present value that is not a non-negative integer is an unknown future version.
 pub fn version_of(value: &Value) -> u64 {
-    let Some(obj) = value.as_object() else { return FORMAT_VERSION };
+    let Some(obj) = value.as_object() else {
+        return FORMAT_VERSION;
+    };
     version_value(obj.get("version"))
 }
 
@@ -473,7 +517,11 @@ impl<'de> Deserialize<'de> for VersionField {
             }
 
             fn visit_i64<E>(self, value: i64) -> Result<VersionField, E> {
-                Ok(if value >= 0 { VersionField::Valid(value as u64) } else { VersionField::Invalid })
+                Ok(if value >= 0 {
+                    VersionField::Valid(value as u64)
+                } else {
+                    VersionField::Invalid
+                })
             }
 
             fn visit_bool<E>(self, _: bool) -> Result<VersionField, E> {
@@ -644,7 +692,10 @@ pub struct JsonHeader {
 
 impl JsonHeader {
     fn neutral() -> Self {
-        Self { version: FORMAT_VERSION, title: String::new() }
+        Self {
+            version: FORMAT_VERSION,
+            title: String::new(),
+        }
     }
 
     /// `None` means the text is not valid JSON. Valid non-object JSON behaves like version 3.
@@ -693,7 +744,10 @@ impl<'de> Deserialize<'de> for JsonHeader {
                         }
                     }
                 }
-                Ok(JsonHeader { version: version.resolve(), title: title.0.unwrap_or_default() })
+                Ok(JsonHeader {
+                    version: version.resolve(),
+                    title: title.0.unwrap_or_default(),
+                })
             }
 
             fn visit_bool<E>(self, _: bool) -> Result<JsonHeader, E> {
@@ -752,8 +806,12 @@ pub fn check_version(version: u64) -> Result<(), String> {
 }
 
 pub fn payload_version(doc_json: &str, meta: &str) -> u64 {
-    let doc_version = JsonHeader::parse(doc_json).map(|header| header.version).unwrap_or(FORMAT_VERSION);
-    let meta_version = JsonHeader::parse(meta).map(|header| header.version).unwrap_or(FORMAT_VERSION);
+    let doc_version = JsonHeader::parse(doc_json)
+        .map(|header| header.version)
+        .unwrap_or(FORMAT_VERSION);
+    let meta_version = JsonHeader::parse(meta)
+        .map(|header| header.version)
+        .unwrap_or(FORMAT_VERSION);
     doc_version.max(meta_version)
 }
 
@@ -797,19 +855,39 @@ fn read_error(name: &str, error: std::io::Error) -> String {
     format!("la entrada {name} no coincide con el tamaño declarado en el zip ({message})")
 }
 
-fn read_entry_checked<R: Read>(entry: &mut R, declared: u64, name: &str) -> Result<Vec<u8>, String> {
+fn read_entry_checked<R: Read>(
+    entry: &mut R,
+    declared: u64,
+    name: &str,
+) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
-    let mut reader = CountingReader { inner: entry, declared, read: 0, name };
-    reader.read_to_end(&mut bytes).map_err(|error| read_error(name, error))?;
+    let mut reader = CountingReader {
+        inner: entry,
+        declared,
+        read: 0,
+        name,
+    };
+    reader
+        .read_to_end(&mut bytes)
+        .map_err(|error| read_error(name, error))?;
     Ok(bytes)
 }
 
 fn count_entry_checked<R: Read>(entry: &mut R, declared: u64, name: &str) -> Result<u64, String> {
-    let mut reader = CountingReader { inner: entry, declared, read: 0, name };
+    let mut reader = CountingReader {
+        inner: entry,
+        declared,
+        read: 0,
+        name,
+    };
     std::io::copy(&mut reader, &mut std::io::sink()).map_err(|error| read_error(name, error))
 }
 
-fn read_entry_string<R: Read>(entry: &mut R, declared: u64, name: &str) -> Result<Option<String>, String> {
+fn read_entry_string<R: Read>(
+    entry: &mut R,
+    declared: u64,
+    name: &str,
+) -> Result<Option<String>, String> {
     Ok(String::from_utf8(read_entry_checked(entry, declared, name)?).ok())
 }
 
@@ -845,7 +923,9 @@ fn read_version_key<R: Read>(reader: &mut ByteReader<R>) -> Result<VersionKey, S
 }
 
 fn read_version_value<R: Read>(reader: &mut ByteReader<R>) -> Result<VersionValue, String> {
-    let Some(first) = reader.next_non_ws()? else { return Err("valor JSON incompleto".into()) };
+    let Some(first) = reader.next_non_ws()? else {
+        return Err("valor JSON incompleto".into());
+    };
     match first {
         b'"' => {
             let mut stats = JsonStats::default();
@@ -878,8 +958,13 @@ fn read_version_value<R: Read>(reader: &mut ByteReader<R>) -> Result<VersionValu
     }
 }
 
-fn probe_version_object<R: Read>(reader: &mut ByteReader<R>, info: &mut VersionInfo) -> Result<(), String> {
-    let Some(mut token) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+fn probe_version_object<R: Read>(
+    reader: &mut ByteReader<R>,
+    info: &mut VersionInfo,
+) -> Result<(), String> {
+    let Some(mut token) = reader.next_non_ws()? else {
+        return Err("objeto JSON incompleto".into());
+    };
     if token == b'}' {
         return Ok(());
     }
@@ -888,7 +973,9 @@ fn probe_version_object<R: Read>(reader: &mut ByteReader<R>, info: &mut VersionI
             return Err("clave JSON inválida".into());
         }
         let key = read_version_key(reader)?;
-        let Some(colon) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+        let Some(colon) = reader.next_non_ws()? else {
+            return Err("objeto JSON incompleto".into());
+        };
         if colon != b':' {
             return Err("falta ':' en objeto JSON".into());
         }
@@ -906,14 +993,18 @@ fn probe_version_object<R: Read>(reader: &mut ByteReader<R>, info: &mut VersionI
             }
             VersionKey::Other => validate_value_iter(reader)?,
         }
-        let Some(separator) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+        let Some(separator) = reader.next_non_ws()? else {
+            return Err("objeto JSON incompleto".into());
+        };
         if separator == b'}' {
             return Ok(());
         }
         if separator != b',' {
             return Err("separador JSON inválido".into());
         }
-        let Some(next) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+        let Some(next) = reader.next_non_ws()? else {
+            return Err("objeto JSON incompleto".into());
+        };
         if next == b'}' {
             return Err("coma final en objeto JSON".into());
         }
@@ -921,8 +1012,13 @@ fn probe_version_object<R: Read>(reader: &mut ByteReader<R>, info: &mut VersionI
     }
 }
 
-fn probe_version<R: Read>(reader: &mut ByteReader<R>, info: &mut VersionInfo) -> Result<(), String> {
-    let Some(first) = reader.next_non_ws()? else { return Err("JSON vacío".into()) };
+fn probe_version<R: Read>(
+    reader: &mut ByteReader<R>,
+    info: &mut VersionInfo,
+) -> Result<(), String> {
+    let Some(first) = reader.next_non_ws()? else {
+        return Err("JSON vacío".into());
+    };
     if first == b'{' {
         probe_version_object(reader, info)?;
         return expect_end(reader);
@@ -953,7 +1049,12 @@ pub(crate) enum VersionRead {
 }
 
 fn read_version_probe<R: Read>(reader: &mut R, declared: u64, name: &str) -> VersionRead {
-    let mut counting = CountingReader { inner: reader, declared, read: 0, name };
+    let mut counting = CountingReader {
+        inner: reader,
+        declared,
+        read: 0,
+        name,
+    };
     let mut bytes = ByteReader::new(&mut counting);
     let mut info = VersionInfo::default();
     let result = probe_version(&mut bytes, &mut info);
@@ -962,8 +1063,14 @@ fn read_version_probe<R: Read>(reader: &mut R, declared: u64, name: &str) -> Ver
     }
     let nested = matches!(&result, Err(error) if error.contains("demasiado anidado"));
     match result {
-        Ok(()) => info.version.map(VersionRead::Found).unwrap_or(VersionRead::Missing),
-        Err(_) if nested => info.version.map(VersionRead::Found).unwrap_or(VersionRead::Unknown),
+        Ok(()) => info
+            .version
+            .map(VersionRead::Found)
+            .unwrap_or(VersionRead::Missing),
+        Err(_) if nested => info
+            .version
+            .map(VersionRead::Found)
+            .unwrap_or(VersionRead::Unknown),
         Err(_) => VersionRead::Unknown,
     }
 }
@@ -999,7 +1106,8 @@ fn source_version_from_zip<R: Read + Seek>(mut zip: ZipArchive<R>) -> u64 {
         VersionRead::Missing => FORMAT_VERSION,
         VersionRead::Oversized | VersionRead::Unknown => MAX_DOC_VERSION + 1,
     };
-    let meta_allows_fallback = matches!(meta, VersionRead::Found(version) if version <= MAX_DOC_VERSION);
+    let meta_allows_fallback =
+        matches!(meta, VersionRead::Found(version) if version <= MAX_DOC_VERSION);
     let doc_version = match doc {
         VersionRead::Found(version) => version,
         VersionRead::Missing => FORMAT_VERSION,
@@ -1018,7 +1126,9 @@ fn source_version_from_zip<R: Read + Seek>(mut zip: ZipArchive<R>) -> u64 {
 /// Source version of an archive read from a seekable reader (for example `std::fs::File`)
 /// without loading the archive body into memory. Unreadable means future.
 pub fn source_version_from_reader<R: Read + Seek>(reader: R) -> u64 {
-    let Ok(zip) = ZipArchive::new(reader) else { return MAX_DOC_VERSION + 1 };
+    let Ok(zip) = ZipArchive::new(reader) else {
+        return MAX_DOC_VERSION + 1;
+    };
     source_version_from_zip(zip)
 }
 
@@ -1032,7 +1142,12 @@ pub fn source_version(bytes: &[u8]) -> u64 {
 
 fn validate_entry_path(name: &str, enclosed: bool) -> Result<(), String> {
     let unsafe_path = || format!("ruta insegura dentro de la nota: {name}");
-    if !enclosed || name.is_empty() || name.starts_with('/') || name.contains('\\') || name.contains('\0') {
+    if !enclosed
+        || name.is_empty()
+        || name.starts_with('/')
+        || name.contains('\\')
+        || name.contains('\0')
+    {
         return Err(unsafe_path());
     }
     if name.split('/').any(|part| part == "..") {
@@ -1053,7 +1168,8 @@ pub fn open(bytes: &[u8]) -> Result<Opened, String> {
     if bytes.is_empty() {
         return Ok(Opened::default());
     }
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("la nota no es un zip válido: {e}"))?;
+    let mut zip = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| format!("la nota no es un zip válido: {e}"))?;
     for i in 0..zip.len() {
         let entry = zip.by_index_raw(i).map_err(|e| e.to_string())?;
         let name = entry.name().to_string();
@@ -1062,7 +1178,10 @@ pub fn open(bytes: &[u8]) -> Result<Opened, String> {
 
     let mut contents = Opened::default();
     let mut seen_assets = HashSet::new();
-    let mut meta_header = JsonHeader { version: FORMAT_VERSION, title: String::new() };
+    let mut meta_header = JsonHeader {
+        version: FORMAT_VERSION,
+        title: String::new(),
+    };
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
         if entry.is_dir() {
@@ -1086,7 +1205,10 @@ pub fn open(bytes: &[u8]) -> Result<Opened, String> {
         }
         if name == "history.bundle" {
             let size_bytes = count_entry_checked(&mut entry, declared, &name)?;
-            contents.history_bundle = Some(HistoryBundle { entry_index: i, size_bytes });
+            contents.history_bundle = Some(HistoryBundle {
+                entry_index: i,
+                size_bytes,
+            });
             contents.has_history = true;
             continue;
         }
@@ -1097,7 +1219,9 @@ pub fn open(bytes: &[u8]) -> Result<Opened, String> {
             "meta.json" => match read_entry_string(&mut entry, declared, &name)? {
                 Some(text) if has_excessive_nesting(&text, &name) => {
                     contents.meta = text;
-                    contents.read_only_reason.get_or_insert_with(|| "meta.json demasiado anidado".into());
+                    contents
+                        .read_only_reason
+                        .get_or_insert_with(|| "meta.json demasiado anidado".into());
                 }
                 Some(text) => {
                     if let Some(header) = JsonHeader::parse(&text) {
@@ -1110,12 +1234,18 @@ pub fn open(bytes: &[u8]) -> Result<Opened, String> {
             "doc.json" => match read_entry_string(&mut entry, declared, &name)? {
                 Some(text) if has_excessive_nesting(&text, &name) => {
                     contents.doc_json = Some(text);
-                    contents.read_only_reason.get_or_insert_with(|| "doc.json demasiado anidado".into());
+                    contents
+                        .read_only_reason
+                        .get_or_insert_with(|| "doc.json demasiado anidado".into());
                 }
                 Some(text) if JsonHeader::parse(&text).is_some() => contents.doc_json = Some(text),
                 _ => {}
             },
-            _ => contents.markdown = String::from_utf8_lossy(&read_entry_checked(&mut entry, declared, &name)?).into_owned(),
+            _ => {
+                contents.markdown =
+                    String::from_utf8_lossy(&read_entry_checked(&mut entry, declared, &name)?)
+                        .into_owned()
+            }
         }
     }
     contents.source_version = source_version(bytes);
@@ -1128,7 +1258,8 @@ pub fn asset_bytes(bytes: &[u8], entry_index: usize) -> Result<Vec<u8>, String> 
     if bytes.is_empty() {
         return Err("la nota está vacía".into());
     }
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("la nota no es un zip válido: {e}"))?;
+    let mut zip = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| format!("la nota no es un zip válido: {e}"))?;
     let mut entry = zip.by_index(entry_index).map_err(|e| e.to_string())?;
     let name = entry.name().to_string();
     validate_entry_path(&name, entry.enclosed_name().is_some())?;
@@ -1145,7 +1276,8 @@ pub fn bundle_bytes(bytes: &[u8], entry_index: usize) -> Result<Vec<u8>, String>
     if bytes.is_empty() {
         return Err("la nota está vacía".into());
     }
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("la nota no es un zip válido: {e}"))?;
+    let mut zip = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| format!("la nota no es un zip válido: {e}"))?;
     let mut entry = zip.by_index(entry_index).map_err(|e| e.to_string())?;
     let name = entry.name().to_string();
     validate_entry_path(&name, entry.enclosed_name().is_some())?;
@@ -1161,7 +1293,8 @@ pub fn needed_bytes_to_open(bytes: &[u8]) -> Result<u64, String> {
     if bytes.is_empty() {
         return Ok(0);
     }
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("la nota no es un zip válido: {e}"))?;
+    let mut zip = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| format!("la nota no es un zip válido: {e}"))?;
     let mut declared_total = 0u64;
     for i in 0..zip.len() {
         let entry = zip.by_index_raw(i).map_err(|e| e.to_string())?;
@@ -1182,7 +1315,8 @@ pub fn needed_memory_to_open(bytes: &[u8]) -> Result<u64, String> {
     if bytes.is_empty() {
         return Ok(0);
     }
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("la nota no es un zip válido: {e}"))?;
+    let mut zip = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| format!("la nota no es un zip válido: {e}"))?;
     let mut markdown_declared = 0u64;
     for i in 0..zip.len() {
         let entry = zip.by_index_raw(i).map_err(|e| e.to_string())?;
@@ -1203,17 +1337,23 @@ pub fn needed_memory_to_open(bytes: &[u8]) -> Result<u64, String> {
         let declared = entry.size();
         match name.as_str() {
             "doc.json" => {
-                let stats = scan_json_stream(&mut entry, declared, &name).unwrap_or_else(|_| conservative_json_stats(declared));
+                let stats = scan_json_stream(&mut entry, declared, &name)
+                    .unwrap_or_else(|_| conservative_json_stats(declared));
                 doc_stats.accumulate(&stats);
             }
             "meta.json" => {
-                let stats = scan_json_stream(&mut entry, declared, &name).unwrap_or_else(|_| conservative_json_stats(declared));
+                let stats = scan_json_stream(&mut entry, declared, &name)
+                    .unwrap_or_else(|_| conservative_json_stats(declared));
                 meta_stats.accumulate(&stats);
             }
             _ => {}
         }
     }
-    Ok(estimated_open_memory(&doc_stats, &meta_stats, markdown_declared))
+    Ok(estimated_open_memory(
+        &doc_stats,
+        &meta_stats,
+        markdown_declared,
+    ))
 }
 
 /// Validates unsafe names and returns each asset once. Identical duplicate destinations are skipped;
@@ -1245,7 +1385,11 @@ pub fn pack(input: PackInput, now_ms: u64) -> Result<Vec<u8>, String> {
 
 /// Same as [`pack`], reserving `output_capacity` bytes up front so wasm avoids doubling the
 /// output buffer. Reservation failure becomes a Spanish error instead of a trap.
-pub fn pack_with_capacity(input: PackInput, now_ms: u64, output_capacity: Option<usize>) -> Result<Vec<u8>, String> {
+pub fn pack_with_capacity(
+    input: PackInput,
+    now_ms: u64,
+    output_capacity: Option<usize>,
+) -> Result<Vec<u8>, String> {
     ensure_writable(&input)?;
     let assets = unique_pack_assets(&input)?;
     check_version(input.source_version)?;
@@ -1273,8 +1417,13 @@ pub fn pack_with_capacity(input: PackInput, now_ms: u64, output_capacity: Option
         zip.write_all(bundle).map_err(io)?;
     }
     for asset in assets {
-        let options = if ALREADY_COMPRESSED.contains(&extension(&asset.export_name).as_str()) { stored } else { deflated };
-        zip.start_file(format!("assets/{}", asset.export_name), options).map_err(err)?;
+        let options = if ALREADY_COMPRESSED.contains(&extension(&asset.export_name).as_str()) {
+            stored
+        } else {
+            deflated
+        };
+        zip.start_file(format!("assets/{}", asset.export_name), options)
+            .map_err(err)?;
         zip.write_all(&asset.bytes).map_err(io)?;
     }
     let cursor = zip.finish().map_err(err)?;
@@ -1291,7 +1440,13 @@ struct ByteReader<'a, R: Read> {
 
 impl<'a, R: Read> ByteReader<'a, R> {
     fn new(inner: &'a mut R) -> Self {
-        Self { inner, buf: [0; 8192], pos: 0, len: 0, pushed: None }
+        Self {
+            inner,
+            buf: [0; 8192],
+            pos: 0,
+            len: 0,
+            pushed: None,
+        }
     }
 
     fn next_byte(&mut self) -> Result<Option<u8>, String> {
@@ -1340,7 +1495,10 @@ pub const BR_COST: u64 = 512;
 const MARKDOWN_OPEN_MEMORY_FACTOR: u64 = 4;
 
 pub fn estimated_json_memory(stats: &JsonStats) -> u64 {
-    stats.raw_bytes.saturating_mul(JSON_BYTE_COST).saturating_add(stats.values.saturating_mul(JSON_VALUE_COST))
+    stats
+        .raw_bytes
+        .saturating_mul(JSON_BYTE_COST)
+        .saturating_add(stats.values.saturating_mul(JSON_VALUE_COST))
 }
 
 pub fn estimated_doc_memory(stats: &JsonStats, markdown_bytes: u64) -> u64 {
@@ -1375,7 +1533,9 @@ pub fn estimated_open_memory(doc: &JsonStats, meta: &JsonStats, markdown_bytes: 
 
 fn scan_literal<R: Read>(reader: &mut ByteReader<R>, rest: &[u8]) -> Result<(), String> {
     for expected in rest {
-        let Some(byte) = reader.next_byte()? else { return Err("literal JSON incompleto".into()) };
+        let Some(byte) = reader.next_byte()? else {
+            return Err("literal JSON incompleto".into());
+        };
         if byte != *expected {
             return Err("literal JSON inválido".into());
         }
@@ -1401,7 +1561,10 @@ enum NumberState {
     ExpDigits,
 }
 
-fn scan_number_strict<R: Read>(reader: &mut ByteReader<R>, first: u8) -> Result<NumberValue, String> {
+fn scan_number_strict<R: Read>(
+    reader: &mut ByteReader<R>,
+    first: u8,
+) -> Result<NumberValue, String> {
     let mut negative = false;
     let mut saw_float = false;
     let mut value = 0u64;
@@ -1443,7 +1606,10 @@ fn scan_number_strict<R: Read>(reader: &mut ByteReader<R>, first: u8) -> Result<
             }
             (NumberState::Zero, _) => return Err("número JSON inválido".into()),
             (NumberState::Int, b'0'..=b'9') => {
-                match value.checked_mul(10).and_then(|number| number.checked_add(u64::from(byte - b'0'))) {
+                match value
+                    .checked_mul(10)
+                    .and_then(|number| number.checked_add(u64::from(byte - b'0')))
+                {
                     Some(number) => value = number,
                     None => overflow = true,
                 }
@@ -1566,7 +1732,9 @@ fn validate_value_iter<R: Read>(reader: &mut ByteReader<R>) -> Result<(), String
         match state {
             IterState::Done => return Ok(()),
             IterState::NeedValue => {
-                let Some(byte) = reader.next_non_ws()? else { return Err("valor JSON incompleto".into()) };
+                let Some(byte) = reader.next_non_ws()? else {
+                    return Err("valor JSON incompleto".into());
+                };
                 match byte {
                     b'{' => {
                         stack_push(&mut bits, depth, true);
@@ -1602,7 +1770,9 @@ fn validate_value_iter<R: Read>(reader: &mut ByteReader<R>) -> Result<(), String
                 }
             }
             IterState::ObjectKeyOrEnd => {
-                let Some(token) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+                let Some(token) = reader.next_non_ws()? else {
+                    return Err("objeto JSON incompleto".into());
+                };
                 if token == b'}' {
                     state = close_container(&mut bits, &mut depth);
                     continue;
@@ -1614,7 +1784,9 @@ fn validate_value_iter<R: Read>(reader: &mut ByteReader<R>) -> Result<(), String
                 state = IterState::ObjectColon;
             }
             IterState::ObjectKey => {
-                let Some(token) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+                let Some(token) = reader.next_non_ws()? else {
+                    return Err("objeto JSON incompleto".into());
+                };
                 if token != b'"' {
                     return Err("clave JSON inválida".into());
                 }
@@ -1622,14 +1794,18 @@ fn validate_value_iter<R: Read>(reader: &mut ByteReader<R>) -> Result<(), String
                 state = IterState::ObjectColon;
             }
             IterState::ObjectColon => {
-                let Some(token) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+                let Some(token) = reader.next_non_ws()? else {
+                    return Err("objeto JSON incompleto".into());
+                };
                 if token != b':' {
                     return Err("falta ':' en objeto JSON".into());
                 }
                 state = IterState::NeedValue;
             }
             IterState::ObjectAfterValue => {
-                let Some(token) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+                let Some(token) = reader.next_non_ws()? else {
+                    return Err("objeto JSON incompleto".into());
+                };
                 if token == b'}' {
                     state = close_container(&mut bits, &mut depth);
                 } else if token == b',' {
@@ -1639,7 +1815,9 @@ fn validate_value_iter<R: Read>(reader: &mut ByteReader<R>) -> Result<(), String
                 }
             }
             IterState::ArrayValueOrEnd => {
-                let Some(token) = reader.next_non_ws()? else { return Err("arreglo JSON incompleto".into()) };
+                let Some(token) = reader.next_non_ws()? else {
+                    return Err("arreglo JSON incompleto".into());
+                };
                 if token == b']' {
                     state = close_container(&mut bits, &mut depth);
                     continue;
@@ -1649,7 +1827,9 @@ fn validate_value_iter<R: Read>(reader: &mut ByteReader<R>) -> Result<(), String
             }
             IterState::ArrayValue => state = IterState::NeedValue,
             IterState::ArrayAfterValue => {
-                let Some(token) = reader.next_non_ws()? else { return Err("arreglo JSON incompleto".into()) };
+                let Some(token) = reader.next_non_ws()? else {
+                    return Err("arreglo JSON incompleto".into());
+                };
                 if token == b']' {
                     state = close_container(&mut bits, &mut depth);
                 } else if token == b',' {
@@ -1662,11 +1842,17 @@ fn validate_value_iter<R: Read>(reader: &mut ByteReader<R>) -> Result<(), String
     }
 }
 
-fn scan_value<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, depth: u32) -> Result<(), String> {
+fn scan_value<R: Read>(
+    reader: &mut ByteReader<R>,
+    stats: &mut JsonStats,
+    depth: u32,
+) -> Result<(), String> {
     if depth >= MAX_JSON_SCAN_DEPTH {
         return Err("JSON demasiado anidado".into());
     }
-    let Some(byte) = reader.next_non_ws()? else { return Err("valor JSON incompleto".into()) };
+    let Some(byte) = reader.next_non_ws()? else {
+        return Err("valor JSON incompleto".into());
+    };
     match byte {
         b'{' => scan_object(reader, stats, depth + 1),
         b'[' => scan_array_body(reader, stats, depth + 1, ArrayRole::Normal),
@@ -1703,7 +1889,9 @@ fn scan_member_with_role<R: Read>(
     depth: u32,
     role: ArrayRole,
 ) -> Result<(), String> {
-    let Some(first) = reader.next_non_ws()? else { return Err("valor JSON incompleto".into()) };
+    let Some(first) = reader.next_non_ws()? else {
+        return Err("valor JSON incompleto".into());
+    };
     if first == b'[' {
         scan_array_body(reader, stats, depth + 1, role)
     } else {
@@ -1712,8 +1900,14 @@ fn scan_member_with_role<R: Read>(
     }
 }
 
-fn scan_type_member<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, depth: u32) -> Result<(), String> {
-    let Some(first) = reader.next_non_ws()? else { return Err("valor JSON incompleto".into()) };
+fn scan_type_member<R: Read>(
+    reader: &mut ByteReader<R>,
+    stats: &mut JsonStats,
+    depth: u32,
+) -> Result<(), String> {
+    let Some(first) = reader.next_non_ws()? else {
+        return Err("valor JSON incompleto".into());
+    };
     if first == b'"' {
         stats.values = stats.values.saturating_add(1);
         let word = read_json_word(reader, stats)?;
@@ -1727,12 +1921,18 @@ fn scan_type_member<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, 
     }
 }
 
-fn scan_object<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, depth: u32) -> Result<(), String> {
+fn scan_object<R: Read>(
+    reader: &mut ByteReader<R>,
+    stats: &mut JsonStats,
+    depth: u32,
+) -> Result<(), String> {
     if depth >= MAX_JSON_SCAN_DEPTH {
         return Err("JSON demasiado anidado".into());
     }
     stats.values = stats.values.saturating_add(1);
-    let Some(mut token) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+    let Some(mut token) = reader.next_non_ws()? else {
+        return Err("objeto JSON incompleto".into());
+    };
     if token == b'}' {
         return Ok(());
     }
@@ -1742,7 +1942,9 @@ fn scan_object<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, depth
         }
         let key = read_json_word(reader, stats)?;
         stats.values = stats.values.saturating_add(1);
-        let Some(colon) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+        let Some(colon) = reader.next_non_ws()? else {
+            return Err("objeto JSON incompleto".into());
+        };
         if colon != b':' {
             return Err("falta ':' en objeto JSON".into());
         }
@@ -1752,14 +1954,18 @@ fn scan_object<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, depth
             JsonWord::Type => scan_type_member(reader, stats, depth)?,
             _ => scan_value(reader, stats, depth)?,
         }
-        let Some(sep) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+        let Some(sep) = reader.next_non_ws()? else {
+            return Err("objeto JSON incompleto".into());
+        };
         if sep == b'}' {
             return Ok(());
         }
         if sep != b',' {
             return Err("separador JSON inválido".into());
         }
-        let Some(next) = reader.next_non_ws()? else { return Err("objeto JSON incompleto".into()) };
+        let Some(next) = reader.next_non_ws()? else {
+            return Err("objeto JSON incompleto".into());
+        };
         if next == b'}' {
             return Err("coma final en objeto JSON".into());
         }
@@ -1767,12 +1973,19 @@ fn scan_object<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, depth
     }
 }
 
-fn scan_array_body<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, depth: u32, role: ArrayRole) -> Result<(), String> {
+fn scan_array_body<R: Read>(
+    reader: &mut ByteReader<R>,
+    stats: &mut JsonStats,
+    depth: u32,
+    role: ArrayRole,
+) -> Result<(), String> {
     if depth >= MAX_JSON_SCAN_DEPTH {
         return Err("JSON demasiado anidado".into());
     }
     stats.values = stats.values.saturating_add(1);
-    let Some(mut token) = reader.next_non_ws()? else { return Err("arreglo JSON incompleto".into()) };
+    let Some(mut token) = reader.next_non_ws()? else {
+        return Err("arreglo JSON incompleto".into());
+    };
     if token == b']' {
         return Ok(());
     }
@@ -1788,14 +2001,18 @@ fn scan_array_body<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, d
             reader.put_back(token);
             scan_value(reader, stats, depth)?;
         }
-        let Some(sep) = reader.next_non_ws()? else { return Err("arreglo JSON incompleto".into()) };
+        let Some(sep) = reader.next_non_ws()? else {
+            return Err("arreglo JSON incompleto".into());
+        };
         if sep == b']' {
             return Ok(());
         }
         if sep != b',' {
             return Err("separador JSON inválido".into());
         }
-        let Some(next) = reader.next_non_ws()? else { return Err("arreglo JSON incompleto".into()) };
+        let Some(next) = reader.next_non_ws()? else {
+            return Err("arreglo JSON incompleto".into());
+        };
         if next == b']' {
             return Err("coma final en arreglo JSON".into());
         }
@@ -1803,11 +2020,25 @@ fn scan_array_body<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats, d
     }
 }
 
-pub fn scan_json_stream<R: Read>(reader: &mut R, declared: u64, name: &str) -> Result<JsonStats, String> {
-    let mut counting = CountingReader { inner: reader, declared, read: 0, name };
+pub fn scan_json_stream<R: Read>(
+    reader: &mut R,
+    declared: u64,
+    name: &str,
+) -> Result<JsonStats, String> {
+    let mut counting = CountingReader {
+        inner: reader,
+        declared,
+        read: 0,
+        name,
+    };
     let mut bytes = ByteReader::new(&mut counting);
-    let mut stats = JsonStats { raw_bytes: declared, ..Default::default() };
-    let Some(first) = bytes.next_non_ws()? else { return Err("JSON vacío".into()) };
+    let mut stats = JsonStats {
+        raw_bytes: declared,
+        ..Default::default()
+    };
+    let Some(first) = bytes.next_non_ws()? else {
+        return Err("JSON vacío".into());
+    };
     bytes.put_back(first);
     scan_value(&mut bytes, &mut stats, 0)?;
     expect_end(&mut bytes)?;
@@ -1820,7 +2051,11 @@ pub fn scan_json_bytes(bytes: &[u8], name: &str) -> Result<JsonStats, String> {
 }
 
 pub(crate) fn conservative_json_stats(raw_bytes: u64) -> JsonStats {
-    JsonStats { raw_bytes, values: raw_bytes, ..Default::default() }
+    JsonStats {
+        raw_bytes,
+        values: raw_bytes,
+        ..Default::default()
+    }
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -1868,14 +2103,22 @@ fn hex_digit(byte: u8) -> Option<u32> {
 fn read_hex4<R: Read>(reader: &mut ByteReader<R>) -> Result<u32, String> {
     let mut code = 0u32;
     for _ in 0..4 {
-        let Some(hex) = reader.next_byte()? else { return Err("cadena JSON incompleta".into()) };
-        let Some(value) = hex_digit(hex) else { return Err("escape unicode inválido".into()) };
+        let Some(hex) = reader.next_byte()? else {
+            return Err("cadena JSON incompleta".into());
+        };
+        let Some(value) = hex_digit(hex) else {
+            return Err("escape unicode inválido".into());
+        };
         code = code * 16 + value;
     }
     Ok(code)
 }
 
-fn read_utf8_continuation<R: Read>(reader: &mut ByteReader<R>, first: u8, stats: &mut JsonStats) -> Result<(), String> {
+fn read_utf8_continuation<R: Read>(
+    reader: &mut ByteReader<R>,
+    first: u8,
+    stats: &mut JsonStats,
+) -> Result<(), String> {
     let (count, first_min, first_max) = match first {
         0xC2..=0xDF => (1, 0x80, 0xBF),
         0xE0 => (2, 0xA0, 0xBF),
@@ -1890,7 +2133,9 @@ fn read_utf8_continuation<R: Read>(reader: &mut ByteReader<R>, first: u8, stats:
     let mut min = first_min;
     let mut max = first_max;
     for _ in 0..count {
-        let Some(byte) = reader.next_byte()? else { return Err("cadena JSON incompleta".into()) };
+        let Some(byte) = reader.next_byte()? else {
+            return Err("cadena JSON incompleta".into());
+        };
         if byte < min || byte > max {
             return Err("UTF-8 inválido en cadena JSON".into());
         }
@@ -1919,11 +2164,15 @@ fn read_strict_string<R: Read>(
     let mut len = 0usize;
     let mut overflow = false;
     loop {
-        let Some(byte) = reader.next_byte()? else { return Err("cadena JSON incompleta".into()) };
+        let Some(byte) = reader.next_byte()? else {
+            return Err("cadena JSON incompleta".into());
+        };
         match byte {
             b'"' => return Ok((len, overflow)),
             b'\\' => {
-                let Some(escape) = reader.next_byte()? else { return Err("cadena JSON incompleta".into()) };
+                let Some(escape) = reader.next_byte()? else {
+                    return Err("cadena JSON incompleta".into());
+                };
                 match escape {
                     b'"' | b'\\' | b'/' => {
                         stats.string_bytes = stats.string_bytes.saturating_add(1);
@@ -1953,11 +2202,15 @@ fn read_strict_string<R: Read>(
                     b'u' => {
                         let code = read_hex4(reader)?;
                         if pair_surrogates && (0xD800..=0xDBFF).contains(&code) {
-                            let Some(backslash) = reader.next_byte()? else { return Err("cadena JSON incompleta".into()) };
+                            let Some(backslash) = reader.next_byte()? else {
+                                return Err("cadena JSON incompleta".into());
+                            };
                             if backslash != b'\\' {
                                 return Err("surrogate alto sin bajo en JSON".into());
                             }
-                            let Some(marker) = reader.next_byte()? else { return Err("cadena JSON incompleta".into()) };
+                            let Some(marker) = reader.next_byte()? else {
+                                return Err("cadena JSON incompleta".into());
+                            };
                             if marker != b'u' {
                                 return Err("surrogate alto sin bajo en JSON".into());
                             }
@@ -1977,7 +2230,9 @@ fn read_strict_string<R: Read>(
                             }
                             push_word(buf, &mut len, &mut overflow, value);
                         } else {
-                            stats.string_bytes = stats.string_bytes.saturating_add(if code <= 0x7ff { 2 } else { 3 });
+                            stats.string_bytes = stats
+                                .string_bytes
+                                .saturating_add(if code <= 0x7ff { 2 } else { 3 });
                             overflow = true;
                         }
                     }
@@ -1997,7 +2252,10 @@ fn read_strict_string<R: Read>(
     }
 }
 
-fn read_json_word<R: Read>(reader: &mut ByteReader<R>, stats: &mut JsonStats) -> Result<JsonWord, String> {
+fn read_json_word<R: Read>(
+    reader: &mut ByteReader<R>,
+    stats: &mut JsonStats,
+) -> Result<JsonWord, String> {
     let mut buf = [0u8; 8];
     let (len, overflow) = read_strict_string(reader, stats, &mut buf, false)?;
     if overflow {
@@ -2023,7 +2281,10 @@ enum ArrayRole {
     RowCells,
 }
 
-fn scan_entry_stats<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<Result<JsonStats, String>> {
+fn scan_entry_stats<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    name: &str,
+) -> Option<Result<JsonStats, String>> {
     let mut entry = match zip.by_name(name) {
         Ok(entry) => entry,
         Err(zip::result::ZipError::FileNotFound) => return None,
@@ -2037,7 +2298,10 @@ fn megabytes_ceil(bytes: u64) -> u64 {
     bytes.saturating_add(MIB - 1) / MIB
 }
 
-fn inspect_zip<R: Read + Seek>(mut zip: ZipArchive<R>, memory: impl FnOnce() -> Result<(u64, u64), String>) -> Result<Inspection, String> {
+fn inspect_zip<R: Read + Seek>(
+    mut zip: ZipArchive<R>,
+    memory: impl FnOnce() -> Result<(u64, u64), String>,
+) -> Result<Inspection, String> {
     let entries = zip.len();
     let mut compressed_bytes = 0u64;
     let mut uncompressed_bytes = 0u64;
@@ -2056,7 +2320,10 @@ fn inspect_zip<R: Read + Seek>(mut zip: ZipArchive<R>, memory: impl FnOnce() -> 
         compressed_bytes = compressed_bytes.saturating_add(compressed);
         uncompressed_bytes = uncompressed_bytes.saturating_add(bytes);
         if bytes > largest.bytes {
-            largest = LargestAsset { name: name.clone(), bytes };
+            largest = LargestAsset {
+                name: name.clone(),
+                bytes,
+            };
         }
         if !entry.is_dir() {
             match name.as_str() {
@@ -2073,7 +2340,10 @@ fn inspect_zip<R: Read + Seek>(mut zip: ZipArchive<R>, memory: impl FnOnce() -> 
         asset_count += 1;
         let limit = asset_limit(&name);
         if bytes > limit {
-            file_warnings.push(format!("El archivo {name} supera el umbral de {} MB para su tipo.", limit / 1024 / 1024));
+            file_warnings.push(format!(
+                "El archivo {name} supera el umbral de {} MB para su tipo.",
+                limit / 1024 / 1024
+            ));
         }
     }
     let doc_too_big = doc_declared.is_some_and(|size| size > MAX_UNCOMPRESSED_BYTES);
@@ -2109,13 +2379,23 @@ fn inspect_zip<R: Read + Seek>(mut zip: ZipArchive<R>, memory: impl FnOnce() -> 
         )),
         _ => None,
     };
-    let ratio = if compressed_bytes > 0 { uncompressed_bytes as f64 / compressed_bytes as f64 } else { 0.0 };
+    let ratio = if compressed_bytes > 0 {
+        uncompressed_bytes as f64 / compressed_bytes as f64
+    } else {
+        0.0
+    };
     let mut warnings = Vec::new();
     if compressed_bytes > MAX_ARCHIVE_BYTES {
-        warnings.push(format!("La nota comprimida supera el umbral de {} MB.", MAX_ARCHIVE_BYTES / 1024 / 1024));
+        warnings.push(format!(
+            "La nota comprimida supera el umbral de {} MB.",
+            MAX_ARCHIVE_BYTES / 1024 / 1024
+        ));
     }
     if uncompressed_bytes > MAX_UNCOMPRESSED_BYTES {
-        warnings.push(format!("La nota descomprimida supera el umbral de {} MB.", MAX_UNCOMPRESSED_BYTES / 1024 / 1024));
+        warnings.push(format!(
+            "La nota descomprimida supera el umbral de {} MB.",
+            MAX_UNCOMPRESSED_BYTES / 1024 / 1024
+        ));
     }
     if history_declared > MAX_HISTORY_BUNDLE_BYTES {
         warnings.push(format!(
@@ -2131,16 +2411,30 @@ fn inspect_zip<R: Read + Seek>(mut zip: ZipArchive<R>, memory: impl FnOnce() -> 
     }
     if let Some(chips) = chip_count {
         if chips > MAX_ASSETS {
-            warnings.push(format!("La nota tiene más de {MAX_ASSETS} adjuntos ({chips})."));
+            warnings.push(format!(
+                "La nota tiene más de {MAX_ASSETS} adjuntos ({chips})."
+            ));
         }
     } else if asset_count > MAX_ASSETS * 4 {
-        warnings.push(format!("La nota tiene más de {} archivos en assets ({asset_count}).", MAX_ASSETS * 4));
+        warnings.push(format!(
+            "La nota tiene más de {} archivos en assets ({asset_count}).",
+            MAX_ASSETS * 4
+        ));
     }
     warnings.extend(file_warnings);
     if ratio > MAX_COMPRESSION_RATIO as f64 {
-        warnings.push(format!("La nota tiene una ratio de compresión superior a {MAX_COMPRESSION_RATIO}:1."));
+        warnings.push(format!(
+            "La nota tiene una ratio de compresión superior a {MAX_COMPRESSION_RATIO}:1."
+        ));
     }
-    Ok(Inspection { entries, compressed_bytes, uncompressed_bytes, largest, ratio, warnings })
+    Ok(Inspection {
+        entries,
+        compressed_bytes,
+        uncompressed_bytes,
+        largest,
+        ratio,
+        warnings,
+    })
 }
 
 /// Reads the zip central directory plus a streamed scan of `doc.json` (never materializing it) to
@@ -2152,7 +2446,8 @@ pub fn inspect_with_memory(
     if bytes.is_empty() {
         return Ok(Inspection::default());
     }
-    let zip = ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("la nota no es un zip válido: {e}"))?;
+    let zip = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| format!("la nota no es un zip válido: {e}"))?;
     inspect_zip(zip, memory)
 }
 
@@ -2198,15 +2493,33 @@ pub struct ThresholdWarning {
 
 impl ThresholdWarning {
     fn count(key: &str, n: u64, limit: u64) -> Self {
-        Self { key: key.into(), n: Some(n), bytes: None, name: None, limit: Some(limit) }
+        Self {
+            key: key.into(),
+            n: Some(n),
+            bytes: None,
+            name: None,
+            limit: Some(limit),
+        }
     }
 
     fn size(key: &str, bytes: u64, limit: u64) -> Self {
-        Self { key: key.into(), n: None, bytes: Some(bytes), name: None, limit: Some(limit) }
+        Self {
+            key: key.into(),
+            n: None,
+            bytes: Some(bytes),
+            name: None,
+            limit: Some(limit),
+        }
     }
 
     fn file(name: String, bytes: u64, limit: u64) -> Self {
-        Self { key: "fileSize".into(), n: None, bytes: Some(bytes), name: Some(name), limit: Some(limit) }
+        Self {
+            key: "fileSize".into(),
+            n: None,
+            bytes: Some(bytes),
+            name: Some(name),
+            limit: Some(limit),
+        }
     }
 }
 
@@ -2227,12 +2540,19 @@ fn threshold_file_id(file: &ThresholdFile) -> &str {
 }
 
 /// Returns only the warning thresholds an action crosses from `before` to `after`.
-pub fn threshold_warnings(before: &ThresholdSnapshot, after: &ThresholdSnapshot) -> Vec<ThresholdWarning> {
+pub fn threshold_warnings(
+    before: &ThresholdSnapshot,
+    after: &ThresholdSnapshot,
+) -> Vec<ThresholdWarning> {
     let mut warnings = Vec::new();
     let before_attachments = before.attachments.unwrap_or(0);
     let after_attachments = after.attachments.unwrap_or(0);
     if threshold_crossed(before_attachments, after_attachments, MAX_IMAGES as u64) {
-        warnings.push(ThresholdWarning::count("attachments", after_attachments, MAX_IMAGES as u64));
+        warnings.push(ThresholdWarning::count(
+            "attachments",
+            after_attachments,
+            MAX_IMAGES as u64,
+        ));
     }
     let mut before_files: HashMap<&str, u64> = HashMap::new();
     for file in snapshot_files(before) {
@@ -2241,25 +2561,68 @@ pub fn threshold_warnings(before: &ThresholdSnapshot, after: &ThresholdSnapshot)
     for file in snapshot_files(after) {
         let name = file.name.clone().unwrap_or_default();
         let limit = media_limit_bytes(&name);
-        let before_bytes = before_files.get(threshold_file_id(file)).copied().unwrap_or(0);
+        let before_bytes = before_files
+            .get(threshold_file_id(file))
+            .copied()
+            .unwrap_or(0);
         if threshold_crossed(before_bytes, file.bytes, limit) {
             warnings.push(ThresholdWarning::file(name, file.bytes, limit));
         }
     }
-    if threshold_crossed(before.total_bytes.unwrap_or(0), after.total_bytes.unwrap_or(0), MAX_ARCHIVE_BYTES) {
-        warnings.push(ThresholdWarning::size("noteSize", after.total_bytes.unwrap_or(0), MAX_ARCHIVE_BYTES));
+    if threshold_crossed(
+        before.total_bytes.unwrap_or(0),
+        after.total_bytes.unwrap_or(0),
+        MAX_ARCHIVE_BYTES,
+    ) {
+        warnings.push(ThresholdWarning::size(
+            "noteSize",
+            after.total_bytes.unwrap_or(0),
+            MAX_ARCHIVE_BYTES,
+        ));
     }
-    if threshold_crossed(before.blocks.unwrap_or(0), after.blocks.unwrap_or(0), MAX_BLOCKS) {
-        warnings.push(ThresholdWarning::count("blocks", after.blocks.unwrap_or(0), MAX_BLOCKS));
+    if threshold_crossed(
+        before.blocks.unwrap_or(0),
+        after.blocks.unwrap_or(0),
+        MAX_BLOCKS,
+    ) {
+        warnings.push(ThresholdWarning::count(
+            "blocks",
+            after.blocks.unwrap_or(0),
+            MAX_BLOCKS,
+        ));
     }
-    if threshold_crossed(before.table_rows.unwrap_or(0), after.table_rows.unwrap_or(0), MAX_TABLE_ROWS) {
-        warnings.push(ThresholdWarning::count("tableRows", after.table_rows.unwrap_or(0), MAX_TABLE_ROWS));
+    if threshold_crossed(
+        before.table_rows.unwrap_or(0),
+        after.table_rows.unwrap_or(0),
+        MAX_TABLE_ROWS,
+    ) {
+        warnings.push(ThresholdWarning::count(
+            "tableRows",
+            after.table_rows.unwrap_or(0),
+            MAX_TABLE_ROWS,
+        ));
     }
-    if threshold_crossed(before.table_cols.unwrap_or(0), after.table_cols.unwrap_or(0), MAX_TABLE_COLS) {
-        warnings.push(ThresholdWarning::count("tableCols", after.table_cols.unwrap_or(0), MAX_TABLE_COLS));
+    if threshold_crossed(
+        before.table_cols.unwrap_or(0),
+        after.table_cols.unwrap_or(0),
+        MAX_TABLE_COLS,
+    ) {
+        warnings.push(ThresholdWarning::count(
+            "tableCols",
+            after.table_cols.unwrap_or(0),
+            MAX_TABLE_COLS,
+        ));
     }
-    if threshold_crossed(before.chars.unwrap_or(0), after.chars.unwrap_or(0), MAX_TEXT_CHARS) {
-        warnings.push(ThresholdWarning::count("chars", after.chars.unwrap_or(0), MAX_TEXT_CHARS));
+    if threshold_crossed(
+        before.chars.unwrap_or(0),
+        after.chars.unwrap_or(0),
+        MAX_TEXT_CHARS,
+    ) {
+        warnings.push(ThresholdWarning::count(
+            "chars",
+            after.chars.unwrap_or(0),
+            MAX_TEXT_CHARS,
+        ));
     }
     warnings
 }
