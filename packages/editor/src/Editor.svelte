@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { createEditorController } from "@/editor/controller.ts";
+  import { createMotion } from "@/editor/motion.ts";
   import { getLang } from "@/i18n.ts";
   import type { EditorController, EditorControllerOptions } from "@/editor/controller.ts";
+  import type { Motion } from "@/editor/motion.ts";
   import type { NoteDoc } from "@/model.ts";
 
   interface Props extends Pick<EditorControllerOptions,
@@ -15,6 +17,8 @@
     confirmWarnings: EditorControllerOptions["confirmThresholds"];
     onDestroying?: ((doc: NoteDoc) => void) | null;
     bigImages?: boolean;
+    /** Smooth caret and block transitions. */
+    animations?: boolean;
   }
 
   let {
@@ -43,10 +47,13 @@
     exportSelection = null,
     onDestroying = null,
     bigImages = false,
+    animations = true,
     shortcuts = null,
   }: Props = $props();
 
   let root = $state<HTMLElement>();
+  let scroller = $state<HTMLElement>();
+  let motion: Motion | null = null;
   let controller: EditorController | null = null;
   let loadedDoc: NoteDoc | null = null;
 
@@ -79,6 +86,7 @@
       shortcuts,
     });
     controller.start();
+    motion = createMotion({ root: root as HTMLElement, layer: scroller as HTMLElement, isEnabled: () => animations });
     if (doc) {
       controller.load(doc);
       loadedDoc = doc;
@@ -98,6 +106,11 @@
   });
 
   $effect(() => {
+    void animations;
+    motion?.refresh();
+  });
+
+  $effect(() => {
     getLang();
     controller?.refreshLabels();
   });
@@ -108,6 +121,8 @@
         onDestroying(controller.getDoc(""));
       } catch {}
     }
+    motion?.destroy();
+    motion = null;
     controller?.destroy();
     controller = null;
   });
@@ -160,7 +175,7 @@
   export function revealItem(...args: Parameters<EditorController["revealItem"]>) { controller?.revealItem(...args); }
 </script>
 
-<div class="scroll">
+<div class="scroll" bind:this={scroller}>
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events, a11y_mouse_events_have_key_events -->
   <div
     class="doc"
@@ -190,7 +205,7 @@
 </div>
 
 <style>
-  .scroll { flex: 1; min-height: 0; overflow: auto; }
+  .scroll { position: relative; flex: 1; min-height: 0; overflow: auto; }
   .doc {
     max-width: 860px;
     margin: 0 auto;
@@ -204,6 +219,19 @@
     word-wrap: break-word;
     counter-reset: num chip paste;
   }
+  .doc:global(.has-smooth-caret) { caret-color: transparent; }
+  .scroll > :global(.smooth-caret) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2px;
+    background: var(--cn-accent);
+    pointer-events: none;
+    transition-property: transform, height;
+    transition-timing-function: ease-out;
+    will-change: transform;
+  }
+  .scroll > :global(.smooth-caret[hidden]) { display: none; }
   .doc.hidden { visibility: hidden; }
   .doc :global(> *) { margin: 0 0 6px; }
   .doc :global(h1) { font-size: 1.7em; line-height: 1.25; margin: 14px 0 8px; }

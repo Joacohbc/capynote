@@ -28,6 +28,8 @@ const KNOWN = {
   theme: { initial: null, isValid: isOneOf(THEMES) },
   themeColors: { initial: null, isValid: (value: unknown): boolean => value === null || isPlainObject(value) },
   drawingLook: { initial: null, isValid: isOneOf(LOOKS.map((look) => look.id)) },
+  // No value is on.
+  typingAnimations: { initial: null, isValid: isOneOf(["off"]) },
   shortcuts: { initial: null, isValid: (value: unknown): boolean => value === null || isPlainObject(value) },
 };
 

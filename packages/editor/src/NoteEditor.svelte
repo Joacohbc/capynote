@@ -1627,6 +1627,7 @@
       {exportSelection}
       onDestroying={flushDraftOnDestroying}
       {bigImages}
+      animations={host?.preferences?.get("typingAnimations") !== "off"}
       {shortcuts}
     />
   {:else if loading}
