@@ -158,7 +158,7 @@ describe("preferences dialog", () => {
 
   it("offers the system language, Spanish and English, and changes the text at once", async () => {
     const { dialog, file, close } = await open();
-    const options = [...dialog.querySelectorAll("select option")].map((option) => option.textContent.trim());
+    const options = [...dialog.querySelector("select").options].map((option) => option.textContent.trim());
     expect(options).toEqual(["Idioma del sistema", "Español", "English"]);
     expect(dialog.getAttribute("aria-label")).toBe("Preferencias");
     await choose(dialog, "en");

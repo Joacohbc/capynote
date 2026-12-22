@@ -1,14 +1,19 @@
 // Stored user preferences (P0/N10). This module is host-agnostic: hosts inject how the JSON
 // text is read and written, and can be sync, async or fail.
+import { fontStack } from "@/fonts.js";
 import { LANGUAGES, getLang, resolveLang, setLang } from "@/i18n.js";
 
 const LANGUAGE_IDS = new Set(LANGUAGES.map((language) => language.id));
+
+const isFont = (value) => value === null || fontStack(value, "") !== null;
 
 const KNOWN = {
   language: {
     initial: null,
     isValid: (value) => value === null || LANGUAGE_IDS.has(value),
   },
+  bodyFont: { initial: null, isValid: isFont },
+  codeFont: { initial: null, isValid: isFont },
 };
 
 function parseObject(text) {

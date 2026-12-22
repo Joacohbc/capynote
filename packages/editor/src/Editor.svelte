@@ -176,7 +176,7 @@
     margin: 0 auto;
     padding: 20px 32px 40vh;
     outline: none;
-    font-family: var(--cn-font-ui);
+    font-family: var(--cn-font-body, var(--cn-font-ui));
     font-size: calc(14px * var(--cn-note-zoom, 1));
     line-height: 1.65;
     color: var(--cn-fg);
