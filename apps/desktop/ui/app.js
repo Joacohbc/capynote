@@ -4,7 +4,7 @@
 // changes and shows host notices.
 
 import { flushSync, mount, unmount } from "svelte";
-import { NoteEditor, defaultCore, followFonts, followLanguage, getLang, resolveLang, setLang, t } from "capynote-editor";
+import { NoteEditor, createShortcuts, defaultCore, followFonts, followLanguage, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
 import "./style.css";
 
 /** Sets the editor UI language from the system locale; exported so the entry point and tests share it. */
@@ -55,6 +55,7 @@ export function createDesktopApp({
   let stopLanguage = null;
   let stopFonts = null;
   const systemLang = host.lang ?? host.system?.lang ?? getLang();
+  const shortcuts = createShortcuts(host.preferences);
 
   const tr = (text, params = null) => {
     const translate = host.system?.t ?? host.t;
@@ -271,26 +272,26 @@ export function createDesktopApp({
   }
 
   function onKeyDown(event) {
-    if (event.defaultPrevented || event.altKey) return;
-    const mod = host.modKey === "Meta" ? event.metaKey : event.ctrlKey;
-    if (!mod) return;
-    const key = event.key.toLowerCase();
-    if (key === "n" && !event.shiftKey) {
+    if (event.defaultPrevented) return;
+    const isOtherPlatform = host.modKey === "Meta" ? event.ctrlKey : event.metaKey;
+    if (isOtherPlatform) return;
+    const action = shortcuts.actionFor(event);
+    if (action === "new") {
       event.preventDefault();
       void newDocument();
       return;
     }
-    if (key === "o" && !event.shiftKey) {
+    if (action === "open") {
       event.preventDefault();
       void openWithDialog();
       return;
     }
-    if (key === "s" && event.shiftKey) {
+    if (action === "saveAs") {
       event.preventDefault();
       void editor?.saveAs?.();
       return;
     }
-    if (key === "s" && !event.shiftKey) {
+    if (action === "save") {
       event.preventDefault();
       void editor?.save?.();
     }
@@ -405,7 +406,8 @@ export function createDesktopApp({
   async function onLanguage(lang) {
     renderUpdate();
     try {
-      await host.setLocale?.(lang);
+      const accelerators = menuAccelerators(host.preferences?.get("shortcuts") ?? null);
+      await host.setLocale?.(lang, accelerators);
     } catch (error) {
       if (!disposed) notify(error?.message ?? error);
     }

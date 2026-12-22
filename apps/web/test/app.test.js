@@ -8,11 +8,27 @@ vi.mock("capynote-editor", async () => {
     NoteEditor: FixtureEditor,
     defaultCore: {},
     initCore: async () => ({}),
-    t: (text) => text,
+    t: (text, params) => {
+      if (!params) return text;
+      return String(text).replace(/\{(\w+)\}/g, (match, key) => (key in params ? String(params[key]) : match));
+    },
     getLang: () => "es",
     setLang: () => {},
     LANGUAGES: [],
     createPreferences: () => ({ load: async () => {}, get: () => null, set: async () => true, reset: async () => true, subscribe: () => () => {} }),
+    createShortcuts: () => ({
+      actionFor: (event) => {
+        if (!event.ctrlKey && !event.metaKey) return null;
+        if (event.altKey) return null;
+        const key = String(event.key ?? "").toLowerCase();
+        if (key === "s") return event.shiftKey ? "saveAs" : "save";
+        if (event.shiftKey) return null;
+        if (key === "o") return "open";
+        if (key === "n") return "new";
+        return null;
+      },
+      label: (id) => (id === "save" ? "Ctrl+S" : ""),
+    }),
     followLanguage: () => () => {},
     PreferencesDialog: () => {},
   };

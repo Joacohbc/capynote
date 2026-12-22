@@ -1,12 +1,14 @@
 <script>
   import { getLang } from "@/i18n.js";
   import Icon from "@/Icon.svelte";
+  import { createShortcuts } from "@/shortcuts.js";
 
   let {
     title = "",
     readOnly = false,
     active = { type: "paragraph", level: 0, bold: false, italic: false, underline: false, strike: false, code: false, link: false },
     bigImages = false,
+    shortcuts = null,
     t,
     onTitleInput = () => {},
     onSetBlockType = () => {},
@@ -19,6 +21,9 @@
     onInsertTable = () => {},
     onInsertDivider = () => {},
   } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const activeShortcuts = shortcuts ?? createShortcuts(null);
 
   let fmtEl = $state();
   let fmtCanLeft = $state(false);
@@ -76,22 +81,22 @@
       <button class="fmt-arrow" onmousedown={(e) => e.preventDefault()} onclick={() => scrollFmt(-1)} aria-label={t("Desplazar barra a la izquierda")} title={t("Desplazar barra a la izquierda")}><Icon name="chevronLeft" size={12} /></button>
     {/if}
     <div class="fmt" bind:this={fmtEl} onwheel={scrollSideways} onscroll={syncFmtArrows}>
-      <button class:on={active.type === "paragraph"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("paragraph")} title={t("Texto (Ctrl+Alt+0)")}>P</button>
+      <button class:on={active.type === "paragraph"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("paragraph")} title={activeShortcuts.title(t("Texto"), "paragraph")}>P</button>
       {#each [1, 2, 3] as level}
-        <button class:on={active.type === "heading" && active.level === level} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("heading", level)} title={t("Título {level} (Ctrl+Alt+{level})", { level })}>H{level}</button>
+        <button class:on={active.type === "heading" && active.level === level} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("heading", level)} title={activeShortcuts.title(t("Título {level}", { level }), `heading${level}`)}>H{level}</button>
       {/each}
       <span class="sep"></span>
-      <button class="b" class:on={active.bold} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("bold")} title={t("Negrita (Ctrl+B)")}>B</button>
-      <button class="i" class:on={active.italic} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("italic")} title={t("Itálica (Ctrl+I)")}>I</button>
-      <button class="u" class:on={active.underline} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("underline")} title={t("Subrayado (Ctrl+U)")}>U</button>
-      <button class="s" class:on={active.strike} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("strike")} title={t("Tachado (Alt+Shift+5)")}>S</button>
-      <button class:on={active.code} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("code")} title={t("Código (Ctrl+E)")}>&lt;/&gt;</button>
-      <button class:on={active.link} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onOpenLinkBar} title={t("Link")}>{t("Link")}</button>
-      <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onClearFormatting} title={t("Limpiar formato (Ctrl+\\)")}>{t("Limpiar")}</button>
+      <button class="b" class:on={active.bold} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("bold")} title={activeShortcuts.title(t("Negrita"), "bold")}>B</button>
+      <button class="i" class:on={active.italic} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("italic")} title={activeShortcuts.title(t("Itálica"), "italic")}>I</button>
+      <button class="u" class:on={active.underline} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("underline")} title={activeShortcuts.title(t("Subrayado"), "underline")}>U</button>
+      <button class="s" class:on={active.strike} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("strike")} title={activeShortcuts.title(t("Tachado"), "strike")}>S</button>
+      <button class:on={active.code} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onToggleMark("code")} title={activeShortcuts.title(t("Código"), "code")}>&lt;/&gt;</button>
+      <button class:on={active.link} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onOpenLinkBar} title={activeShortcuts.title(t("Link"), "link")}>{t("Link")}</button>
+      <button disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={onClearFormatting} title={activeShortcuts.title(t("Limpiar formato"), "clearFormatting")}>{t("Limpiar")}</button>
       <span class="sep"></span>
-      <button class:on={active.type === "bullet"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("bullet", 1, true)} title={t("Viñetas (Ctrl+Shift+8)")}>•<span class="lbl sp">{t("Lista")}</span></button>
-      <button class:on={active.type === "numbered"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("numbered", 1, true)} title={t("Numerada (Ctrl+Shift+7)")}>1.<span class="lbl sp">{t("Lista")}</span></button>
-      <button class:on={active.type === "check"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("check", 1, true)} title={t("Checks (Ctrl+Shift+9)")}>☑<span class="lbl sp">{t("Tarea")}</span></button>
+      <button class:on={active.type === "bullet"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("bullet", 1, true)} title={activeShortcuts.title(t("Viñetas"), "bullet")}>•<span class="lbl sp">{t("Lista")}</span></button>
+      <button class:on={active.type === "numbered"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("numbered", 1, true)} title={activeShortcuts.title(t("Numerada"), "numbered")}>1.<span class="lbl sp">{t("Lista")}</span></button>
+      <button class:on={active.type === "check"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("check", 1, true)} title={activeShortcuts.title(t("Checks"), "check")}>☑<span class="lbl sp">{t("Tarea")}</span></button>
       <button class:on={active.type === "quote"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("quote", 1, true)} title={t("Cita")}>❝</button>
       <button class:on={active.type === "codeblock"} disabled={readOnly} onmousedown={(e) => e.preventDefault()} onclick={() => onSetBlockType("codeblock", 1, true)} title={t("Bloque de código")}>{"{ }"}</button>
       <span class="sep"></span>

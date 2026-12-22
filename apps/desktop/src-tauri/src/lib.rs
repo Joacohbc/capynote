@@ -27,22 +27,61 @@ use commands::{
 use state::AppState;
 use update::{app_restart, update_check, update_install};
 
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct MenuAccelerators {
+    pub new: Option<String>,
+    pub open: Option<String>,
+    pub save: Option<String>,
+    pub save_as: Option<String>,
+}
+
 #[cfg(target_os = "macos")]
-fn build_macos_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>, locale: locale::Locale) -> tauri::Result<()> {
+fn menu_accelerator(
+    accelerators: Option<&MenuAccelerators>,
+    key: &str,
+    fallback: &str,
+) -> Option<String> {
+    match accelerators {
+        Some(values) => match key {
+            "new" => values.new.clone(),
+            "open" => values.open.clone(),
+            "save" => values.save.clone(),
+            "save-as" => values.save_as.clone(),
+            _ => None,
+        },
+        None => Some(fallback.to_string()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn build_macos_menu<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    locale: locale::Locale,
+    accelerators: Option<&MenuAccelerators>,
+) -> tauri::Result<()> {
     use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
     let labels = locale.menu();
-    let new_note = MenuItemBuilder::with_id("new", labels.new_note)
-        .accelerator("CmdOrCtrl+N")
-        .build(app)?;
-    let open = MenuItemBuilder::with_id("open", labels.open)
-        .accelerator("CmdOrCtrl+O")
-        .build(app)?;
-    let save = MenuItemBuilder::with_id("save", labels.save)
-        .accelerator("CmdOrCtrl+S")
-        .build(app)?;
-    let save_as = MenuItemBuilder::with_id("save-as", labels.save_as)
-        .accelerator("CmdOrCtrl+Shift+S")
-        .build(app)?;
+    let mut new_note_builder = MenuItemBuilder::with_id("new", labels.new_note);
+    if let Some(accelerator) = menu_accelerator(accelerators, "new", "CmdOrCtrl+N") {
+        new_note_builder = new_note_builder.accelerator(accelerator);
+    }
+    let new_note = new_note_builder.build(app)?;
+    let mut open_builder = MenuItemBuilder::with_id("open", labels.open);
+    if let Some(accelerator) = menu_accelerator(accelerators, "open", "CmdOrCtrl+O") {
+        open_builder = open_builder.accelerator(accelerator);
+    }
+    let open = open_builder.build(app)?;
+    let mut save_builder = MenuItemBuilder::with_id("save", labels.save);
+    if let Some(accelerator) = menu_accelerator(accelerators, "save", "CmdOrCtrl+S") {
+        save_builder = save_builder.accelerator(accelerator);
+    }
+    let save = save_builder.build(app)?;
+    let mut save_as_builder = MenuItemBuilder::with_id("save-as", labels.save_as);
+    if let Some(accelerator) = menu_accelerator(accelerators, "save-as", "CmdOrCtrl+Shift+S") {
+        save_as_builder = save_as_builder.accelerator(accelerator);
+    }
+    let save_as = save_as_builder.build(app)?;
 
     let app_menu = SubmenuBuilder::new(app, "capynote")
         .about(Some(AboutMetadata {
@@ -179,7 +218,7 @@ pub fn run() {
                 state.push_pending_open(path);
             }
             #[cfg(target_os = "macos")]
-            build_macos_menu(app.handle(), locale::Locale::system())?;
+            build_macos_menu(app.handle(), locale::Locale::system(), None)?;
             Ok(())
         })
         .on_menu_event(|app, event| {

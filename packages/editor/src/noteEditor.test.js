@@ -2473,3 +2473,68 @@ describe("preferences in the editor", () => {
     stop();
   });
 });
+
+describe("remapped shortcuts in the editor", () => {
+  async function withShortcuts(shortcuts, options = {}) {
+    let text = JSON.stringify({ shortcuts });
+    const preferences = createPreferences({ read: async () => text, write: async (next) => { text = next; } });
+    await preferences.load();
+    const host = { ...createMemoryHost({ file: fixtureFile("v3-text"), ...options }), preferences };
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc p") && target.querySelector(".doc"), "editor");
+    const paragraph = doc.querySelector("p");
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    const press = (key, code, extra = {}) => {
+      const event = new KeyboardEvent("keydown", { key, code, ctrlKey: true, bubbles: true, cancelable: true, ...extra });
+      paragraph.dispatchEvent(event);
+      flushSync();
+      return event;
+    };
+    return { host, preferences, target, doc, paragraph, press };
+  }
+
+  it("answers to the new combination, shows it and frees the old one", async () => {
+    const { press, doc, target } = await withShortcuts({ bold: "Mod+J" });
+    expect(target.querySelector('button[title="Negrita (Ctrl+J)"]')).not.toBeNull();
+    const before = doc.querySelectorAll("b, strong").length;
+    // The browser would apply its own bold: the old combination must do nothing at all.
+    expect(press("b", "KeyB").defaultPrevented).toBe(true);
+    expect(doc.querySelectorAll("b, strong").length).toBe(before);
+    document.execCommand = vi.fn(() => true);
+    try {
+      press("j", "KeyJ");
+      expect(document.execCommand).toHaveBeenCalledWith("bold", false, null);
+    } finally {
+      delete document.execCommand;
+    }
+  });
+
+  it("applies a change at once and shows no key when there is none", async () => {
+    const { preferences, target, press, doc } = await withShortcuts({});
+    expect(target.querySelector('button[title="Itálica (Ctrl+I)"]')).not.toBeNull();
+    await preferences.set("shortcuts", { italic: "" });
+    await settle();
+    expect(target.querySelector('button[title="Itálica"]')).not.toBeNull();
+    press("i", "KeyI");
+    expect(doc.querySelector("p").querySelector("i, em")).toBeNull();
+    expect(target.querySelector('button[title="Guardar (Ctrl+S)"]')).not.toBeNull();
+  });
+
+  it("toggles the attachments, the history and the preferences only with an assigned key", async () => {
+    const { press, target } = await withShortcuts({ attachments: "Mod+Alt+A", preferences: "F6" });
+    press("a", "KeyA", { altKey: true });
+    await waitFor(() => target.querySelector('button.on[title^="Imágenes y textos pegados"]'), "attachments");
+    press("F6", "F6", { ctrlKey: false });
+    await waitFor(() => target.querySelector('[role="dialog"][aria-label="Preferencias"]'), "preferences");
+  });
+
+  it("leaves save as and open to the host", async () => {
+    const { press } = await withShortcuts({});
+    expect(press("o", "KeyO").defaultPrevented).toBe(false);
+    expect(press("S", "KeyS", { shiftKey: true }).defaultPrevented).toBe(false);
+  });
+});
+

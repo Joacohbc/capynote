@@ -29,6 +29,7 @@
     exportSelection = null,
     onDestroying = null,
     bigImages = false,
+    shortcuts = null,
   } = $props();
 
   let root = $state();
@@ -61,6 +62,7 @@
       openUrl,
       exportSelection,
       isBigImages: () => bigImages,
+      shortcuts,
     });
     controller.start();
     if (doc) {

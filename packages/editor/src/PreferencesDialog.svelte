@@ -3,6 +3,7 @@
   import { keepFocusInside } from "@/focus.js";
   import { LANGUAGES, t } from "@/i18n.js";
   import FontPreference from "@/FontPreference.svelte";
+  import ShortcutsPreference from "@/ShortcutsPreference.svelte";
 
   const CODE_SAMPLE = 'if (a !== 0) return ["O0", "l1I"];';
 
@@ -16,6 +17,7 @@
   let codeFont = $state(preferences.get("codeFont"));
   let bodyRow = $state();
   let codeRow = $state();
+  let shortcutsRow = $state();
   let saveFailed = $state(false);
   let dialog = $state();
   let opener = null;
@@ -58,6 +60,7 @@
   async function restore() {
     bodyRow.clear();
     codeRow.clear();
+    shortcutsRow.clear();
     try {
       saveFailed = !(await preferences.reset());
     } catch {
@@ -109,6 +112,11 @@
         sample={CODE_SAMPLE}
         onChange={(value) => { void update("codeFont", value); }}
       />
+      <ShortcutsPreference
+        bind:this={shortcutsRow}
+        {preferences}
+        onSaveFailed={(failed) => { saveFailed = failed; }}
+      />
     </div>
     {#if saveFailed}
       <p class="alert" role="alert">{t("No se pudieron guardar las preferencias. El cambio dura hasta cerrar capynote.")}</p>
@@ -149,6 +157,9 @@
     gap: 10px;
     min-height: 0;
     overflow: auto;
+    padding-right: 14px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--cn-line) transparent;
   }
   .body :global(.row) {
     display: flex;

@@ -72,4 +72,22 @@ describe("web preferences", () => {
     stop();
     unmount(component);
   });
+
+  it("remap the shortcuts of the app and its hints", async () => {
+    const preferences = createWebPreferences({ localStorage: memoryStorage({ [KEY]: JSON.stringify({ shortcuts: { new: "Mod+Alt+N", save: "Mod+Shift+K" } }) }) });
+    await preferences.load();
+    const target = document.createElement("div");
+    document.body.append(target);
+    const component = mount(App, { target, props: { env: globalThis, preferences } });
+    flushSync();
+    const press = (key, code, extra = {}) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key, code, ctrlKey: true, bubbles: true, cancelable: true, ...extra }));
+      flushSync();
+    };
+    press("n", "KeyN");
+    expect(target.querySelector(".file-pill")).toBeNull();
+    press("n", "KeyN", { altKey: true });
+    expect(target.querySelector(".file-pill").title).toBe("Ctrl+Shift+K descarga una copia.");
+    unmount(component);
+  });
 });

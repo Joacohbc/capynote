@@ -33,8 +33,17 @@ import { createTableTools } from "@/editor/tables.js";
 import { createUndoStack } from "@/editor/undo.js";
 import { isEditableDiagram } from "@/excalidraw/source.js";
 import { mermaidCode } from "@/mermaid/source.js";
+import { bindingOf, createShortcuts } from "@/shortcuts.js";
 
 const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", strike: "strikeThrough" };
+const OWN_SHORTCUTS = new Set([
+  "save", "undo", "redo", "pastePlain", "link", "clearFormatting",
+  "bold", "italic", "underline", "strike", "code",
+  "paragraph", "heading1", "heading2", "heading3", "heading4", "heading5", "heading6",
+  "bullet", "numbered", "check", "indent", "outdent",
+]);
+// The browser runs these by itself in an editable element when no action uses them.
+const NATIVE_SHORTCUTS = new Set(["Mod+B", "Mod+I", "Mod+U", "Mod+Z", "Mod+Y", "Mod+Shift+Z"]);
 
 
 export function createEditorController({
@@ -62,8 +71,10 @@ export function createEditorController({
   openUrl = () => {},
   exportSelection = null,
   isBigImages = () => false,
+  shortcuts = null,
 }) {
   const view = root.ownerDocument.defaultView ?? globalThis;
+  const activeShortcuts = shortcuts ?? createShortcuts(null);
   const undoStack = createUndoStack();
   let readOnly = initialReadOnly;
   function execCommand(command, showUi = false, value = null) {
@@ -809,50 +820,68 @@ export function createEditorController({
     placeCaretRoot(p, 0);
   }
 
+  function runShortcut(action) {
+    switch (action) {
+      case "save": return onSave();
+      case "undo": return undo();
+      case "redo": return redo();
+      case "pastePlain": return clipboard.pastePlain();
+      case "bold": return toggleMark("bold");
+      case "italic": return toggleMark("italic");
+      case "underline": return toggleMark("underline");
+      case "strike": return toggleMark("strike");
+      case "code": return toggleMark("code");
+      case "clearFormatting": return clearFormatting();
+      case "link": return openLinkBar();
+      case "paragraph": return blockTools.setBlockType("paragraph");
+      case "heading1": return blockTools.setBlockType("heading", 1);
+      case "heading2": return blockTools.setBlockType("heading", 2);
+      case "heading3": return blockTools.setBlockType("heading", 3);
+      case "heading4": return blockTools.setBlockType("heading", 4);
+      case "heading5": return blockTools.setBlockType("heading", 5);
+      case "heading6": return blockTools.setBlockType("heading", 6);
+      case "bullet": return blockTools.setBlockType("bullet", 1, true);
+      case "numbered": return blockTools.setBlockType("numbered", 1, true);
+      case "check": return blockTools.setBlockType("check", 1, true);
+      case "indent": return blockTools.indent(1);
+      case "outdent": return blockTools.indent(-1);
+      default: return undefined;
+    }
+  }
+
   function onKeyDown(e) {
     if (readOnly) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") e.preventDefault();
+      const isBrowserSave = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s";
+      if (isBrowserSave || activeShortcuts.actionFor(e) === "save") e.preventDefault();
       return;
     }
     if (tables.handleTableResizeKey(e)) return;
+    const action = activeShortcuts.actionFor(e);
+    if (action) {
+      if (!OWN_SHORTCUTS.has(action)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      runShortcut(action);
+      return;
+    }
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
-    const code = e.code;
+    if (ctrl && !e.altKey && !e.shiftKey && k === "v") clipboard.onPasteKey();
+    if (ctrl && NATIVE_SHORTCUTS.has(bindingOf(e))) {
+      e.preventDefault();
+      return;
+    }
     const run = (fn) => {
       e.preventDefault();
       e.stopPropagation();
       fn();
     };
-    if (ctrl && !e.altKey && k === "s") return run(onSave);
-    if (ctrl && !e.altKey && !e.shiftKey && k === "z") return run(undo);
-    if (ctrl && !e.altKey && (k === "y" || (e.shiftKey && k === "z"))) return run(redo);
-    if (ctrl && !e.altKey && e.shiftKey && k === "v") return run(() => clipboard.pastePlain());
-    if (ctrl && !e.altKey && !e.shiftKey && k === "v") clipboard.onPasteKey();
-    if (ctrl && !e.altKey && !e.shiftKey) {
-      if (k === "b") return run(() => toggleMark("bold"));
-      if (k === "i") return run(() => toggleMark("italic"));
-      if (k === "u") return run(() => toggleMark("underline"));
-      if (k === "e") return run(() => toggleMark("code"));
-      if (k === "k") return run(openLinkBar);
-      if (k === "\\" || code === "Backslash") return run(clearFormatting);
-      if (code === "BracketRight") return run(() => blockTools.indent(1));
-      if (code === "BracketLeft") return run(() => blockTools.indent(-1));
-    }
-    if (e.altKey && e.shiftKey && !ctrl && code === "Digit5") return run(() => toggleMark("strike"));
-    if (ctrl && e.altKey && !e.shiftKey && /^Digit[0-6]$/.test(code)) {
-      const level = Number(code.slice(5));
-      return run(() => (level ? blockTools.setBlockType("heading", level) : blockTools.setBlockType("paragraph")));
-    }
-    if (ctrl && e.shiftKey && !e.altKey) {
-      if (code === "Digit7") return run(() => blockTools.setBlockType("numbered", 1, true));
-      if (code === "Digit8") return run(() => blockTools.setBlockType("bullet", 1, true));
-      if (code === "Digit9") return run(() => blockTools.setBlockType("check", 1, true));
-    }
-    if (e.key === "Enter" && !ctrl && !e.altKey) return run(() => blockTools.enter(e));
-    if ((e.key === "Tab" || e.code === "Tab" || e.key === "ISO_Left_Tab") && !ctrl && !e.altKey) return blockTools.tab(e);
-    if ((e.key === "Backspace" || e.key === "Delete") && !ctrl && !e.altKey) {
+    const key = e.key;
+    if (key === "Enter" && !ctrl && !e.altKey) return run(() => blockTools.enter(e));
+    if ((key === "Tab" || e.code === "Tab" || key === "ISO_Left_Tab") && !ctrl && !e.altKey) return blockTools.tab(e);
+    if ((key === "Backspace" || key === "Delete") && !ctrl && !e.altKey) {
       if (chipBar?.img?.isConnected) return run(removeChip);
-      return e.key === "Backspace" ? blockTools.backspace(e) : blockTools.forwardDelete(e);
+      return key === "Backspace" ? blockTools.backspace(e) : blockTools.forwardDelete(e);
     }
   }
 
