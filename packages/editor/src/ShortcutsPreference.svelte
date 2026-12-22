@@ -87,8 +87,10 @@
       case "tool.rect": return t("Rectángulo");
       case "tool.pen": return t("Lápiz");
       case "tool.text": return t("Texto");
+      case "tool.number": return t("Numerar");
       case "tool.pixelate": return t("Pixelar");
       case "tool.crop": return t("Recortar");
+      case "tool.expand": return t("Agregar espacio");
       case "tool.erase": return t("Borrar trazo");
       case "tool.pick": return t("Cuentagotas");
       default: return id;

@@ -716,7 +716,7 @@
     if (!changed) return closeAnnotator();
     annotationBusy = true;
     try {
-      if (state.edits.length && !(await confirmReplacingOriginal())) return;
+      if (annotateTools.hidesContent(state.edits) && !(await confirmReplacingOriginal())) return;
       const session = annotating;
       const image = await annotateTools.annotatedImage(session, state, { stageFile, confirmFiles: editorRef.confirmFiles });
       if (disposed || !image) return;

@@ -18,13 +18,18 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 
 ## Backlog
 
-Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1, N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1, los puntos nuevos son independientes; se empieza por N14 y sigue N15. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy (después de v1)
 
 - **K1 — capy adopta v1.** Actualizar `.capynote-rev` al commit del tag y adoptar `writeImage` y los trailers del checkpoint en `CapyHost` / `crates/capy-note`. Añadir `excalidrawOffline()` (`capynote-editor/vite`) a su configuración de Vite: sin él, Excalidraw pide fuentes a un CDN.
 
 ### Funciones nuevas (después de v1)
+
+#### Próximas mejoras, en orden
+
+1. **N14 — Iconos en toda la app.** Usar un solo juego de iconos (`Icon.svelte`) en la barra de formato, la barra contextual, el visor, los diagramas, Preferencias, la web y el escritorio, en lugar de mezclar texto, símbolos (`↶`, `☑`, `❝`) e iconos. Se prefiere el icono al texto cuando no confunde; cada uno lleva su nombre y su atajo en `title` y `aria-label`. Conservan texto los botones de los diálogos y las acciones sin un icono claro (P, H1–H3).
+2. **N15 — Autocompletar fuentes del sistema.** En Preferencias, «Otra instalada…» sugiere las fuentes del equipo mientras se escribe su nombre. Necesita una capacidad nueva del host: en escritorio la lista la da Rust; en la web depende de `queryLocalFonts` (solo Chromium y con permiso). Sin lista se sigue escribiendo el nombre a mano.
 
 #### Mejoras post-v1 no prioritarias
 

@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { createAnnotationHistory, drawLayers, editableLayers, extendStroke, layerAt, layerBounds, moveLayer, originalFile, shapeFromDrag } from "@/annotate/layers.js";
+import { createAnnotationHistory, drawLayers, editableLayers, extendStroke, layerAt, layerBounds, moveLayer, nextNumber, originalFile, shapeFromDrag } from "@/annotate/layers.js";
 
 const style = { color: "#ff0000", width: 4 };
 const arrow = { type: "arrow", x1: 0, y1: 0, x2: 100, y2: 0, ...style };
 const rect = { type: "rect", x: 10, y: 10, w: 50, h: 40, ...style };
 const pen = { type: "pen", points: [0, 0, 20, 0, 20, 20], ...style };
 const text = { type: "text", x: 10, y: 10, text: "hola\nque tal", size: 10, color: "#ff0000" };
+const number = { type: "number", x: 30, y: 40, n: 7, radius: 10, color: "#ff0000" };
 const measuring = { measureText: (line) => ({ width: line.length * 5 }) };
 
 describe("editableLayers", () => {
   it("accepts known layers and keeps their unknown fields", () => {
     expect(editableLayers(undefined)).toEqual([]);
-    const layers = [arrow, { ...rect, future: { keep: true } }, pen, text];
+    const layers = [arrow, { ...rect, future: { keep: true } }, pen, text, number];
     expect(editableLayers({ version: 1, layers })).toBe(layers);
   });
 
@@ -33,6 +34,8 @@ describe("editableLayers", () => {
     ["text that is not a string", { version: 1, layers: [{ ...text, text: {} }] }],
     ["text without a size", { version: 1, layers: [{ ...text, size: "10px" }] }],
     ["too much text", { version: 1, layers: [{ ...text, text: "x".repeat(2001) }] }],
+    ["a number that is not whole", { version: 1, layers: [{ ...number, n: 1.5 }] }],
+    ["a number without a size", { version: 1, layers: [{ ...number, radius: undefined }] }],
     ["too many layers", { version: 1, layers: Array(5001).fill(rect) }],
   ])("refuses %s", (_name, annotation) => {
     expect(editableLayers(annotation)).toBeNull();
@@ -67,7 +70,7 @@ it("hits pen strokes, single dots and the box of a text", () => {
 });
 
 it("moves every kind of layer together with its bounds", () => {
-  for (const layer of [arrow, rect, pen, text]) {
+  for (const layer of [arrow, rect, pen, text, number]) {
     const before = layerBounds(measuring, layer);
     const after = layerBounds(measuring, moveLayer(layer, -3, 5));
     expect(after).toEqual({ left: before.left - 3, top: before.top + 5, right: before.right - 3, bottom: before.bottom + 5 });
@@ -119,4 +122,22 @@ it("undoes, redoes, drops the redo branch and knows when nothing changed", () =>
   history.undo();
   history.undo();
   expect(history.state).toBe(initial);
+});
+
+it("counts from the highest number, so an erased last one is given again", () => {
+  expect(nextNumber([])).toBe(1);
+  expect(nextNumber([arrow, { ...number, n: 1 }, { ...number, n: 4 }, { ...number, n: 2 }])).toBe(5);
+});
+
+it("hits the whole circle of a number and draws its digits in a color that stands out", () => {
+  expect(layerAt(measuring, [number], { x: 38, y: 40 }, 0)).toBe(0);
+  expect(layerAt(measuring, [number], { x: 38, y: 48 }, 0)).toBe(-1);
+  const calls = [];
+  const context = new Proxy({}, {
+    get: (_target, name) => (name === "measureText" ? measuring.measureText : (...args) => calls.push([name, ...args])),
+    set: (_target, name, value) => calls.push([name, value]),
+  });
+  drawLayers(context, [number, { ...number, color: "#ffffff" }]);
+  expect(calls.filter(([name]) => name === "fillText").map(([, value]) => value)).toEqual(["7", "7"]);
+  expect(calls.filter(([name]) => name === "fillStyle").map(([, value]) => value)).toEqual(["#ff0000", "#ffffff", "#ffffff", "#000000"]);
 });

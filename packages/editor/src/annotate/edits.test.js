@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
-import { areaFromDrag, blockSize, cropLayers, editedBase } from "@/annotate/edits.js";
+import { areaFromDrag, blockSize, cropLayers, editedBase, middleColor, spaceOn } from "@/annotate/edits.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -49,4 +49,34 @@ it("moves layers with the crop and drops the ones left outside", () => {
     { ...inside, x: 10, y: 10 },
     { ...crossing, x1: -10, y1: -10, x2: 20, y2: 20 },
   ]);
+});
+
+it("adds space on one side without growing past what a canvas holds", () => {
+  expect(spaceOn("left", 24.6, size)).toEqual({ left: 25, top: 0, right: 0, bottom: 0 });
+  expect(spaceOn("bottom", 1e6, size)).toEqual({ left: 0, top: 0, right: 0, bottom: 8112 });
+  expect(spaceOn("top", -5, size)).toBeNull();
+  expect(spaceOn("right", 10, { width: 9000, height: 10 })).toBeNull();
+});
+
+it("uses the usual color of an edge and none when it is transparent", () => {
+  const dark = [24, 24, 27, 255];
+  expect(middleColor([...dark, ...dark, 255, 0, 0, 255, ...dark])).toBe("#18181b");
+  expect(middleColor([...dark, 0, 0, 0, 0, ...dark])).toBe("#18181b");
+  expect(middleColor([0, 0, 0, 0, 0, 0, 0, 0, ...dark])).toBeNull();
+});
+
+it("keeps the image whole inside the new space", () => {
+  const calls = [];
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function context() {
+    const canvas = this;
+    return new Proxy({}, { get: (_t, name) => (...args) => calls.push([name, canvas.width, canvas.height, ...args.slice(name === "drawImage" ? 1 : 0)]), set: () => true });
+  });
+  const image = document.createElement("img");
+  const space = { type: "expand", left: 20, top: 10, right: 0, bottom: 0 };
+  const base = editedBase({ image, ...size }, [{ ...space, color: "#18181b" }]);
+  expect([base.width, base.height]).toEqual([120, 90]);
+  expect(calls.slice(1)).toEqual([["fillRect", 120, 90, 0, 0, 120, 90], ["clearRect", 120, 90, 20, 10, 100, 80], ["drawImage", 120, 90, 20, 10]]);
+  calls.length = 0;
+  editedBase({ image, ...size }, [{ ...space, color: null }]);
+  expect(calls.map(([name]) => name)).toEqual(["drawImage", "drawImage"]);
 });

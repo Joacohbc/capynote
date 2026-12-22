@@ -1,9 +1,9 @@
 <script>
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import Icon from "@/Icon.svelte";
   import { keepFocusInside } from "@/focus.js";
   import { hexColor } from "@/annotate/color.js";
-  import { areaFromDrag, blockSize, cropLayers, editedBase } from "@/annotate/edits.js";
+  import { areaFromDrag, blockSize, cropLayers, edgeColor, editedBase, spaceOn } from "@/annotate/edits.js";
   import {
     LINE_HEIGHT,
     MAX_TEXT_LENGTH,
@@ -13,6 +13,8 @@
     extendStroke,
     layerAt,
     measureTextLayer,
+    moveLayer,
+    nextNumber,
     shapeFromDrag,
   } from "@/annotate/layers.js";
   import { ANNOTATE_TOOLS } from "@/annotate/tools.js";
@@ -38,8 +40,10 @@
     rect: t("Rectángulo"),
     pen: t("Lápiz"),
     text: t("Texto"),
+    number: t("Numerar"),
     pixelate: t("Pixelar"),
     crop: t("Recortar"),
+    expand: t("Agregar espacio"),
     erase: t("Borrar trazo"),
     pick: t("Cuentagotas"),
   };
@@ -51,6 +55,18 @@
   const MAX_ZOOM = 3;
   const PICK_TOLERANCE = 6;
   const TEXT_SIZE_PER_WIDTH = 6;
+  const RADIUS_PER_WIDTH = 4;
+  // While space is added, part of the stage stays free to drag the sides outwards.
+  const EXPAND_FIT = 0.7;
+  const EXPAND_STEP = 0.25;
+  const MIN_EXPAND_DRAG = 4;
+  // svelte-ignore state_referenced_locally
+  const SIDES = [
+    ["left", t("Agregar espacio a la izquierda")],
+    ["top", t("Agregar espacio arriba")],
+    ["right", t("Agregar espacio a la derecha")],
+    ["bottom", t("Agregar espacio abajo")],
+  ];
 
   // The editor mounts once per image, so its props are only read as initial values.
   // svelte-ignore state_referenced_locally
@@ -80,7 +96,13 @@
   let backdrop = null;
   let scale = $state(1);
   let origin = $state({ x: 0, y: 0 });
+  let displayed = $state({ width: 0, height: 0 });
   let drag = null;
+  // Side being dragged and the space it adds, in image pixels.
+  let expansion = $state(null);
+  let usesColor = $state(false);
+  let wasDragged = false;
+  const isExpanding = $derived(tool === "expand");
   let frame = 0;
 
   onMount(() => {
@@ -97,6 +119,11 @@
     };
   });
 
+  $effect(() => {
+    void isExpanding;
+    if (stage) untrack(fit);
+  });
+
   /** Resolves a theme token to the `#rrggbb` that layers store. */
   function inkColor(token) {
     const context = canvas.getContext("2d");
@@ -105,7 +132,9 @@
   }
 
   function fit() {
-    scale = Math.min(MAX_ZOOM, stage.clientWidth / base.width, stage.clientHeight / base.height);
+    const room = isExpanding ? EXPAND_FIT : 1;
+    scale = Math.min(MAX_ZOOM, (stage.clientWidth * room) / base.width, (stage.clientHeight * room) / base.height);
+    displayed = { width: base.width * scale, height: base.height * scale };
     const ratio = window.devicePixelRatio || 1;
     canvas.style.width = `${base.width * scale}px`;
     canvas.style.height = `${base.height * scale}px`;
@@ -152,8 +181,70 @@
   }
 
   function pendingLayer() {
+    if (tool === "number") {
+      const { x, y } = drag.to;
+      return { type: "number", x: Math.round(x), y: Math.round(y), n: nextNumber(history.state.layers), radius: stroke * RADIUS_PER_WIDTH, color };
+    }
     if (tool === "pen") return { type: "pen", points: drag.points, color, width: stroke };
     return shapeFromDrag(tool, drag.from, drag.to, { color, width: stroke });
+  }
+
+  function addSpace(side, amount) {
+    const space = spaceOn(side, amount, base);
+    if (!space) return;
+    const { layers: current, edits } = history.state;
+    push({
+      layers: current.map((layer) => moveLayer(layer, space.left, space.top)),
+      edits: [...edits, { type: "expand", ...space, color: usesColor ? color : edgeColor(side, base) }],
+    });
+  }
+
+  function onSideDown(event, side) {
+    if (event.button !== 0 || busy) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    wasDragged = false;
+    expansion = { side, x: event.clientX, y: event.clientY, amount: 0 };
+  }
+
+  function onSideMove(event) {
+    if (!expansion) return;
+    const { side, x, y } = expansion;
+    const outwards = { left: x - event.clientX, right: event.clientX - x, top: y - event.clientY, bottom: event.clientY - y }[side];
+    if (outwards >= MIN_EXPAND_DRAG) wasDragged = true;
+    const space = spaceOn(side, outwards / scale, base);
+    expansion.amount = space ? space[side] : 0;
+  }
+
+  function onSideUp() {
+    if (!expansion) return;
+    const { side, amount } = expansion;
+    expansion = null;
+    if (wasDragged) addSpace(side, amount);
+  }
+
+  function onSideCancel() {
+    expansion = null;
+  }
+
+  /** A click, also from the keyboard, adds a quarter of the image; a drag has already added its own. */
+  function onSideClick(event, side) {
+    const isDragEnd = wasDragged && event.detail > 0;
+    wasDragged = false;
+    if (isDragEnd || busy) return;
+    const { currentTarget } = event;
+    addSpace(side, (side === "left" || side === "right" ? base.width : base.height) * EXPAND_STEP);
+    currentTarget.focus();
+  }
+
+  function expansionBox({ side, amount }) {
+    const extra = amount * scale;
+    const isColumn = side === "left" || side === "right";
+    return {
+      left: `${origin.x - (side === "left" ? extra : 0)}px`,
+      top: `${origin.y - (side === "top" ? extra : 0)}px`,
+      width: `${displayed.width + (isColumn ? extra : 0)}px`,
+      height: `${displayed.height + (isColumn ? 0 : extra)}px`,
+    };
   }
 
   async function openText(point) {
@@ -319,7 +410,7 @@
   }
 
   function onPointerDown(event) {
-    if (event.button !== 0 || busy) return;
+    if (event.button !== 0 || busy || isExpanding) return;
     if (draft) return commitText();
     const point = pointOf(event);
     if (tool === "pick") return pickColor(point);
@@ -332,7 +423,7 @@
     canvas.setPointerCapture(event.pointerId);
     drag = { from: point, to: point, points: [] };
     extendStroke(drag.points, point, 0);
-    if (tool === "pen") scheduleDraw();
+    if (tool === "pen" || tool === "number") scheduleDraw();
   }
 
   function onPointerMove(event) {
@@ -376,6 +467,7 @@
     if (key === "tab") return keepFocusInside(dialog, event);
     if (key === "escape") {
       if (drag) return run(onPointerCancel);
+      if (expansion) return run(onSideCancel);
       if (tool === "pick") return run(() => { tool = previousTool; });
       return run(onCancel);
     }
@@ -388,7 +480,7 @@
     const toolAction = activeShortcuts.actionFor(event, "annotator");
     if (!toolAction?.startsWith("tool.")) return;
     event.preventDefault();
-    if (busy || drag || draft) return;
+    if (busy || drag || expansion || draft) return;
     selectTool(toolAction.slice(5));
   }
 </script>
@@ -426,6 +518,13 @@
       onblur={onHexBlur}
     />
     <span class="sep"></span>
+    {#if isExpanding}
+      <label class="fill" title={t("Si no, usa el color del borde de la imagen")}>
+        <input type="checkbox" bind:checked={usesColor} />
+        {t("Rellenar con el color elegido")}
+      </label>
+      <span class="sep"></span>
+    {/if}
     {#each widths as option (option.label)}
       <button class="widthButton" class:on={stroke === option.value} aria-pressed={stroke === option.value} title={option.label} aria-label={option.label} onclick={() => { stroke = option.value; }}>
         <span class="width" style:height={`${option.bar}px`}></span>
@@ -444,12 +543,34 @@
       bind:this={canvas}
       class:erase={tool === "erase"}
       class:text={tool === "text"}
+      class:still={isExpanding}
       onmousedown={(event) => event.preventDefault()}
       onpointerdown={onPointerDown}
       onpointermove={onPointerMove}
       onpointerup={onPointerUp}
       onpointercancel={onPointerCancel}
     ></canvas>
+    {#if isExpanding}
+      {#if expansion?.amount}
+        {@const box = expansionBox(expansion)}
+        <div class="expansion" style:left={box.left} style:top={box.top} style:width={box.width} style:height={box.height}></div>
+      {/if}
+      {#each SIDES as [side, label] (side)}
+        <button
+          class="side"
+          title={label}
+          aria-label={label}
+          style:left={`${origin.x + (side === "left" ? 0 : side === "right" ? displayed.width : displayed.width / 2)}px`}
+          style:top={`${origin.y + (side === "top" ? 0 : side === "bottom" ? displayed.height : displayed.height / 2)}px`}
+          style:cursor={side === "left" || side === "right" ? "ew-resize" : "ns-resize"}
+          onpointerdown={(event) => onSideDown(event, side)}
+          onpointermove={onSideMove}
+          onpointerup={onSideUp}
+          onpointercancel={onSideCancel}
+          onclick={(event) => onSideClick(event, side)}
+        >+</button>
+      {/each}
+    {/if}
     {#if draft}
       <textarea
         bind:this={input}
@@ -544,9 +665,30 @@
   .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--cn-line); }
   .finish { display: flex; gap: 4px; margin-left: auto; }
   .stage { position: relative; display: grid; flex: 1; place-items: center; min-height: 0; margin: 12px; overflow: hidden; }
-  canvas { display: block; cursor: crosshair; touch-action: none; }
+  /* The border shows where the image ends over a background of its own color. */
+  canvas { display: block; cursor: crosshair; touch-action: none; outline: 1px solid var(--cn-line); }
   canvas.erase { cursor: pointer; }
   canvas.text { cursor: text; }
+  canvas.still { cursor: default; }
+  .fill { display: flex; align-items: center; gap: 4px; }
+  .side {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    font-size: 16px;
+    line-height: 1;
+    color: var(--cn-accent-fg);
+    background: var(--cn-accent);
+    border: 2px solid var(--cn-bg);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    touch-action: none;
+  }
+  .side:focus-visible { outline: 2px solid var(--cn-fg); }
+  .expansion { position: absolute; border: 2px dashed var(--cn-accent); pointer-events: none; }
   textarea {
     position: absolute;
     margin: 0;

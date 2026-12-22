@@ -7,7 +7,7 @@ const press = (key, extra = {}) => ({ key, ctrlKey: false, altKey: false, metaKe
 describe("annotation tools", () => {
   it("gives each tool its own key and icon", () => {
     expect(ANNOTATE_TOOLS.map(({ id, key }) => [id, key])).toEqual([
-      ["arrow", "a"], ["rect", "r"], ["pen", "p"], ["text", "t"], ["pixelate", "x"], ["crop", "c"], ["erase", "e"], ["pick", "i"],
+      ["arrow", "a"], ["rect", "r"], ["pen", "p"], ["text", "t"], ["number", "n"], ["pixelate", "x"], ["crop", "c"], ["expand", "s"], ["erase", "e"], ["pick", "i"],
     ]);
     expect(new Set(ANNOTATE_TOOLS.map(({ icon }) => icon)).size).toBe(ANNOTATE_TOOLS.length);
   });
