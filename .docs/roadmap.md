@@ -14,26 +14,19 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 ## Visión
 
 - v1: editor en web (vista y edición), escritorio y capy con el mismo código; historial solo en los hosts nativos (el web conserva `history.bundle` intacto como bytes opacos); copiar imagen, anotar imágenes e historial por adjunto.
-- Después de v1: diagramas con Excalidraw y diagramas Mermaid pegados.
+- Después de v1: importar escenas de Excalidraw y convertir desde Mermaid.
 - Más adelante: cortar y comprimir video, grabar la pantalla (en web pediría `ffmpeg.wasm` o WebCodecs).
 
 ## Backlog
 
-Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: N4a → N4b; P0 → N10, N8, N9; N13, N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: P0 → N10, N8, N9; N4b, N13, N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy (después de v1)
 
-- **K1 — capy adopta v1.** Actualizar `.capynote-rev` al commit del tag y adoptar `writeImage` y los trailers del checkpoint en `CapyHost` / `crates/capy-note`.
+- **K1 — capy adopta v1.** Actualizar `.capynote-rev` al commit del tag y adoptar `writeImage` y los trailers del checkpoint en `CapyHost` / `crates/capy-note`. Añadir `excalidrawOffline()` (`capynote-editor/vite`) a su configuración de Vite: sin él, Excalidraw pide fuentes a un CDN.
 
 ### Funciones nuevas (después de v1)
 
-- **N4a — Diagramas con Excalidraw: crear y editar, sin red** ([D10](architecture.md#6-decisiones)).
-  - Chip de imagen: `archivePath` → `assets/NN-diagrama.svg`; archivo asociado `assets/NN-diagrama.excalidraw` (escena, fuente de verdad, se abre en excalidraw.com y se importa al revés).
-  - Un clic abre Excalidraw a pantalla completa; al cerrar se regenera el SVG con `exportToSvg`. Montado en su propio root de React.
-  - Solo el compilado: pnpm con versión fija en el lockfile, chunk aparte en `dist/`.
-  - Offline: fuentes copiadas a `dist/` con `window.EXCALIDRAW_ASSET_PATH`; sin colaboración, bibliotecas remotas, embebidos, Excalidraw+ ni texto a diagrama; test en CI con la red cortada.
-  - Seguridad: SVG como `<img>` desde blob.
-  - Tema e idioma sincronizados; checkpoint por adjunto; `md`, `excalidraw` y `svg` en las listas de extensiones; `third-party.md` con el paquete y sus fuentes (OFL).
 - **N4b — Diagramas con Excalidraw: importar y convertir.**
   - Seguridad de importación: un `.excalidraw` importado limita imágenes incrustadas y solo acepta enlaces `http`, `https` y `mailto`.
   - «Convertir a Excalidraw» con `@excalidraw/mermaid-to-excalidraw`.

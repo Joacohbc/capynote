@@ -37,6 +37,44 @@ Mermaid no declara dependencias de terceros en tiempo de ejecución; su `THIRD_P
 | `@mermaid-js/mermaid-base` | 13.0.0 | MIT | Leer y dibujar diagramas Mermaid |
 | `@mermaid-js/diagram-{class,er,flowchart,gantt,gitgraph,journey,mindmap,pie,quadrant,sequence,state,timeline}` | 13.0.0 | MIT | Tipos de diagrama admitidos |
 
+## 1.3 Dependencias agregadas en N4a
+
+Se cargan solo al dibujar o editar un diagrama. `excalidrawOffline` (`packages/editor/vite/excalidraw.js`) modifica el paquete al compilar ([D31](architecture.md#6-decisiones)).
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `@excalidraw/excalidraw` | 0.18.1 | MIT | Editor de diagramas |
+| `react`, `react-dom` | 19.3.1 | MIT | Los exige Excalidraw; ningún otro código los usa |
+
+### Transitivas incluidas en el compilado
+
+Obtenidas de los módulos que Rolldown deja en el resultado. El resto de lo que instala pnpm (entre otros `mermaid`, `katex`, `d3-*` y `sass`) no se distribuye.
+
+| Licencia | Paquetes |
+| --- | --- |
+| MIT | `@babel/runtime`, `@braintree/sanitize-url`, `@excalidraw/laser-pointer`, `@floating-ui/*`, `@radix-ui/*`, `aria-hidden`, `canvas-roundrect-polyfill`, `clsx`, `es6-promise-pool`, `get-nonce`, `hachure-fill`, `image-blob-reduce`, `jotai`, `jotai-scope`, `lodash.debounce`, `lodash.throttle`, `nanoid`, `open-color`, `path-data-parser`, `perfect-freehand`, `pica`, `png-chunk-text`, `png-chunks-encode`, `png-chunks-extract`, `points-on-curve`, `points-on-path`, `react-remove-scroll`, `react-remove-scroll-bar`, `react-style-singleton`, `roughjs`, `scheduler`, `sliced`, `tunnel-rat`, `use-callback-ref`, `use-sidecar`, `use-sync-external-store`, `zustand`, `fuzzy` |
+| Apache-2.0 | `browser-fs-access`, `crc-32` |
+| MIT y Zlib | `pako` |
+| CC0-1.0 | `fractional-indexing` |
+| 0BSD | `tslib` |
+
+### Fuentes
+
+Vienen dentro de `@excalidraw/excalidraw`. Las que usa un dibujo quedan incrustadas en su SVG.
+
+| Fuente | Licencia | Autoría |
+| --- | --- | --- |
+| Excalifont | OFL-1.1, según [su página](https://plus.excalidraw.com/excalifont); el archivo no la declara | © 2024 Excalidraw |
+| Virgil | OFL-1.1 | © 2011 Your Own Font Foundry |
+| Xiaolai SC (solo en el sitio y en escritorio) | OFL-1.1, según [su repositorio](https://github.com/lxgw/kose-font) | © 2020 LXGW |
+| Nunito | OFL-1.1 | © 2014 The Nunito Project Authors |
+| Lilita One | OFL-1.1 | © 2011 Juan Montoreano |
+| Assistant | OFL-1.1 | © 2020 The Assistant Project Authors; © 2010 The Source Sans Pro Authors |
+| Cascadia Code | OFL-1.1 | © Microsoft |
+| Comic Shanns | MIT | © 2018 Shannon Miwa y colaboradores |
+
+**Liberation Sans no se distribuye:** el paquete trae la versión 1.05, anterior al paso a OFL (GPL-2.0 con excepciones), y Excalidraw solo la usa en sus servidores. Un test del build lo comprueba.
+
 ## 2. Dependencias agregadas en S0
 
 Versiones fijadas en `packages/editor/package.json` y `pnpm-lock.yaml`. Rust no agrega dependencias externas en S0 (`capynote-core` y `capynote-wasm` solo dependen entre sí).

@@ -8,10 +8,12 @@ Vocabulario propio de capynote. Cada término tiene un único significado y el c
 | Bloque | `doc.json` → `blocks[]` | Párrafo, título, lista, check, cita, código, tabla o divisor. No se crean tipos nuevos ([format.md §4](format.md#4-reglas-de-compatibilidad)). |
 | Imagen anotada | `doc.json` → chip con `annotation` | Chip cuya imagen es el PNG aplanado; conserva el original como archivo asociado (`role: "original"`) y las capas en coordenadas del original ([format.md §4](format.md#4-reglas-de-compatibilidad)). |
 | Diagrama Mermaid | `doc.json` → chip con `diagram` | Chip cuya imagen es el SVG dibujado a partir de un código Mermaid, que se conserva en el chip y en un `.md` asociado (`role: "source"`). |
+| Diagrama Excalidraw | `doc.json` → chip con `diagram` | Chip cuya imagen es el SVG exportado de una escena de Excalidraw, que viaja en un `.excalidraw` asociado (`role: "source"`). |
+| Escena | archivo `.excalidraw` | JSON estándar de Excalidraw con los elementos dibujados. Es la fuente al editar; el SVG se regenera. |
 | Capa | `annotation.layers[]` | Flecha, rectángulo, trazo de lápiz o texto sobre el original, con color y grosor o tamaño. |
 | Versión de una imagen | commits con trailer `Asset: <chip id>` | Estado de una imagen en un checkpoint; se restaura sola, sin mover el texto. |
 | Run | `children[]` | Tramo de texto con formato, o un chip. |
-| Chip | `{ type: "chip" }` | Referencia a un adjunto dentro del texto: imagen, video, audio y, más adelante, imagen anotada o diagrama. |
+| Chip | `{ type: "chip" }` | Referencia a un adjunto dentro del texto: imagen (también anotada o de un diagrama), video o audio. |
 | Archivo asociado | `chip.files` | Archivo que depende de un chip sin ser su imagen visible (original de una anotación, `.excalidraw`, `.md` de Mermaid). Se conserva aunque el chip no se entienda. |
 | Versión | `version` en `doc.json` y `meta.json` | v3 (texto e imágenes), v4 (video o audio), v5 (reservada). Una versión mayor que la soportada abre en solo lectura. |
 | Límites | `limits()` | Umbrales de aviso de bloques, caracteres, adjuntos, tablas y tamaño; no bloquean. Solo bloquean las comprobaciones de seguridad del dispositivo. Su único dueño es el core. |

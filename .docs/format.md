@@ -70,6 +70,8 @@ Son la condición para agregar funciones sin perder datos. Todo cambio del forma
    Un tipo de capa nuevo no cambia `version`: quien no lo conoce no permite editar y conserva todo. Sin capas, el chip vuelve a apuntar al original y pierde `annotation`. Pixelar y recortar no dejan rastro en `doc.json`: cambian el archivo original (D28).
 
    **Diagrama Mermaid:** `archivePath` es el SVG, `files` incluye un `.md` con el código en un bloque ```` ```mermaid ```` (`role: "source"`) y el chip lleva `diagram: { "kind": "mermaid", "version": 1, "code": "…" }`. Al editar manda `code`; el SVG y el `.md` se regeneran. En `note.md` el código sale en un bloque ```` ```mermaid ```` después del bloque que contiene la imagen. Quien no conoce ese `kind` o `version` muestra la imagen y conserva todo.
+
+   **Diagrama Excalidraw:** `archivePath` es el SVG, con las fuentes que usa incrustadas y siempre en colores claros sobre fondo blanco; `files` incluye la escena estándar `.excalidraw` (`role: "source"`) y el chip lleva `diagram: { "kind": "excalidraw", "version": 1 }`. Al editar manda la escena. Con otro `kind` o `version`, sin escena o con una escena ilegible, la imagen se ve, no se puede editar y se conserva todo.
 5. **Los límites no bloquean; los avisos tampoco se pueden silenciar.** Los umbrales de [§3](#3-umbrales-de-aviso) solo avisan antes de continuar y dejan seguir sin recortar nada. Los archivos asociados no cuentan como adjuntos aparte, pero suman al tamaño total. Solo bloquean las comprobaciones de seguridad del dispositivo: rutas inseguras, archivos repetidos, falta de espacio libre o de memoria, cabeceras zip que mienten sobre el tamaño y escribir sobre una versión más nueva.
 
 ## 5. Salida estable
