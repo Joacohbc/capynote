@@ -249,6 +249,14 @@ describe("DesktopHost contract", () => {
       assets: [{ name: "01-foto.png", stagedName: "00000001-foto.png" }],
     });
 
+    const trailers = [{ key: "Asset", value: "chip-1" }];
+    await host.history.checkpoint({ markdown: "", trailers });
+    expect(invoke).toHaveBeenLastCalledWith("history_checkpoint", expect.objectContaining({ trailers }));
+    await host.history.readDoc("c1");
+    expect(invoke).toHaveBeenLastCalledWith("history_read_doc", { token: "doc-open", id: "c1" });
+    await host.history.stageAssets("c1", ["01-foto.png"]);
+    expect(invoke).toHaveBeenLastCalledWith("history_stage_assets", { token: "doc-open", id: "c1", names: ["01-foto.png"] });
+
     const jumped = await host.history.jump("c1");
     expect(jumped.markdown).toBe("# Uno\n");
     expect(invoke).toHaveBeenCalledWith("history_jump", { token: "doc-open", id: "c1" });

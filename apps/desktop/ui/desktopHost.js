@@ -491,7 +491,14 @@ export function createDesktopHost({
         docJson: request.docJson ?? "",
         title: request.title ?? "",
         assets,
+        ...(request.trailers?.length ? { trailers: request.trailers } : {}),
       });
+    },
+    async readDoc(id) {
+      return invoke("history_read_doc", { token: await ensureToken(), id });
+    },
+    async stageAssets(id, names) {
+      return invoke("history_stage_assets", { token: await ensureToken(), id, names });
     },
     async jump(id) {
       const token = await ensureToken();

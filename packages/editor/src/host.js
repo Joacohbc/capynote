@@ -25,6 +25,8 @@
 // @property {() => Promise<HistoryStatus>} status Current commits, current/undo/redo ids and total.
 // @property {(request: CheckpointRequest) => Promise<HistoryStatus>} checkpoint Saves a checkpoint.
 // @property {(id: string) => Promise<JumpedNote>} jump Moves the note to a commit.
+// @property {(id: string) => Promise<string|null>} [readDoc] `doc.json` of a commit without moving the note.
+// @property {(id: string, names: string[]) => Promise<Array<{name: string, stagedName: string, sizeBytes: number}>>} [stageAssets] Stages assets of a commit under fresh names without moving the note. Per-attachment history needs both.
 //
 // @typedef {Object} HistoryStatus
 // @property {Array<{id: string, message: string, time: number, trailers: Array<{key: string, value: string}>}>} commits
@@ -40,6 +42,7 @@
 // @property {string} message
 // @property {number} clockMs
 // @property {Array<{name: string, stagedName?: string, bytes?: Uint8Array}>} assets Descriptors only; the host reuses staged bytes already in its staging.
+// @property {Array<{key: string, value: string}>} [trailers] `Asset: <chip id>` marks the checkpoint of one attachment.
 //
 // @typedef {Object} JumpedNote
 // @property {string} markdown

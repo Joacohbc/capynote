@@ -467,3 +467,24 @@ fn checkpoint_prepared_keeps_structured_trailers_after_export_and_import() {
     assert_eq!(state.total, 1);
     assert_eq!(state.commits[0].trailers, trailers);
 }
+
+#[test]
+fn reads_one_checkpoint_without_moving_main() {
+    let mut repo = Repository::new();
+    let first = checkpoint(&mut repo, &files("uno", &[("01-a.png", b"viejo"), ("02-b.png", b"otro")]), "a", 1_000)
+        .unwrap()
+        .unwrap();
+    let second = checkpoint(&mut repo, &files("dos", &[("01-a.png", b"nuevo")]), "b", 2_000).unwrap().unwrap();
+    assert!(read_checkpoint_doc(&mut repo, &first).unwrap().unwrap().contains("uno"));
+    let mut size = 0;
+    let read = read_checkpoint_assets(&mut repo, &first, &["01-a.png".into()], |total| {
+        size = total;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!((size, read.len(), read[0].bytes.as_slice()), (5, 1, b"viejo".as_slice()));
+    assert!(read_checkpoint_assets(&mut repo, &second, &["02-b.png".into()], |_| Ok(())).is_err());
+    assert!(read_checkpoint_assets(&mut repo, &first, &["01-a.png".into()], |_| Err("sin espacio".into())).is_err());
+    assert!(read_checkpoint_doc(&mut repo, "0000000").is_err());
+    assert_eq!(status(&repo).current.as_deref(), Some(second.as_str()));
+}
