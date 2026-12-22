@@ -350,7 +350,11 @@ describe("mountScene", () => {
       scrollToContent: vi.fn(),
     };
     const scene = await mountScene({}, { theme: "light", lang: "es" });
-    scene.insertMermaid('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="#ffffff"/><rect x="10" y="20" width="30" height="40" fill="#123456"/></svg>');
+    const load = vi.fn(async () => {
+      expect(mocks.convertToExcalidrawElements).not.toHaveBeenCalled();
+    });
+    vi.stubGlobal("document", { fonts: { load } });
+    await scene.insertMermaid('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="#ffffff"/><rect x="10" y="20" width="30" height="40" fill="#123456"/></svg>');
     const placed = [{ ...added[0], x: 180, y: 50 }, { ...added[1], x: 200, y: 60 }];
     expect(mocks.api.updateScene).toHaveBeenCalledWith({
       elements: [box, deleted, ...placed],
@@ -358,7 +362,9 @@ describe("mountScene", () => {
       captureUpdate: "IMMEDIATELY",
     });
     expect(mocks.api.scrollToContent.mock.calls[0][0]).toEqual(placed);
-    expect(() => scene.insertMermaid('<svg xmlns="http://www.w3.org/2000/svg"></svg>')).toThrow();
+    vi.unstubAllGlobals();
+    expect(load.mock.calls[0][0]).toBe("20px Nunito");
+    await expect(scene.insertMermaid('<svg xmlns="http://www.w3.org/2000/svg"></svg>')).rejects.toThrow();
   });
 
   it("prevents the default and opens links through the host", async () => {

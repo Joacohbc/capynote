@@ -165,7 +165,8 @@
       // Without the colors of the note, as when a Mermaid diagram is converted.
       const { svg } = await mermaid.renderDiagram(code);
       if (disposed) return;
-      instance.insertMermaid(svg);
+      await instance.insertMermaid(svg);
+      if (disposed) return;
       closeMermaid();
     } catch {
       if (!disposed) mermaidError = t("No se pudo convertir el diagrama");
