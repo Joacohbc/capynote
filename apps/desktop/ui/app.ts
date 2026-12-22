@@ -18,7 +18,7 @@ export function applySystemLang(nav = globalThis.navigator) {
  * Creates the desktop application shell around the shared editor.
  *
  * @param {object} options
- * @param {object} options.host `DesktopHost` (or compatible NoteHost) created by desktopHost.js.
+ * @param {object} options.host `DesktopHost` (or compatible NoteHost) created by desktopHost.ts.
  * @param {HTMLElement} options.target Container element for the app.
  * @param {object} [options.core] Core adapter; defaults to the shared WASM core.
  * @param {() => number} [options.clock] Clock override for stable tests.

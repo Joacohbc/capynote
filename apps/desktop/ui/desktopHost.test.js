@@ -6,7 +6,7 @@ import {
   draftTokenFor,
   mediaNotice,
   mediaSupport,
-} from "@/desktopHost.js";
+} from "@/desktopHost.ts";
 
 beforeEach(() => setLang("en"));
 afterEach(() => setLang("es"));
