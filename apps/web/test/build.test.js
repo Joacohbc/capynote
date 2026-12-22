@@ -24,7 +24,9 @@ describe("static web build output", () => {
     expect(csp).not.toMatch(/https?:|\*/);
 
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-    const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)];
+    // Bundled code may contain "<style>" inside its strings, so tags are checked without the scripts.
+    const markup = scripts.reduce((rest, [script]) => rest.replace(script, () => ""), html);
+    const styles = [...markup.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)];
     expect(scripts.length).toBeGreaterThan(0);
     expect(styles.length).toBeGreaterThan(0);
     for (const [, attrs, body] of scripts) {
@@ -43,11 +45,11 @@ describe("static web build output", () => {
     expect(html).not.toMatch(/url\(\s*["']?(?:https?:)?\/\//i);
     expect(html).not.toMatch(/@import\s+(?:url\()?\s*["']?(?:https?:)?\/\//i);
     expect(html).not.toMatch(/<script\b[^>]*\bsrc=/i);
-    expect(html).not.toMatch(/<link\b[^>]*>/i);
+    expect(markup).not.toMatch(/<link\b[^>]*>/i);
     expect(html).not.toMatch(/\b(?:XMLHttpRequest|WebSocket|EventSource|importScripts|sendBeacon)\b/);
     expect(html).not.toMatch(/fetch\(\s*["'](?:https?:)?\/\//i);
-    // Remaining http(s) strings are diagnostics/namespaces/default link scheme, never requests.
-    const allowed = /^(?:https:\/\/svelte\.dev\/e\/[\w]+|https:\/\/github\.com\/sveltejs\/svelte,$|https?:\/\/www\.w3\.org\/|https:\/\/$)/;
+    // Remaining http(s) strings are diagnostics (Mermaid explains links with example.com)/namespaces/default link scheme, never requests.
+    const allowed = /^(?:https:\/\/svelte\.dev\/e\/[\w]+|https:\/\/github\.com\/sveltejs\/svelte,$|https?:\/\/www\.w3\.org\/|https:\/\/(?:example\.com|…)$|https:\/\/$)/;
     const literals = [...html.matchAll(/https?:\/\/[^\s"'<>`)]*/gi)].map((match) => match[0]);
     expect(literals.filter((url) => !allowed.test(url))).toEqual([]);
   });

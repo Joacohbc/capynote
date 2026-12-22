@@ -13,6 +13,7 @@ import { collectPayloadAssets } from "@/payload.js";
 import { planPaste } from "@/editing.js";
 import { clearResizeFocus } from "@/tableDom.js";
 import { caretBlock, topOf } from "@/editor/selection.js";
+import { mermaidCandidate } from "@/mermaid/source.js";
 
 // Marks our own copied HTML; its value is the token of the editor it came from.
 const CLIP_ATTRIBUTE = "data-capynote-clip";
@@ -56,6 +57,7 @@ export function createClipboardTools({
   isPaste,
   readClipboardImage,
   readText = () => Promise.reject(new Error("clipboard text is unavailable")),
+  diagramFrom = () => Promise.resolve(undefined),
   contentGeneration = () => 0,
   afterDelete = () => {},
   saveRange = () => null,
@@ -221,6 +223,42 @@ export function createClipboardTools({
     }
   }
 
+  /** Watches the caret across an await; the returned check tells whether it can still be used. */
+  function keepCaret() {
+    const saved = saveRange();
+    const generation = contentGeneration();
+    // A live range survives a re-render by collapsing to the root, so the range alone cannot
+    // tell that the document was replaced.
+    const stale = () => isReadOnly() || contentGeneration() !== generation
+      || !saved || !root.contains(saved.startContainer) || !root.contains(saved.endContainer);
+    return { stale, restore: () => restoreRange(saved) };
+  }
+
+  /** Pastes code as a diagram; false when it is not one and must be pasted as text. */
+  async function pasteDiagram(code) {
+    const caret = keepCaret();
+    const image = await diagramFrom(code, (files) => confirmThresholds(images.stagedFileWarnings(files, 1)));
+    if (caret.stale()) return true;
+    caret.restore();
+    if (image === undefined) return false;
+    if (image === null) return true;
+    // The text goes in first, so undoing the diagram leaves its code in the note.
+    record("paste");
+    const text = { id: makeBlockId(), type: "codeblock", children: [{ type: "text", text: code }] };
+    if (!(await insertBlocks([text], { skipConfirm: true }))) return true;
+    decorate();
+    const inserted = topOf(root, view.getSelection().anchorNode);
+    record("image");
+    const paragraph = renderBlock(root.ownerDocument, { id: makeBlockId(), type: "paragraph", children: [{ type: "chip", id: makeNodeId(), image }] }, token);
+    delete paragraph.dataset.id;
+    inserted.replaceWith(paragraph);
+    placeCaretRoot(paragraph, paragraph.childNodes.length);
+    decorate();
+    images.loadImages();
+    changed("Imagen");
+    return true;
+  }
+
   async function onPaste(e) {
     if (isReadOnly()) return;
     pasteSeen = true;
@@ -248,6 +286,8 @@ export function createClipboardTools({
     const copied = inCode() ? null : copiedBlocks(html);
     if (copied?.lostChips) onNotice(t("Las imágenes de otra nota no se pueden pegar"));
     if (copied && !copied.blocks.length) return;
+    const diagram = copied || inCode() ? null : mermaidCandidate(plain);
+    if (diagram && (await pasteDiagram(diagram))) return;
     const beforeChars = totalTextChars();
     const addedChars = copied
       ? runsIn(copied.blocks).reduce((total, run) => total + (isChip(run) ? 0 : run.text.length), 0)
@@ -370,21 +410,16 @@ export function createClipboardTools({
 
   async function pastePlain() {
     if (isReadOnly()) return;
-    const saved = saveRange();
-    const generation = contentGeneration();
-    // A live range survives a re-render by collapsing to the root, so the range alone cannot
-    // tell that the document was replaced.
-    const stale = () => isReadOnly() || contentGeneration() !== generation
-      || !saved || !root.contains(saved.startContainer) || !root.contains(saved.endContainer);
+    const caret = keepCaret();
     let raw;
     try {
       raw = await readText();
     } catch {
-      if (!stale()) onNotice(t("No se pudo leer el portapapeles"));
+      if (!caret.stale()) onNotice(t("No se pudo leer el portapapeles"));
       return;
     }
-    if (stale()) return;
-    restoreRange(saved);
+    if (caret.stale()) return;
+    caret.restore();
     const text = normalizePlainNewlines(raw);
     const lines = splitPlainLines(text);
     const element = elementOf(startNode());
@@ -402,8 +437,8 @@ export function createClipboardTools({
       ...(addsBlocks ? thresholdWarnings({ blocks: count }, { blocks: count + lines.length }) : []),
     ];
     if (warnings.length && !(await confirmThresholds(warnings))) return;
-    if (stale()) return;
-    restoreRange(saved);
+    if (caret.stale()) return;
+    caret.restore();
     record("paste");
     if (pre) {
       if (!blockTools.insertCodeText(pre, text)) execCommand("insertText", false, text);
