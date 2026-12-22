@@ -1,16 +1,30 @@
 // The only module that touches React and the Excalidraw package.
+/// <reference types="vite/client" />
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { CaptureUpdateAction, Excalidraw, MainMenu, convertToExcalidrawElements, exportToSvg, getCommonBounds, restore, serializeAsJSON } from "@excalidraw/excalidraw";
+import type { ExcalidrawElement, OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { AppState, BinaryFiles, CanvasActions, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps } from "@excalidraw/excalidraw/types";
+import type { ImportedDataState } from "@excalidraw/excalidraw/data/types";
 import "@excalidraw/excalidraw/index.css";
 import { mermaidSkeletons } from "@/excalidraw/fromMermaid.ts";
 import { DEFAULT_LOOK, darkenSvg, lookFields, sceneLook } from "@/excalidraw/look.ts";
+import type { LookId } from "@/excalidraw/look.ts";
+import type { ParsedScene } from "@/excalidraw/source.ts";
+import type { Language } from "@/host.ts";
+import type { Fields } from "@/model.ts";
+
+declare global {
+  interface Window {
+    EXCALIDRAW_ASSET_PATH?: string;
+  }
+}
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   window.EXCALIDRAW_ASSET_PATH = new URL("./", document.baseURI).href;
 }
 
-const CANVAS_ACTIONS = {
+const CANVAS_ACTIONS: CanvasActions = {
   loadScene: false,
   saveToActiveFile: false,
   export: false,
@@ -26,15 +40,34 @@ const menu = () => createElement(
   createElement(MainMenu.DefaultItems.ChangeCanvasBackground),
 );
 
-function localScene(elements, appState, files, look) {
-  const scene = JSON.parse(serializeAsJSON(elements, appState, files, "local"));
+export interface ExportedScene {
+  svg: string;
+  scene: string;
+  width: number;
+  height: number;
+}
+
+export interface SceneHandle {
+  hasElements(): boolean;
+  export(look?: LookId): Promise<ExportedScene>;
+  insertMermaid(svg: string): Promise<void>;
+  destroy(): void;
+}
+
+interface LocalScene extends Fields {
+  source: string;
+  appState?: Fields;
+}
+
+function localScene(elements: readonly ExcalidrawElement[], appState: Partial<AppState>, files: BinaryFiles, look: LookId): string {
+  const scene = JSON.parse(serializeAsJSON(elements, appState, files, "local")) as LocalScene;
   scene.source = "capynote";
   // Excalidraw reads these fields but leaves them out of its files.
   if (look !== DEFAULT_LOOK) scene.appState = { ...scene.appState, ...lookFields(look) };
   return JSON.stringify(scene, null, 2);
 }
 
-async function exportParts(elements, appState, files, look) {
+async function exportParts(elements: readonly ExcalidrawElement[], appState: Partial<AppState>, files: BinaryFiles, look: LookId): Promise<ExportedScene> {
   const { exportBackground, exportWithDarkMode: isDark } = lookFields(look);
   const svg = await exportToSvg({
     elements,
@@ -55,7 +88,7 @@ async function exportParts(elements, appState, files, look) {
   };
 }
 
-async function exportScene(api, look) {
+async function exportScene(api: ExcalidrawImperativeAPI | null, look: LookId): Promise<ExportedScene> {
   if (!api) throw new Error("Excalidraw is not ready");
   const elements = api.getSceneElements().filter((element) => !element.isDeleted);
   const appState = api.getAppState();
@@ -64,7 +97,7 @@ async function exportScene(api, look) {
 }
 
 /** Scene with the shapes of a Mermaid SVG. */
-export function sceneFromMermaid(svg) {
+export function sceneFromMermaid(svg: string): ParsedScene {
   const elements = convertToExcalidrawElements(mermaidSkeletons(svg));
   return { type: "excalidraw", version: 2, source: "capynote", elements, appState: {}, files: {} };
 }
@@ -73,13 +106,13 @@ const INSERT_GAP = 80;
 const TEXT_FONT = "20px Nunito";
 
 /** WebKit does not load a font because a canvas uses it, and the text is measured with it. */
-async function loadTextFont(text) {
+async function loadTextFont(text: string): Promise<void> {
   // Without the font the shapes are still useful.
   await globalThis.document?.fonts?.load(TEXT_FONT, text).catch(() => {});
 }
 
 /** Adds the shapes of a Mermaid SVG on the right of the drawing, selected and as one undo step. */
-async function insertMermaid(api, svg) {
+async function insertMermaid(api: ExcalidrawImperativeAPI, svg: string): Promise<void> {
   const skeletons = mermaidSkeletons(svg);
   await loadTextFont(svg);
   const added = convertToExcalidrawElements(skeletons);
@@ -92,42 +125,47 @@ async function insertMermaid(api, svg) {
   }
   api.updateScene({
     elements: [...api.getSceneElementsIncludingDeleted(), ...placed],
-    appState: { selectedElementIds: Object.fromEntries(placed.map((element) => [element.id, true])) },
+    appState: { selectedElementIds: Object.fromEntries(placed.map((element): [string, true] => [element.id, true])) },
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
   api.scrollToContent(placed, { fitToContent: true });
 }
 
 /** Exports a stored scene without mounting React, on a white canvas unless it says how it looks. */
-export async function exportStoredScene(scene) {
-  const restored = restore(scene, null, null);
+export async function exportStoredScene(scene: ParsedScene): Promise<ExportedScene> {
+  const restored = restore(scene as ImportedDataState, null, null);
   const elements = restored.elements.filter((element) => !element.isDeleted);
-  const appState = { ...restored.appState, theme: "light", viewBackgroundColor: "#ffffff" };
-  return exportParts(elements, appState, restored.files, sceneLook(scene.appState) ?? DEFAULT_LOOK);
+  const appState: Partial<AppState> = { ...restored.appState, theme: "light", viewBackgroundColor: "#ffffff" };
+  return exportParts(elements, appState, restored.files, sceneLook(scene.appState as Fields | null | undefined) ?? DEFAULT_LOOK);
 }
 
 const VOLATILE_ELEMENT_FIELDS = new Set(["version", "versionNonce", "updated"]);
-const elementStates = new WeakMap();
+interface ElementState {
+  version: number;
+  versionNonce: number;
+  state: string;
+}
+const elementStates = new WeakMap<ExcalidrawElement, ElementState>();
 
-function elementState(element) {
+function elementState(element: ExcalidrawElement): string {
   const cached = elementStates.get(element);
   if (cached && cached.version === element.version && cached.versionNonce === element.versionNonce) {
     return cached.state;
   }
-  const fields = {};
+  const fields: Fields = {};
   for (const key of Object.keys(element).sort()) {
     if (VOLATILE_ELEMENT_FIELDS.has(key)) continue;
     if (element.type === "text" && (key === "width" || key === "height")) continue;
-    fields[key] = element[key];
+    fields[key] = (element as Fields)[key];
   }
   const state = JSON.stringify(fields);
   elementStates.set(element, { version: element.version, versionNonce: element.versionNonce, state });
   return state;
 }
 
-function sceneState(elements, appState) {
+function sceneState(elements: readonly ExcalidrawElement[], appState: Partial<AppState> | null | undefined): string {
   const visible = elements.filter((element) => !element.isDeleted);
-  const fileIds = [...new Set(visible.map((element) => element.fileId).filter(Boolean))].sort();
+  const fileIds = [...new Set(visible.map((element) => (element as Fields).fileId).filter(Boolean))].sort();
   return JSON.stringify({
     background: appState?.viewBackgroundColor,
     elements: visible.map(elementState),
@@ -135,9 +173,9 @@ function sceneState(elements, appState) {
   });
 }
 
-function initialData(scene) {
+function initialData(scene: ParsedScene | null): ExcalidrawInitialDataState | null {
   if (!scene) return null;
-  const restored = restore(scene, null, null);
+  const restored = restore(scene as ImportedDataState, null, null);
   const background = restored.appState?.viewBackgroundColor;
   return {
     elements: restored.elements,
@@ -147,12 +185,19 @@ function initialData(scene) {
   };
 }
 
-export async function mountScene(element, { theme, lang, scene = null, onDirty = () => {}, onTheme = () => {}, onOpenLink = () => {} }) {
-  let api = null;
-  let baseline = null;
+export async function mountScene(element: Element, { theme, lang, scene = null, onDirty = () => {}, onTheme = () => {}, onOpenLink = () => {} }: {
+  theme: "light" | "dark";
+  lang: Language;
+  scene?: ParsedScene | null;
+  onDirty?: (dirty: boolean) => void;
+  onTheme?: (theme: "light" | "dark") => void;
+  onOpenLink?: (url: string | null) => void;
+}): Promise<SceneHandle> {
+  let api: ExcalidrawImperativeAPI | null = null;
+  let baseline: string | null = null;
   let dirty = false;
-  let shownTheme = theme === "dark" ? "dark" : "light";
-  const handleChange = (elements, appState) => {
+  let shownTheme: "light" | "dark" = theme === "dark" ? "dark" : "light";
+  const handleChange = (elements: readonly OrderedExcalidrawElement[], appState: AppState) => {
     if (appState?.theme && appState.theme !== shownTheme) {
       shownTheme = appState.theme;
       draw();
@@ -185,12 +230,12 @@ export async function mountScene(element, { theme, lang, scene = null, onDirty =
     },
     onChange: handleChange,
     UIOptions: { canvasActions: CANVAS_ACTIONS },
-  }, menu()));
+  } satisfies ExcalidrawProps, menu()));
   draw();
   return {
     hasElements: () => Boolean(api?.getSceneElements().some((element) => !element.isDeleted)),
     export: (look = DEFAULT_LOOK) => exportScene(api, look),
-    insertMermaid: (svg) => insertMermaid(api, svg),
+    insertMermaid: (svg) => insertMermaid(api as ExcalidrawImperativeAPI, svg),
     destroy: () => root.unmount(),
   };
 }

@@ -12,6 +12,7 @@ import { sequence } from "@mermaid-js/diagram-sequence";
 import { state } from "@mermaid-js/diagram-state";
 import { timeline } from "@mermaid-js/diagram-timeline";
 import { createMermaid } from "@mermaid-js/mermaid-base";
+import type { InitializeConfig } from "@mermaid-js/mermaid-base";
 import { diagramPalette } from "@/editor/theme.ts";
 import { MAX_CODE_CHARS } from "@/mermaid/source.ts";
 
@@ -22,8 +23,33 @@ const mermaid = createMermaid();
 mermaid.initialize({ startOnLoad: false, securityLevel: "strict", maxTextSize: MAX_CODE_CHARS });
 const ready = mermaid.registerPlugins(DIAGRAMS);
 
+export interface DiagramTheme {
+  background: string;
+  primaryColor: string;
+  primaryTextColor: string;
+  primaryBorderColor: string;
+  secondaryColor: string;
+  secondaryTextColor: string;
+  secondaryBorderColor: string;
+  tertiaryColor: string;
+  tertiaryTextColor: string;
+  lineColor: string;
+  textColor: string;
+  mainBkg: string;
+  nodeBorder: string;
+  nodeTextColor: string;
+  clusterBkg: string;
+  clusterBorder: string;
+  edgeLabelBackground: string;
+  actorBkg: string;
+  actorBorder: string;
+  actorTextColor: string;
+  signalColor: string;
+  signalTextColor: string;
+}
+
 /** Reads the editor theme, so a diagram looks like the note it is made in. */
-export function diagramTheme(element) {
+export function diagramTheme(element: Element): DiagramTheme | null {
   const palette = diagramPalette(element);
   if (!palette) return null;
   const { background, raised, fg, muted } = palette;
@@ -54,16 +80,17 @@ export function diagramTheme(element) {
 }
 
 /** Throws when the code is not a diagram. */
-export async function renderDiagram(code, theme = null) {
+export async function renderDiagram(code: string, theme: DiagramTheme | null = null): Promise<{ svg: string; width: number; height: number }> {
   await ready;
-  const config = theme ? { theme: "base", themeVariables: theme } : {};
-  const { svg, width, height } = await mermaid.render(undefined, code, { config });
+  const config: InitializeConfig = theme ? { theme: "base", themeVariables: theme } : {};
+  // Without an id Mermaid makes its own; its types ask for one anyway.
+  const { svg, width, height } = await mermaid.render(undefined as never, code, { config });
   return { svg: standalone(svg, theme?.background ?? DEFAULT_BACKGROUND), width: Math.round(width), height: Math.round(height) };
 }
 
 /** Fixed size and background, so the file reads the same in any viewer, and no external images. */
-function standalone(svg, background) {
-  const [, x, y, width, height] = /viewBox="(\S+) (\S+) (\S+) (\S+)"/.exec(svg);
+function standalone(svg: string, background: string): string {
+  const [, x, y, width, height] = /viewBox="(\S+) (\S+) (\S+) (\S+)"/.exec(svg) as RegExpExecArray;
   return svg
     .replace(/(<image\b[^>]*?\s(?:xlink:)?href=")(?!data:image\/)[^"]*"/g, '$1"')
     .replace(' width="100%"', ` width="${width}" height="${height}"`)
