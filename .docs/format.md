@@ -61,14 +61,21 @@ Son la condición para agregar funciones sin perder datos. Todo cambio del forma
 2. **Los campos desconocidos de bloques, chips y `meta.json` se conservan** al guardar.
 3. **Archivos asociados y entradas desconocidas.** Un chip declara los archivos que dependen de él (`files: [...]`). El empaquetado los conserva aunque no entienda el chip; en cambio descarta las entradas zip desconocidas y los `assets/*` que ningún chip referencia (solo sobreviven la imagen principal y los `files` referenciados), igual que capy. Los nombres de asset que capy acepta pero `is_plain_name` rechaza (por ejemplo `aux.png` o `a:b.png`) se leen sin cambios y se mapean a nombres de staging seguros; el host nunca escribe ese nombre tal cual en disco.
 4. **Las funciones nuevas viajan como chips de imagen.** `archivePath` apunta a la imagen final (SVG o PNG) y un campo propio guarda el origen. Una versión que no lo entiende muestra la imagen y conserva el resto. No se crean tipos de bloque nuevos: una versión vieja descarta los bloques que no conoce.
-   **Imagen anotada:** `archivePath` es el PNG aplanado, `files` incluye el original con `role: "original"` y el chip lleva `annotation: { "version": 1, "layers": [...] }`. Las coordenadas están en píxeles del original:
+   **Imagen anotada:** `archivePath` es el PNG aplanado, `files` incluye el original con `role: "original"` y el chip lleva `annotation: { "version": 1, "layers": [...] }`. Las coordenadas están en píxeles del original, o de la imagen editada si tiene ediciones:
    - `{ "type": "arrow", "x1", "y1", "x2", "y2", "color": "#rrggbb", "width" }`
    - `{ "type": "rect", "x", "y", "w", "h", "color": "#rrggbb", "width" }`
    - `{ "type": "pen", "points": [x1, y1, x2, y2, …], "color": "#rrggbb", "width" }`; un solo punto es un punto dibujado.
    - `{ "type": "text", "x", "y", "text", "size", "color": "#rrggbb" }`; `x`, `y` es la esquina superior izquierda y `text` admite `\n`. La fuente es la del sistema: el PNG aplanado conserva el aspecto con que se escribió.
    - `{ "type": "number", "x", "y", "n", "radius", "color": "#rrggbb" }`: un círculo con el número `n` (entero de 1 a 9999) centrado en `x`, `y`.
 
-   Un tipo de capa nuevo no cambia `version`: quien no lo conoce no permite editar y conserva todo. Sin capas, el chip vuelve a apuntar al original y pierde `annotation`. Pixelar, recortar y agregar espacio no dejan rastro en `doc.json`: cambian el archivo original (D28).
+   Un tipo de capa nuevo no cambia `version`: quien no lo conoce no permite editar y conserva todo. Sin capas ni ediciones, el chip vuelve a apuntar al original y pierde `annotation`.
+
+   **Imagen editada:** pixelar, recortar y agregar espacio conservan el original intacto en `files` (`role: "original"`). El chip lleva `annotation: { "version": 2, "width", "height", "layers": [...], "edits": [...] }` y `archivePath` es la imagen ya editada: PNG, o JPEG si el original lo es y no hay capas. `width` y `height` son el tamaño del original al editarlo. Las ediciones se aplican en orden, cada una en píxeles enteros de la imagen que deja la anterior, y las capas usan las coordenadas del resultado:
+   - `{ "type": "pixelate", "x", "y", "w", "h", "block" }`; `block` es el lado de cada bloque.
+   - `{ "type": "crop", "x", "y", "w", "h" }`
+   - `{ "type": "expand", "left", "top", "right", "bottom", "color": "#rrggbb" | null }`; `null` deja el espacio transparente.
+
+   La versión es 2 solo si hay ediciones guardadas; con capas solas sigue siendo 1 y la nota no cambia de versión. Quien solo conoce la versión 1 muestra la imagen editada, no permite editarla y conserva todo: si ignorara `edits`, mostraría lo tapado y descolocaría las capas. Una edición desconocida, fuera de la imagen o que supera los límites de `annotate/edits.ts` (200 ediciones y 2^30 píxeles dibujados entre todas; original de hasta 65 535 px por lado y 2^28 píxeles; al agregar espacio, 8192 px por lado y 8192² en total) tampoco se puede editar, ni una lista cuyo tamaño declarado no coincide con el de la imagen, y se conserva todo. «Aplicar sin vuelta atrás» incrusta las ediciones en el original y no deja rastro de ellas en el chip (D28).
 
    **Diagrama Mermaid:** `archivePath` es el SVG, `files` incluye un `.md` con el código en un bloque ```` ```mermaid ```` (`role: "source"`) y el chip lleva `diagram: { "kind": "mermaid", "version": 1, "code": "…" }`. Al editar manda `code`; el SVG y el `.md` se regeneran. En `note.md` el código sale en un bloque ```` ```mermaid ```` después del bloque que contiene la imagen. Quien no conoce ese `kind` o `version` muestra la imagen y conserva todo.
 

@@ -1403,14 +1403,17 @@ describe("NoteEditor with a memory NoteHost", () => {
       });
     });
 
-    it.each([[false, 0], [true, 1]])("asks before replacing the original and mentions checkpoints only if there are any (%s)", async (history, mentions) => {
+    const KEPT = "Quien reciba la nota puede recuperar lo pixelado o recortado";
+
+    it.each([[false, 0], [true, 1]])("asks before discarding the original and mentions checkpoints only if there are any (%s)", async (history, mentions) => {
       const { target, annotator, draw } = await openAnnotator(history ? { features: { history: true }, history: createFakeHistory() } : {});
+      expect(button(annotator, "Aplicar sin vuelta atrás")).toBeUndefined();
       button(annotator, "Pixelar").click();
       await tick();
       draw();
       await tick();
       const ask = async () => {
-        button(annotator, "Aplicar").click();
+        button(annotator, "Aplicar sin vuelta atrás").click();
         return waitFor(() => target.querySelector('[role="alertdialog"]'), "confirmation");
       };
       const dialog = await ask();
@@ -1421,6 +1424,115 @@ describe("NoteEditor with a memory NoteHost", () => {
       button(await ask(), "Reemplazar").click();
       const chip = await waitFor(() => target.querySelector(`.doc .nchip:not([data-staged="${before}"])`), "replaced image");
       expect([chip.dataset.asset, chip.dataset.files, chip.dataset.extra]).toEqual(["foto.jpg", undefined, undefined]);
+    });
+
+    it("mentions the checkpoints of a history that could not be read", async () => {
+      const history = createFakeHistory();
+      const fail = async () => { throw new Error("historial ilegible"); };
+      Object.assign(history, { status: fail, checkpoint: fail });
+      const { target, annotator, draw } = await openAnnotator({ file: fixtureFile("v3-history"), features: { history: true }, history });
+      button(annotator, "Pixelar").click();
+      await tick();
+      draw();
+      await tick();
+      button(annotator, "Aplicar sin vuelta atrás").click();
+      const dialog = await waitFor(() => target.querySelector('[role="alertdialog"]'), "confirmation");
+      expect(dialog.textContent).toContain("checkpoints anteriores");
+    });
+
+    it("keeps the original without asking, says so, and can still discard it after reopening", async () => {
+      const { target, annotator, draw } = await openAnnotator();
+      expect(annotator.textContent).not.toContain(KEPT);
+      button(annotator, "Pixelar").click();
+      await tick();
+      draw();
+      await tick();
+      expect(annotator.textContent).toContain(KEPT);
+      const before = target.querySelector(".doc .nchip").dataset.staged;
+      button(annotator, "Aplicar").click();
+      const chip = await waitFor(() => target.querySelector(`.doc .nchip:not([data-staged="${before}"])`), "edited image");
+      expect(target.querySelector('[role="alertdialog"]')).toBeNull();
+      expect(JSON.parse(chip.dataset.files)).toMatchObject([{ assetName: "foto.jpg", role: "original" }]);
+      expect(JSON.parse(chip.dataset.extra).annotation).toMatchObject({ version: 2, layers: [], edits: [{ type: "pixelate" }] });
+
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }));
+      button(await waitFor(() => target.querySelector(".subbar"), "subbar"), "Anotar").click();
+      // The closed annotator can stay in happy-dom, so the new one is the last.
+      const again = await waitFor(() => [...target.querySelectorAll(".annotator")].filter((node) => node !== annotator).at(-1), "reopened annotator");
+      expect(again.textContent).toContain(KEPT);
+      button(again, "Aplicar sin vuelta atrás").click();
+      button(await waitFor(() => target.querySelector('[role="alertdialog"]'), "confirmation"), "Reemplazar").click();
+      const { staged } = chip.dataset;
+      const bare = await waitFor(() => target.querySelector(`.doc .nchip:not([data-staged="${staged}"])`), "replaced image");
+      expect([bare.dataset.files, bare.dataset.extra]).toEqual([undefined, undefined]);
+    });
+
+    it("does not warn about added space, which hides nothing", async () => {
+      const { annotator } = await openAnnotator();
+      button(annotator, "Agregar espacio").click();
+      await tick();
+      annotator.querySelector('.side[title="Agregar espacio a la izquierda"]').click();
+      await tick();
+      expect(annotator.textContent).not.toContain(KEPT);
+      expect(button(annotator, "Aplicar sin vuelta atrás")).toBeUndefined();
+    });
+
+    describe("edits saved with the image", () => {
+      const layer = { type: "rect", x: 10, y: 10, w: 5, h: 5, width: 2, color: "#ff0000" };
+      const crop = { type: "crop", x: 2, y: 3, w: 100, h: 80 };
+      const pixelate = { type: "pixelate", x: 0, y: 0, w: 20, h: 20, block: 8 };
+
+      function openSaved(props) {
+        fakeCanvas();
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
+        const target = document.createElement("div");
+        document.body.append(target);
+        const applied = vi.fn();
+        const component = mount(Annotator, { target, props: { image: document.createElement("img"), width: 400, height: 300, layers: [layer], edits: [pixelate, crop], t, onApply: applied, onCancel() {}, ...props } });
+        mounted.push({ component, target });
+        flushSync();
+        const click = (label) => { button(target, label).click(); flushSync(); };
+        const result = () => { click("Aplicar"); return applied.mock.calls.at(-1).slice(0, 2); };
+        return { target, click, result };
+      }
+
+      it("opens with them applied and unchanged", () => {
+        const { target, result } = openSaved();
+        const { width, height } = target.querySelector("canvas").style;
+        expect(parseFloat(width) / parseFloat(height)).toBeCloseTo(100 / 80);
+        expect(result()).toEqual([{ layers: [layer], edits: [pixelate, crop] }, false]);
+      });
+
+      it("removes the last one and can undo it", () => {
+        const { target, click, result } = openSaved();
+        click("Quitar la última edición");
+        expect(result()).toEqual([{ layers: [{ ...layer, x: 12, y: 13 }], edits: [pixelate] }, true]);
+        click("Quitar la última edición");
+        expect(button(target, "Quitar la última edición").disabled).toBe(true);
+        click("Deshacer");
+        click("Deshacer");
+        expect(result()).toEqual([{ layers: [layer], edits: [pixelate, crop] }, false]);
+      });
+
+      it("goes back to the original and can undo it", () => {
+        const { target, click, result } = openSaved();
+        click("Volver al original");
+        expect(result()).toEqual([{ layers: [], edits: [] }, true]);
+        expect(button(target, "Volver al original").disabled).toBe(true);
+        click("Deshacer");
+        expect(result()).toEqual([{ layers: [layer], edits: [pixelate, crop] }, false]);
+      });
+
+      it("adds no edit beyond the ones a note can keep", () => {
+        const { target, click, result } = openSaved({ edits: Array(200).fill(pixelate) });
+        click("Pixelar");
+        const canvas = target.querySelector("canvas");
+        pointer(canvas, "pointerdown", 10, 10);
+        pointer(canvas, "pointerup", 90, 60);
+        flushSync();
+        expect(result()[0].edits).toHaveLength(200);
+      });
     });
 
     describe("sides that add space", () => {

@@ -3,9 +3,10 @@
   import Icon from "@/Icon.svelte";
   import { keepFocusInside } from "@/focus.ts";
   import { hexColor } from "@/annotate/color.ts";
-  import { areaFromDrag, blockSize, cropLayers, edgeColor, editedBase, spaceOn } from "@/annotate/edits.ts";
+  import { areaFromDrag, blockSize, cropLayers, editableEdits, edgeColor, editedBase, hidesContent, spaceOn, withoutLastEdit } from "@/annotate/edits.ts";
   import {
     ANNOTATION_VERSION,
+    EDITED_VERSION,
     LINE_HEIGHT,
     MAX_TEXT_LENGTH,
     TEXT_FONT,
@@ -63,15 +64,16 @@
     width: number;
     height: number;
     layers: Layer[];
+    edits?: ImageEdit[];
     t: Translate;
     shortcuts?: Shortcuts | null;
     busy?: boolean;
     onDirty?: (dirty: boolean) => void;
-    onApply: (state: AnnotationState, dirty: boolean) => void;
+    onApply: (state: AnnotationState, dirty: boolean, discardOriginal: boolean) => void;
     onCancel: () => void;
   }
 
-  let { image, width, height, layers, t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel }: Props = $props();
+  let { image, width, height, layers, edits = [], t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
@@ -121,7 +123,7 @@
 
   // The editor mounts once per image, so its props are only read as initial values.
   // svelte-ignore state_referenced_locally
-  const history = createAnnotationHistory<AnnotationState>({ layers, edits: [] });
+  const history = createAnnotationHistory<AnnotationState>({ layers, edits });
   // svelte-ignore state_referenced_locally
   const unit = Math.max(1, Math.max(width, height) / 400);
   // svelte-ignore state_referenced_locally
@@ -136,13 +138,14 @@
   let color = $state("");
   let hexDraft = $state<string | null>(null);
   let stroke = $state(widths[1].value);
-  let undoable = $state({ canUndo: false, canRedo: false });
+  let undoable = $state({ canUndo: false, canRedo: false, hasEdits: history.state.edits.length > 0, hasLayers: history.state.layers.length > 0 });
+  let hidesOriginal = $state(hidesContent(history.state.edits));
   // Text being typed: a text layer plus the index of the layer it replaces, or -1 when it is new.
   let draft = $state<TextDraft | null>(null);
   let input = $state<HTMLTextAreaElement>();
   // The image with its pixelated areas and crops; layers use its coordinates.
   // svelte-ignore state_referenced_locally
-  let base: BaseImage = { image, width, height };
+  let base: BaseImage = editedBase({ image, width, height }, edits);
   let baseEdits = history.state.edits;
   let backdrop: HTMLCanvasElement | null = null;
   let scale = $state(1);
@@ -355,7 +358,13 @@
   }
 
   function refresh() {
-    undoable = { canUndo: history.canUndo, canRedo: history.canRedo };
+    undoable = {
+      canUndo: history.canUndo,
+      canRedo: history.canRedo,
+      hasEdits: history.state.edits.length > 0,
+      hasLayers: history.state.layers.length > 0,
+    };
+    hidesOriginal = hidesContent(history.state.edits);
     onDirty(history.dirty);
     if (history.state.edits === baseEdits) draw();
     else {
@@ -370,11 +379,22 @@
   function push(next: AnnotationState) {
     // Layers that end too far away would leave the annotations of the image impossible to edit.
     if (!editableLayers({ version: ANNOTATION_VERSION, layers: next.layers })) return refresh();
+    if (next.edits.length && !editableEdits({ version: EDITED_VERSION, width, height, edits: next.edits })) return refresh();
     history.push(next);
     refresh();
   }
 
   const pushLayers = (next: Layer[]) => push({ ...history.state, layers: next });
+
+  function removeLastEdit() {
+    if (busy || !history.state.edits.length) return;
+    push(withoutLastEdit(history.state));
+  }
+
+  function resetToOriginal() {
+    if (busy || (!history.state.edits.length && !history.state.layers.length)) return;
+    push({ layers: [], edits: [] });
+  }
 
   function undo() {
     history.undo();
@@ -505,8 +525,8 @@
     draw();
   }
 
-  function apply() {
-    if (!busy) onApply(history.state, history.dirty);
+  function apply(discardOriginal = false) {
+    if (!busy) onApply(history.state, history.dirty, discardOriginal);
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -586,11 +606,17 @@
     <span class="sep"></span>
     <button disabled={!undoable.canUndo} title={activeShortcuts.title(t("Deshacer"), "undo")} aria-label={activeShortcuts.title(t("Deshacer"), "undo")} onclick={undo}><Icon name="undo" /></button>
     <button disabled={!undoable.canRedo} title={activeShortcuts.title(t("Rehacer"), "redo")} aria-label={activeShortcuts.title(t("Rehacer"), "redo")} onclick={redo}><Icon name="redo" /></button>
+    <button disabled={busy || !undoable.hasEdits} title={t("Quita el último pixelado, recorte o espacio agregado")} onclick={removeLastEdit}>{t("Quitar la última edición")}</button>
+    <button disabled={busy || (!undoable.hasEdits && !undoable.hasLayers)} title={t("Quita todas las ediciones y anotaciones")} onclick={resetToOriginal}>{t("Volver al original")}</button>
     <div class="finish">
       <button disabled={busy} onclick={onCancel}>{t("Cancelar")}</button>
-      <button class="apply" disabled={busy} onclick={apply}>{t("Aplicar")}</button>
+      {#if hidesOriginal}
+        <button disabled={busy} title={t("Reemplaza la imagen original: lo pixelado o recortado no se podrá recuperar")} onclick={() => apply(true)}>{t("Aplicar sin vuelta atrás")}</button>
+      {/if}
+      <button class="apply" disabled={busy} onclick={() => apply()}>{t("Aplicar")}</button>
     </div>
   </div>
+  <div class="notice" role="status">{hidesOriginal ? t("El original se conserva en la nota. Quien reciba la nota puede recuperar lo pixelado o recortado; para borrarlo, usa «Aplicar sin vuelta atrás».") : ""}</div>
   <div class="stage" bind:this={stage}>
     <canvas
       bind:this={canvas}
@@ -717,6 +743,8 @@
   .tools .apply:hover:not(:disabled) { color: var(--cn-accent-fg); background: var(--cn-accent); }
   .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--cn-line); }
   .finish { display: flex; gap: 4px; margin-left: auto; }
+  .notice { font-size: 12px; color: var(--cn-fg-muted); }
+  .notice:not(:empty) { padding: 6px 10px 0; }
   .stage { position: relative; display: grid; flex: 1; place-items: center; min-height: 0; margin: 12px; overflow: hidden; }
   /* The border shows where the image ends over a background of its own color. */
   canvas { display: block; cursor: crosshair; touch-action: none; outline: 1px solid var(--cn-line); }

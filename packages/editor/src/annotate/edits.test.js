@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from "vitest";
-import { areaFromDrag, blockSize, cropLayers, editedBase, middleColor, spaceOn } from "@/annotate/edits.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { areaFromDrag, blockSize, cropLayers, editableEdits, editedBase, middleColor, spaceOn, withoutLastEdit } from "@/annotate/edits.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -80,4 +80,63 @@ it("keeps the image whole inside the new space", () => {
   calls.length = 0;
   editedBase({ image, ...size }, [{ ...space, color: null }]);
   expect(calls.map(([name]) => name)).toEqual(["drawImage", "drawImage"]);
+});
+
+describe("editableEdits", () => {
+  const crop = { type: "crop", x: 10, y: 10, w: 50, h: 40 };
+  const pixelate = { type: "pixelate", x: 0, y: 0, w: 50, h: 40, block: 8 };
+  const expand = { type: "expand", left: 5, top: 0, right: 0, bottom: 0, color: "#18181b" };
+  const edited = (...edits) => ({ version: 2, ...size, layers: [], edits });
+
+  it("has none when the image was not edited", () => {
+    expect(editableEdits(undefined)).toEqual([]);
+    expect(editableEdits({ version: 1, layers: [] })).toEqual([]);
+  });
+
+  it("measures each edit against the image that the previous ones leave", () => {
+    const { edits } = edited(crop, pixelate, expand, { ...crop, x: 5, y: 0, color: undefined }, { ...expand, color: null });
+    expect(editableEdits({ ...edited(), edits })).toBe(edits);
+    expect(editableEdits(edited(pixelate, { ...pixelate, x: 50 }))).not.toBeNull();
+    expect(editableEdits(edited(crop, { ...pixelate, x: 1 }))).toBeNull();
+  });
+
+  it.each([
+    ["no list", { ...edited(), edits: undefined }],
+    ["no original size", { ...edited(crop), width: undefined }],
+    ["an original too large for a canvas", { ...edited(crop), width: 1e6, height: 1e6 }],
+    ["an original longer than a canvas", { ...edited(crop), width: 70_000, height: 100 }],
+    ["edits that take too long", { ...edited(...Array(5).fill({ type: "pixelate", x: 0, y: 0, w: 16384, h: 16384, block: 1 })), width: 16384, height: 16384 }],
+    ["an unknown edit", edited({ type: "blur", x: 0, y: 0, w: 5, h: 5 })],
+    ["an empty edit", edited(null)],
+    ["an area outside", edited({ ...crop, x: 60 })],
+    ["a negative area", edited({ ...crop, x: -1 })],
+    ["an area without size", edited({ ...crop, w: 0 })],
+    ["fractions", edited({ ...crop, w: 10.5 })],
+    ["no block", edited({ ...pixelate, block: 0 })],
+    ["negative space", edited({ ...expand, left: -5 })],
+    ["a color that is not one", edited({ ...expand, color: "url(x)" })],
+    ["too much space", edited({ ...expand, left: 8192 })],
+    ["too many edits", edited(...Array(201).fill(pixelate))],
+  ])("refuses %s", (_name, annotation) => {
+    expect(editableEdits(annotation)).toBeNull();
+  });
+
+  it("allows space on the short side of an image longer than a canvas side", () => {
+    expect(editableEdits({ version: 2, width: 30_000, height: 200, edits: [{ ...expand, left: 0, bottom: 2036 }] })).not.toBeNull();
+  });
+});
+
+describe("withoutLastEdit", () => {
+  const layer = { type: "rect", x: 10, y: 10, w: 4, h: 4, color: "#ff0000", width: 2 };
+  const pixelate = { type: "pixelate", x: 0, y: 0, w: 9, h: 9, block: 8 };
+
+  it.each([
+    ["crop", { type: "crop", x: 2, y: 3, w: 50, h: 40 }, { x: 12, y: 13 }],
+    ["added space", { type: "expand", left: 5, top: 6, right: 7, bottom: 8, color: null }, { x: 5, y: 4 }],
+    ["pixelated area", { ...pixelate, x: 4 }, { x: 10, y: 10 }],
+  ])("removes the last %s and leaves the layers over the same content", (_name, edit, moved) => {
+    const state = { layers: [layer], edits: [pixelate, edit] };
+    expect(withoutLastEdit(state)).toEqual({ layers: [{ ...layer, ...moved }], edits: [pixelate] });
+    expect(state).toEqual({ layers: [layer], edits: [pixelate, edit] });
+  });
 });
