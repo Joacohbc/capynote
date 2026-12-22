@@ -113,6 +113,10 @@ jobs:
       - name: Test frontend
         run: pnpm -r test
 
+      - name: Test offline browser flow
+        if: runner.os == 'Linux'
+        run: pnpm --filter capynote-web test:offline
+
       - name: Lint frontend
         run: pnpm lint
 

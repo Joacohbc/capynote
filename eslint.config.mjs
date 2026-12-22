@@ -27,4 +27,18 @@ export default [
       "no-undef": "error",
     },
   },
+  {
+    files: ["apps/web/e2e/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      globals: {
+        ...globals.node,
+        ...globals.es2022,
+      },
+    },
+    rules: {
+      "no-undef": "error",
+    },
+  },
 ];
