@@ -13,7 +13,7 @@ Stack (from `.docs/architecture.md`): Rust workspace (`capynote-core`, `capynote
 - Core: no dependency that fails to compile for `wasm32-unknown-unknown` or pulls a C toolchain (this is why zstd-sys is excluded, D7). Check with a `wasm32` build before adding any crate.
 - WASM size budget < 300 KB gzip: every new crate in the core is measured.
 - Frontend: Svelte 5 runes; heavy packages only through dynamic `import()`; no React outside the Excalidraw chunk.
-- Run the lint and format gate (`pnpm lint`, `cargo clippy --workspace -- -D warnings`, `cargo fmt --all --check`) and the tests before every commit.
+- Run the lint and format gate (`pnpm lint`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check`) and the tests before every commit.
 
 ## 2. Offline and size rules for heavy packages
 - `@excalidraw/excalidraw` and `mermaid`: pinned in the lockfile, own chunk, assets/fonts copied into `dist/`, no CDN. After a bump, re-run the offline test and the bundle-size check (`perf-gate`).

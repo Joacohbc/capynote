@@ -1,26 +1,10 @@
 import { createHash } from "node:crypto";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { excalidrawOffline } from "capynote-editor/vite";
+import { excalidrawOffline, packageAlias } from "capynote-editor/vite";
 
 const fromRoot = (path) => fileURLToPath(new URL(path, import.meta.url));
-const appSrc = fromRoot("./src/");
-const editorSrc = fromRoot("../../packages/editor/src/");
-
-function packageAlias() {
-  return {
-    name: "capynote-package-alias",
-    enforce: "pre",
-    async resolveId(source, importer, options) {
-      if (!source.startsWith("@/")) return null;
-      const normalizedImporter = importer?.replaceAll("\\", "/");
-      const base = normalizedImporter?.includes("/packages/editor/") ? editorSrc : appSrc;
-      return this.resolve(join(base, source.slice(2)), importer, { ...options, skipSelf: true });
-    },
-  };
-}
 
 function pwaPlugin(mode) {
   const single = mode === "single";
@@ -116,7 +100,7 @@ export default defineConfig(({ mode }) => {
   const single = mode === "single";
   return {
     base: "./",
-    plugins: [packageAlias(), excalidrawOffline({ inlineFonts: single }), svelte(), pwaPlugin(mode)],
+    plugins: [packageAlias(fromRoot("./src/")), excalidrawOffline({ inlineFonts: single }), svelte(), pwaPlugin(mode)],
     resolve: {
       conditions: ["browser"],
     },

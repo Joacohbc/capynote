@@ -104,6 +104,15 @@ describe("tableDom columns", () => {
     spy.mockRestore();
   });
 
+  it("adds the newline that the HTML parser drops at the start of a code block", () => {
+    const root = document.createElement("div");
+    const pre = document.createElement("pre");
+    pre.textContent = "\nx";
+    root.append(pre, document.createElement("pre"));
+    expect(snapshotInnerHtml(root)).toBe("<pre>\n\nx</pre><pre></pre>");
+    expect(pre.textContent).toBe("\nx");
+  });
+
   it("drops removed hovered cells so later snapshots use the fast path again", () => {
     const table = mountTable("<table><tr><th>Header</th></tr><tr><td>Text</td></tr></table>");
     applyTableCellWrap(table, "truncate");

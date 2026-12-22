@@ -1,4 +1,10 @@
+import svelte from "eslint-plugin-svelte";
 import globals from "globals";
+
+const RULES = {
+  "no-undef": "error",
+  "no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true }],
+};
 
 export default [
   {
@@ -9,10 +15,11 @@ export default [
       "packages/editor/src/testing/**",
     ],
   },
+  ...svelte.configs["flat/base"],
   {
     files: [
-      "packages/editor/src/**/*.js",
-      "apps/web/src/**/*.js",
+      "packages/editor/src/**/*.{js,svelte}",
+      "apps/web/src/**/*.{js,svelte}",
       "apps/desktop/ui/**/*.js",
     ],
     languageOptions: {
@@ -23,9 +30,7 @@ export default [
         ...globals.es2022,
       },
     },
-    rules: {
-      "no-undef": "error",
-    },
+    rules: RULES,
   },
   {
     files: ["apps/web/e2e/**/*.mjs"],
@@ -37,8 +42,6 @@ export default [
         ...globals.es2022,
       },
     },
-    rules: {
-      "no-undef": "error",
-    },
+    rules: RULES,
   },
 ];

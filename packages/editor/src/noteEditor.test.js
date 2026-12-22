@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import Annotator from "@/annotate/Annotator.svelte";
 import ChipView from "@/ChipView.svelte";
 import { assetBytes, defaultCore, initCore, open as coreOpen, bundleBytes } from "@/core.js";
 import { formatHistoryTime } from "@/history.js";
@@ -669,8 +670,9 @@ describe("NoteEditor with a memory NoteHost", () => {
     }
 
     /** Inserts a diagram and saves it, so the next click edits an existing one. */
-    async function withDiagram(options) {
-      const { destroy } = fakeScene();
+    async function withDiagram(options, exported = EXPORTED) {
+      const { destroy, exportScene } = fakeScene();
+      exportScene.mockResolvedValue(exported);
       const opened = await openEditor(options);
       opened.target.querySelector('button[title="Dibujar un diagrama"]').click();
       const dialog = await waitFor(() => opened.target.querySelector('.scene[role="dialog"]'), "scene dialog");
@@ -706,6 +708,18 @@ describe("NoteEditor with a memory NoteHost", () => {
       await waitFor(() => root.querySelector(".nchip").dataset.staged === staged, "one undo step");
       expect(component.isDisposed()).toBe(false);
       expect(host.calls.notices).toEqual([]);
+    });
+
+    it("removes the external images of a stored scene before opening it", async () => {
+      const { target, chip } = await withDiagram({}, {
+        ...EXPORTED,
+        scene: JSON.stringify({ type: "excalidraw", version: 2, appState: {}, elements: [{ id: "a", type: "rectangle" }, { id: "b", type: "image", fileId: "f" }], files: { f: { id: "f", dataURL: "https://example.com/x.png" } } }),
+      });
+      fakeScene();
+      click(chip);
+      await openedScene(target);
+      const { scene } = excalidrawRender.mountScene.mock.calls.at(-1)[1];
+      expect([scene.elements.map(({ id }) => id), scene.files]).toEqual([["a"], {}]);
     });
 
     it("opens the scene of a note read again from its file and saves the new one", async () => {
@@ -944,6 +958,29 @@ describe("NoteEditor with a memory NoteHost", () => {
         expect(insertMermaid.mock.calls[0][0]).toMatch(/^<svg/);
         expect(destroy).not.toHaveBeenCalled();
         expect(root.querySelector(".nchip")).toBeNull();
+      });
+
+      it("counts the code being written as unsaved work until it is discarded", async () => {
+        const { target, component, code, type } = await openInsert(vi.fn());
+        expect(component.isDirty()).toBe(false);
+        type("flowchart TD");
+        expect(component.isDirty()).toBe(true);
+        button(code, "Cancelar").click();
+        const question = await waitFor(() => target.querySelector('[role="alertdialog"]'), "question");
+        question.querySelector(".action").click();
+        await waitFor(() => !component.isDirty(), "clean drawing");
+      });
+
+      it("does not leave with Escape while the shapes are being added", async () => {
+        let finish;
+        const { target, code, type } = await openInsert(vi.fn(() => new Promise((resolve) => { finish = resolve; })));
+        type("flowchart TD\n  A --> B");
+        button(code, "Insertar").click();
+        await waitFor(() => finish, "insertion");
+        code.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        await tick();
+        expect(target.querySelector('[role="alertdialog"]')).toBeNull();
+        finish();
       });
 
       it("keeps the code when it cannot be converted and asks before discarding it", async () => {
@@ -1384,6 +1421,42 @@ describe("NoteEditor with a memory NoteHost", () => {
       button(await ask(), "Reemplazar").click();
       const chip = await waitFor(() => target.querySelector(`.doc .nchip:not([data-staged="${before}"])`), "replaced image");
       expect([chip.dataset.asset, chip.dataset.files, chip.dataset.extra]).toEqual(["foto.jpg", undefined, undefined]);
+    });
+
+    describe("sides that add space", () => {
+      async function openExpand(layers = []) {
+        fakeCanvas();
+        HTMLButtonElement.prototype.setPointerCapture ??= () => {};
+        const target = document.createElement("div");
+        document.body.append(target);
+        const applied = vi.fn();
+        const component = mount(Annotator, { target, props: { image: document.createElement("img"), width: 400, height: 300, layers, t, onApply: applied, onCancel() {} } });
+        mounted.push({ component, target });
+        flushSync();
+        button(target, "Agregar espacio").click();
+        flushSync();
+        const side = target.querySelector('.side[title="Agregar espacio a la izquierda"]');
+        const result = () => { button(target, "Aplicar").click(); return applied.mock.calls.at(-1)[0]; };
+        return { side, result };
+      }
+
+      it("adds nothing when a side is dragged inwards", async () => {
+        const { side, result } = await openExpand();
+        pointer(side, "pointerdown", 100, 100);
+        pointer(side, "pointermove", 160, 100);
+        pointer(side, "pointerup", 160, 100);
+        side.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+        flushSync();
+        expect(result().edits).toEqual([]);
+      });
+
+      it("refuses the space that would leave a layer out of the valid range", async () => {
+        const layer = { type: "rect", x: 1e6, y: 0, w: 5, h: 5, width: 2, color: "#ff0000" };
+        const { side, result } = await openExpand([layer]);
+        side.click();
+        flushSync();
+        expect(result()).toEqual({ layers: [layer], edits: [] });
+      });
     });
 
     it("numbers each click and keeps the numbers in place when space is added, without asking", async () => {

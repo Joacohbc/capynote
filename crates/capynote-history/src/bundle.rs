@@ -71,7 +71,10 @@ pub(crate) fn parse_bundle_header(data: &[u8]) -> Result<(BundleRefs, &[u8]), St
             break;
         }
         if line.starts_with(b"-") {
-            return Err("historial inválido: el bundle requiere prerrequisitos y no se puede importar".to_string());
+            return Err(
+                "historial inválido: el bundle requiere prerrequisitos y no se puede importar"
+                    .to_string(),
+            );
         }
         if line.starts_with(b"@") || line.starts_with(b"#") {
             return Err("historial inválido: capacidad de bundle no soportada".to_string());
@@ -114,7 +117,10 @@ pub fn history_needs(bundle: &[u8]) -> Result<HistoryNeeds, String> {
 
 /// Like [`history_needs`], but rejects declared sizes that exceed `memory_budget` before inflating
 /// or allocating. The fixed object-count and uncompressed thresholds are only warnings.
-pub fn history_needs_with_budget(bundle: &[u8], memory_budget: u64) -> Result<HistoryNeeds, String> {
+pub fn history_needs_with_budget(
+    bundle: &[u8],
+    memory_budget: u64,
+) -> Result<HistoryNeeds, String> {
     let (_, pack) = parse_bundle_header(bundle)?;
     let scan = scan_pack(
         pack,
@@ -129,7 +135,9 @@ pub fn history_needs_with_budget(bundle: &[u8], memory_budget: u64) -> Result<Hi
             scan.objects
         ));
     }
-    if scan.bytes > MAX_HISTORY_UNCOMPRESSED_BYTES || scan.payload_bytes > MAX_HISTORY_UNCOMPRESSED_BYTES {
+    if scan.bytes > MAX_HISTORY_UNCOMPRESSED_BYTES
+        || scan.payload_bytes > MAX_HISTORY_UNCOMPRESSED_BYTES
+    {
         warnings.push(format!(
             "El historial descomprimido supera el umbral de {} MB y se conserva sin recortar.",
             MAX_HISTORY_UNCOMPRESSED_BYTES / (1024 * 1024)
@@ -148,9 +156,8 @@ pub fn history_needs_with_budget(bundle: &[u8], memory_budget: u64) -> Result<Hi
 pub(crate) fn write_bundle(main: ObjectId, tip: ObjectId, pack: &[u8]) -> Vec<u8> {
     let main_hex = oid_hex(&main);
     let tip_hex = oid_hex(&tip);
-    let header = format!(
-        "{main_hex} HEAD\n{main_hex} refs/heads/main\n{tip_hex} refs/capy/tip\n\n"
-    );
+    let header =
+        format!("{main_hex} HEAD\n{main_hex} refs/heads/main\n{tip_hex} refs/capy/tip\n\n");
     let mut out = Vec::with_capacity(BUNDLE_V2_HEADER.len() + 1 + header.len() + pack.len());
     out.extend_from_slice(BUNDLE_V2_HEADER);
     out.push(b'\n');

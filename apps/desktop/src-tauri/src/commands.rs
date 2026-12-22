@@ -207,10 +207,7 @@ pub async fn file_pick_media(
 }
 
 #[tauri::command]
-pub async fn read_picked_file(
-    state: SharedState<'_>,
-    path: String,
-) -> Result<Response, String> {
+pub async fn read_picked_file(state: SharedState<'_>, path: String) -> Result<Response, String> {
     let state = state.inner().clone();
     blocking(move || state.read_picked_file(&path).map(Response::new)).await
 }
@@ -227,7 +224,9 @@ fn validate_open_url(url: &str) -> Result<(), String> {
         return Err("URL inválida".into());
     }
     let lower = url.to_ascii_lowercase();
-    let allowed = lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:");
+    let allowed = lower.starts_with("https://")
+        || lower.starts_with("http://")
+        || lower.starts_with("mailto:");
     if !allowed {
         return Err("solo se pueden abrir enlaces http, https o mailto".into());
     }
@@ -379,10 +378,7 @@ pub async fn draft_read(state: SharedState<'_>, token: String) -> Result<Option<
 }
 
 #[tauri::command]
-pub async fn draft_asset_save(
-    request: Request<'_>,
-    state: SharedState<'_>,
-) -> Result<(), String> {
+pub async fn draft_asset_save(request: Request<'_>, state: SharedState<'_>) -> Result<(), String> {
     let token = header(&request, "token")?;
     let name = percent_decode(&header(&request, "name")?)?;
     let bytes = raw_body(&request)?;
@@ -500,7 +496,11 @@ pub async fn clipboard_read_text(
     use tauri_plugin_clipboard_manager::ClipboardExt;
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let text = clipboard_text(app.clipboard().read_text().map_err(|error| error.to_string()))?;
+        let text = clipboard_text(
+            app.clipboard()
+                .read_text()
+                .map_err(|error| error.to_string()),
+        )?;
         state.ensure_clipboard_memory((text.len() as u64).saturating_mul(CLIPBOARD_TEXT_COPIES))?;
         Ok(text)
     })
@@ -523,11 +523,17 @@ pub async fn clipboard_read_image(
     use tauri_plugin_clipboard_manager::ClipboardExt;
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let image = match app.clipboard().read_image().map_err(|error| error.to_string()) {
+        let image = match app
+            .clipboard()
+            .read_image()
+            .map_err(|error| error.to_string())
+        {
             Ok(image) => image,
             Err(error) if clipboard_lacks_format(&error) => return Ok(Response::new(Vec::new())),
             Err(error) => {
-                return Err(format!("no se pudo leer la imagen del portapapeles: {error}"))
+                return Err(format!(
+                    "no se pudo leer la imagen del portapapeles: {error}"
+                ))
             }
         };
         let size = image.rgba().len() as u64;
@@ -561,7 +567,9 @@ fn clipboard_lacks_format(error: &str) -> bool {
 fn clipboard_text(read: Result<String, String>) -> Result<String, String> {
     match read {
         Err(error) if clipboard_lacks_format(&error) => Ok(String::new()),
-        Err(error) => Err(format!("no se pudo leer el texto del portapapeles: {error}")),
+        Err(error) => Err(format!(
+            "no se pudo leer el texto del portapapeles: {error}"
+        )),
         Ok(text) => Ok(text),
     }
 }
@@ -648,7 +656,11 @@ mod tests {
 
     #[test]
     fn open_url_only_allows_web_and_mail_schemes() {
-        for good in ["http://example.com", "https://example.com/a?b=1", "mailto:alice@example.com"] {
+        for good in [
+            "http://example.com",
+            "https://example.com/a?b=1",
+            "mailto:alice@example.com",
+        ] {
             assert!(validate_open_url(good).is_ok(), "{good}");
         }
         for bad in [

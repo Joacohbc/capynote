@@ -8,12 +8,16 @@ static CURRENT: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 
 fn record_alloc(size: usize) {
-    let now = CURRENT.fetch_add(size, Ordering::Relaxed).saturating_add(size);
+    let now = CURRENT
+        .fetch_add(size, Ordering::Relaxed)
+        .saturating_add(size);
     PEAK.fetch_max(now, Ordering::Relaxed);
 }
 
 fn record_free(size: usize) {
-    let _ = CURRENT.try_update(Ordering::Relaxed, Ordering::Relaxed, |current| Some(current.saturating_sub(size)));
+    let _ = CURRENT.try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        Some(current.saturating_sub(size))
+    });
 }
 
 unsafe impl GlobalAlloc for CountingAllocator {
@@ -58,7 +62,8 @@ const DEPTH: usize = 64 * 1024 * 1024;
 
 fn deep_zip() -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     zip.start_file("meta.json", stored).unwrap();
     zip.write_all(br#"{"version":3}"#).unwrap();
     zip.start_file("doc.json", stored).unwrap();
@@ -90,5 +95,8 @@ fn deep_nesting_source_version_is_v3_and_allocation_bounded() {
     let peak = PEAK.load(Ordering::Relaxed);
     assert_eq!(version, 3);
     let threshold = DEPTH / 4 + 64 * 1024;
-    assert!(peak < threshold, "peak allocation {peak} bytes exceeded {threshold} bytes");
+    assert!(
+        peak < threshold,
+        "peak allocation {peak} bytes exceeded {threshold} bytes"
+    );
 }

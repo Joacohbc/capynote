@@ -1,13 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
-import { setLang } from "capynote-editor";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLang, t } from "capynote-editor";
 import {
   createDesktopHost,
   rgbaToPng,
-  defaultTranslate,
   draftTokenFor,
   mediaNotice,
   mediaSupport,
-} from "./desktopHost.js";
+} from "@/desktopHost.js";
+
+beforeEach(() => setLang("en"));
+afterEach(() => setLang("es"));
 
 function bytesOf(value) {
   if (value instanceof Uint8Array) return Array.from(value);
@@ -207,7 +209,7 @@ describe("DesktopHost contract", () => {
     expect(Array.from(put.mock.calls[0][0].data)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
 
     for (const bad of [new Uint8Array(4), new Uint8Array(8), body.subarray(0, 12), new Uint8Array([255, 255, 255, 255, 255, 255, 255, 255, 1])]) {
-      await expect(hostFor(bad).system.clipboard.readImage()).rejects.toThrow("no es válida");
+      await expect(hostFor(bad).system.clipboard.readImage()).rejects.toThrow("is not valid");
     }
   });
 
@@ -415,17 +417,17 @@ describe("DesktopHost contract", () => {
   });
 
   it("translates the desktop update banner strings", () => {
-    expect(defaultTranslate("Nueva versión {version} disponible", { version: "0.2.0" })).toBe(
+    expect(t("Nueva versión {version} disponible", { version: "0.2.0" })).toBe(
       "New version 0.2.0 available",
     );
-    expect(defaultTranslate("Actualizar")).toBe("Update");
-    expect(defaultTranslate("Instalando actualización…")).toBe("Installing update…");
-    expect(defaultTranslate("Versión {version} instalada", { version: "0.2.0" })).toBe(
+    expect(t("Actualizar")).toBe("Update");
+    expect(t("Instalando actualización…")).toBe("Installing update…");
+    expect(t("Versión {version} instalada", { version: "0.2.0" })).toBe(
       "Version 0.2.0 installed",
     );
-    expect(defaultTranslate("Reiniciar")).toBe("Restart");
-    expect(defaultTranslate("Descargar")).toBe("Download");
-    expect(defaultTranslate("Cerrar aviso")).toBe("Dismiss notice");
+    expect(t("Reiniciar")).toBe("Restart");
+    expect(t("Descargar")).toBe("Download");
+    expect(t("Cerrar aviso")).toBe("Dismiss notice");
   });
 
   it("trashes files and returns app/codec info", async () => {

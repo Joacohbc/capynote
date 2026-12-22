@@ -100,7 +100,9 @@ impl Repository {
     }
 
     pub fn object(&self, id: &ObjectId) -> Option<(ObjectKind, &[u8])> {
-        self.objects.get(id).map(|object| (object.kind, object.data.as_slice()))
+        self.objects
+            .get(id)
+            .map(|object| (object.kind, object.data.as_slice()))
     }
 
     pub fn object_ids(&self) -> Vec<ObjectId> {
@@ -227,10 +229,14 @@ fn validate_history(repo: &mut Repository) -> Result<(), String> {
     let tip = tip.unwrap_or(main);
     for (label, oid) in [("main", main), ("tip", tip)] {
         let Some(object) = objects.get(&oid) else {
-            return Err(format!("historial inválido: la referencia {label} no existe"));
+            return Err(format!(
+                "historial inválido: la referencia {label} no existe"
+            ));
         };
         if object.kind != ObjectKind::Commit {
-            return Err(format!("historial inválido: la referencia {label} no es un commit"));
+            return Err(format!(
+                "historial inválido: la referencia {label} no es un commit"
+            ));
         }
     }
     let reachable = collect_reachable_commit_ids(objects, &[main, tip])?;
@@ -240,13 +246,17 @@ fn validate_history(repo: &mut Repository) -> Result<(), String> {
         let commit = parse_commit_object(objects, &oid)?;
         match objects.get(&commit.tree) {
             Some(object) if object.kind == ObjectKind::Tree => {}
-            Some(_) => return Err("historial inválido: la raíz del commit no es un árbol".to_string()),
+            Some(_) => {
+                return Err("historial inválido: la raíz del commit no es un árbol".to_string())
+            }
             None => return Err("historial inválido: falta el árbol de un commit".to_string()),
         }
         for parent in &commit.parents {
             match objects.get(parent) {
                 Some(object) if object.kind == ObjectKind::Commit => {}
-                Some(_) => return Err("historial inválido: un padre de commit no es commit".to_string()),
+                Some(_) => {
+                    return Err("historial inválido: un padre de commit no es commit".to_string())
+                }
                 None => return Err("historial inválido: falta un commit padre".to_string()),
             }
         }
@@ -293,7 +303,8 @@ fn reachable_object_ids(
         }
         reachable.insert(tree_oid);
         for item in TreeRefIter::from_bytes(&object.data, HASH_KIND) {
-            let entry = item.map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
+            let entry = item
+                .map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
             let entry_oid = entry.oid.to_owned();
             let Some(child) = objects.get(&entry_oid) else {
                 return Err("historial inválido: falta un objeto del historial".to_string());
@@ -340,7 +351,8 @@ fn validate_prepared_assets(
 
 fn history_meta_json(title: &str) -> Result<String, String> {
     let meta = json!({ "version": FORMAT_VERSION, "title": title });
-    serde_json::to_string_pretty(&meta).map_err(|error| format!("no se pudo serializar el meta del historial: {error}"))
+    serde_json::to_string_pretty(&meta)
+        .map_err(|error| format!("no se pudo serializar el meta del historial: {error}"))
 }
 
 fn build_tree_from_prepared(
@@ -351,8 +363,18 @@ fn build_tree_from_prepared(
     assets: &[PreparedCheckpointAsset],
 ) -> Result<ObjectId, String> {
     let assets = validate_prepared_assets(assets)?;
-    let note_oid = insert_object(objects, ObjectKind::Blob, markdown.as_bytes().to_vec(), None)?;
-    let doc_oid = insert_object(objects, ObjectKind::Blob, doc_json.as_bytes().to_vec(), None)?;
+    let note_oid = insert_object(
+        objects,
+        ObjectKind::Blob,
+        markdown.as_bytes().to_vec(),
+        None,
+    )?;
+    let doc_oid = insert_object(
+        objects,
+        ObjectKind::Blob,
+        doc_json.as_bytes().to_vec(),
+        None,
+    )?;
     let meta_oid = insert_object(
         objects,
         ObjectKind::Blob,
@@ -394,7 +416,8 @@ fn build_tree_from_prepared(
                 oid: asset.oid,
             });
         }
-        let assets_oid = insert_object(objects, ObjectKind::Tree, encode_tree(&asset_entries), None)?;
+        let assets_oid =
+            insert_object(objects, ObjectKind::Tree, encode_tree(&asset_entries), None)?;
         root_entries.push(TreeEntry {
             mode: "40000",
             name: b"assets".to_vec(),
@@ -404,7 +427,10 @@ fn build_tree_from_prepared(
     insert_object(objects, ObjectKind::Tree, encode_tree(&root_entries), None)
 }
 
-fn build_tree_from_files(objects: &mut ObjectStore, files: &CheckpointFiles) -> Result<ObjectId, String> {
+fn build_tree_from_files(
+    objects: &mut ObjectStore,
+    files: &CheckpointFiles,
+) -> Result<ObjectId, String> {
     let mut prepared = Vec::with_capacity(files.assets.len());
     for asset in &files.assets {
         prepared.push(PreparedCheckpointAsset {
@@ -413,7 +439,13 @@ fn build_tree_from_files(objects: &mut ObjectStore, files: &CheckpointFiles) -> 
             bytes: Some(asset.bytes.clone()),
         });
     }
-    build_tree_from_prepared(objects, &files.markdown, &files.doc_json, &files.title, &prepared)
+    build_tree_from_prepared(
+        objects,
+        &files.markdown,
+        &files.doc_json,
+        &files.title,
+        &prepared,
+    )
 }
 
 fn commit_tree_checkpoint(
@@ -433,7 +465,13 @@ fn commit_tree_checkpoint(
     let seconds = clock_ms / 1000;
     let author_line = checkpoint_author_line(seconds);
     let parents: Vec<ObjectId> = repo.main.iter().copied().collect();
-    let commit_bytes = encode_commit(&new_tree, &parents, &author_line, &author_line, &commit_message);
+    let commit_bytes = encode_commit(
+        &new_tree,
+        &parents,
+        &author_line,
+        &author_line,
+        &commit_message,
+    );
     let commit_oid = insert_object(&mut repo.objects, ObjectKind::Commit, commit_bytes, None)?;
     repo.main = Some(commit_oid);
     repo.tip = Some(commit_oid);
@@ -471,7 +509,13 @@ fn rewrite_keep(repo: &mut Repository, keep: &[ObjectId]) -> Result<(), String> 
         // metadata; capy-written single-line histories stay byte-identical.
         let author_line = checkpoint_author_line(commit.committer_time);
         let parents: Vec<ObjectId> = previous.iter().copied().collect();
-        let data = encode_commit(&commit.tree, &parents, &author_line, &author_line, &commit.message);
+        let data = encode_commit(
+            &commit.tree,
+            &parents,
+            &author_line,
+            &author_line,
+            &commit.message,
+        );
         let new_oid = insert_object(&mut repo.objects, ObjectKind::Commit, data, None)?;
         if first_new.is_none() {
             first_new = Some(new_oid);
@@ -481,7 +525,8 @@ fn rewrite_keep(repo: &mut Repository, keep: &[ObjectId]) -> Result<(), String> 
         }
         previous = Some(new_oid);
     }
-    let tip = previous.ok_or_else(|| "historial inválido: no hay commits que conservar".to_string())?;
+    let tip =
+        previous.ok_or_else(|| "historial inválido: no hay commits que conservar".to_string())?;
     let main = new_main.or(first_new).unwrap_or(tip);
     repo.main = Some(main);
     repo.tip = Some(tip);
@@ -543,8 +588,13 @@ pub fn checkpoint_prepared_with_trailers(
     input: PreparedCheckpoint,
     clock_ms: u64,
 ) -> Result<Option<String>, String> {
-    let new_tree =
-        build_tree_from_prepared(&mut repo.objects, input.markdown, input.doc_json, input.title, input.assets)?;
+    let new_tree = build_tree_from_prepared(
+        &mut repo.objects,
+        input.markdown,
+        input.doc_json,
+        input.title,
+        input.assets,
+    )?;
     commit_tree_checkpoint(repo, new_tree, input.message, input.trailers, clock_ms)
 }
 
@@ -558,7 +608,14 @@ pub fn checkpoint_prepared(
     assets: &[PreparedCheckpointAsset],
     clock_ms: u64,
 ) -> Result<Option<String>, String> {
-    let input = PreparedCheckpoint { markdown, doc_json, title, message, trailers: &[], assets };
+    let input = PreparedCheckpoint {
+        markdown,
+        doc_json,
+        title,
+        message,
+        trailers: &[],
+        assets,
+    };
     checkpoint_prepared_with_trailers(repo, input, clock_ms)
 }
 
@@ -572,16 +629,21 @@ pub fn status(repo: &Repository) -> Status {
         .map(|oid| oid_hex(&oid));
     let effective_tip = repo.tip.unwrap_or(current);
     let ordered = topological_commits(&repo.objects, &[effective_tip]).unwrap_or_default();
-    let redo = ordered.iter().position(|oid| *oid == current).and_then(|position| {
-        ordered[position + 1..].iter().find_map(|candidate| {
-            let commit = parse_commit_object(&repo.objects, candidate).ok()?;
-            if commit.parents.contains(&current) && is_ancestor(&repo.objects, candidate, &effective_tip) {
-                Some(oid_hex(candidate))
-            } else {
-                None
-            }
-        })
-    });
+    let redo = ordered
+        .iter()
+        .position(|oid| *oid == current)
+        .and_then(|position| {
+            ordered[position + 1..].iter().find_map(|candidate| {
+                let commit = parse_commit_object(&repo.objects, candidate).ok()?;
+                if commit.parents.contains(&current)
+                    && is_ancestor(&repo.objects, candidate, &effective_tip)
+                {
+                    Some(oid_hex(candidate))
+                } else {
+                    None
+                }
+            })
+        });
     let total = ordered.len();
     let commits = ordered
         .iter()
@@ -607,10 +669,16 @@ pub fn status(repo: &Repository) -> Status {
     }
 }
 
-fn blob_bytes<'a>(objects: &'a ObjectStore, oid: &ObjectId, path: &str) -> Result<&'a [u8], String> {
+fn blob_bytes<'a>(
+    objects: &'a ObjectStore,
+    oid: &ObjectId,
+    path: &str,
+) -> Result<&'a [u8], String> {
     match objects.get(oid) {
         Some(object) if object.kind == ObjectKind::Blob => Ok(object.data.as_slice()),
-        Some(_) => Err(format!("historial inválido: {path} no es un archivo regular")),
+        Some(_) => Err(format!(
+            "historial inválido: {path} no es un archivo regular"
+        )),
         None => Err(format!("historial inválido: falta el archivo {path}")),
     }
 }
@@ -634,7 +702,8 @@ fn read_tree_parts(objects: &ObjectStore, tree_oid: &ObjectId) -> Result<TreePar
     let mut meta_oid: Option<ObjectId> = None;
     let mut assets_oid: Option<ObjectId> = None;
     for item in TreeRefIter::from_bytes(&root.data, HASH_KIND) {
-        let entry = item.map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
+        let entry =
+            item.map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
         let name: &[u8] = entry.filename.as_ref();
         match name {
             b"note.md" => note_oid = Some(entry.oid.to_owned()),
@@ -656,7 +725,8 @@ fn read_tree_parts(objects: &ObjectStore, tree_oid: &ObjectId) -> Result<TreePar
             return Err("historial inválido: assets no es un árbol válido".to_string());
         }
         for item in TreeRefIter::from_bytes(&assets_tree.data, HASH_KIND) {
-            let entry = item.map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
+            let entry = item
+                .map_err(|error| format!("historial inválido: árbol git malformado ({error})"))?;
             let name = std::str::from_utf8(entry.filename.as_ref())
                 .map_err(|_| "historial inválido: ruta no UTF-8".to_string())?
                 .to_string();
@@ -664,7 +734,12 @@ fn read_tree_parts(objects: &ObjectStore, tree_oid: &ObjectId) -> Result<TreePar
         }
         assets.sort_by(|left, right| left.0.cmp(&right.0));
     }
-    Ok(TreeParts { note_oid, doc_oid, meta_oid, assets })
+    Ok(TreeParts {
+        note_oid,
+        doc_oid,
+        meta_oid,
+        assets,
+    })
 }
 
 fn summarize_tree_parts(objects: &ObjectStore, parts: &TreeParts) -> Result<JumpedSummary, String> {
@@ -675,19 +750,27 @@ fn summarize_tree_parts(objects: &ObjectStore, parts: &TreeParts) -> Result<Jump
     for (name, oid) in &parts.assets {
         let path = format!("assets/{name}");
         let bytes = blob_bytes(objects, oid, &path)?;
-        assets.push(JumpedAssetSummary { name: name.clone(), size_bytes: bytes.len() as u64 });
+        assets.push(JumpedAssetSummary {
+            name: name.clone(),
+            size_bytes: bytes.len() as u64,
+        });
     }
     Ok(JumpedSummary { text_bytes, assets })
 }
 
 fn load_files_from_parts(objects: &ObjectStore, parts: &TreeParts) -> Result<JumpedFiles, String> {
-    let markdown = String::from_utf8(blob_bytes(objects, &parts.note_oid, "note.md")?.to_vec()).unwrap_or_default();
+    let markdown = String::from_utf8(blob_bytes(objects, &parts.note_oid, "note.md")?.to_vec())
+        .unwrap_or_default();
 
-    let doc_header = match String::from_utf8(blob_bytes(objects, &parts.doc_oid, "doc.json")?.to_vec()) {
-        Ok(text) => JsonHeader::parse(&text).map(|header| (text, header)),
-        Err(_) => None,
-    };
-    let doc_version = doc_header.as_ref().map(|(_, header)| header.version).unwrap_or(FORMAT_VERSION);
+    let doc_header =
+        match String::from_utf8(blob_bytes(objects, &parts.doc_oid, "doc.json")?.to_vec()) {
+            Ok(text) => JsonHeader::parse(&text).map(|header| (text, header)),
+            Err(_) => None,
+        };
+    let doc_version = doc_header
+        .as_ref()
+        .map(|(_, header)| header.version)
+        .unwrap_or(FORMAT_VERSION);
     let doc_json = doc_header.map(|(text, _)| text);
 
     let meta_text = String::from_utf8(blob_bytes(objects, &parts.meta_oid, "meta.json")?.to_vec())
@@ -703,7 +786,10 @@ fn load_files_from_parts(objects: &ObjectStore, parts: &TreeParts) -> Result<Jum
     for (name, oid) in &parts.assets {
         let path = format!("assets/{name}");
         let bytes = blob_bytes(objects, oid, &path)?.to_vec();
-        assets.push(CheckpointAsset { name: name.clone(), bytes });
+        assets.push(CheckpointAsset {
+            name: name.clone(),
+            bytes,
+        });
     }
     Ok(JumpedFiles {
         markdown,
@@ -726,7 +812,9 @@ fn resolve_commit_id(repo: &Repository, id: &str) -> Result<ObjectId, String> {
     let mut matches: Vec<ObjectId> = repo
         .objects
         .iter()
-        .filter(|(oid, object)| object.kind == ObjectKind::Commit && oid_hex(oid).starts_with(&lower))
+        .filter(|(oid, object)| {
+            object.kind == ObjectKind::Commit && oid_hex(oid).starts_with(&lower)
+        })
         .map(|(oid, _)| *oid)
         .collect();
     matches.sort();
@@ -785,7 +873,10 @@ where
     prepare(found.iter().map(|(_, bytes)| bytes.len() as u64).sum())?;
     Ok(found
         .into_iter()
-        .map(|(name, bytes)| CheckpointAsset { name: name.clone(), bytes: bytes.to_vec() })
+        .map(|(name, bytes)| CheckpointAsset {
+            name: name.clone(),
+            bytes: bytes.to_vec(),
+        })
         .collect())
 }
 
@@ -840,7 +931,8 @@ pub fn import_bundle(bundle: &[u8], memory_budget: u64) -> Result<Repository, St
             .find(|(ref_name, _)| ref_name == name)
             .map(|(_, oid)| *oid)
     };
-    let main = find_ref(MAIN_REF).ok_or_else(|| "historial inválido: el bundle no tiene main".to_string())?;
+    let main = find_ref(MAIN_REF)
+        .ok_or_else(|| "historial inválido: el bundle no tiene main".to_string())?;
     let tip = find_ref(TIP_REF).unwrap_or(main);
     let scan = scan_pack(
         pack,

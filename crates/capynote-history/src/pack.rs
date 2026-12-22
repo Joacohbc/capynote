@@ -108,7 +108,9 @@ fn inflate_payload(
         let before_out = state.total_out();
         let status = state
             .decompress(remaining, &mut scratch, FlushDecompress::None)
-            .map_err(|error| format!("historial inválido: datos comprimidos inválidos ({error})"))?;
+            .map_err(|error| {
+                format!("historial inválido: datos comprimidos inválidos ({error})")
+            })?;
         let consumed = usize::try_from(state.total_in().saturating_sub(before_in))
             .map_err(|_| "historial inválido: datos comprimidos inválidos".to_string())?;
         let written = usize::try_from(state.total_out().saturating_sub(before_out))
@@ -116,14 +118,14 @@ fn inflate_payload(
         if consumed > remaining.len() || written > scratch.len() {
             return Err("historial inválido: datos comprimidos inválidos".to_string());
         }
-        total_in = total_in
-            .checked_add(consumed)
-            .ok_or_else(pack_truncated)?;
+        total_in = total_in.checked_add(consumed).ok_or_else(pack_truncated)?;
         total_out = total_out
             .checked_add(written as u64)
             .ok_or_else(|| "historial inválido: tamaño descomprimido inválido".to_string())?;
         if total_out > expected_size {
-            return Err("historial inválido: el objeto produce más bytes que su tamaño declarado".into());
+            return Err(
+                "historial inválido: el objeto produce más bytes que su tamaño declarado".into(),
+            );
         }
         if capture_prefix && prefix_len < PREFIX_BYTES {
             let take = (PREFIX_BYTES - prefix_len).min(written);
@@ -162,11 +164,15 @@ pub(crate) fn scan_pack(
     }
     let version = u32::from_be_bytes([pack[4], pack[5], pack[6], pack[7]]);
     if version != 2 {
-        return Err(format!("historial inválido: versión de pack no soportada ({version})"));
+        return Err(format!(
+            "historial inválido: versión de pack no soportada ({version})"
+        ));
     }
     let count = u32::from_be_bytes([pack[8], pack[9], pack[10], pack[11]]) as usize;
     if count > max_objects {
-        return Err("el historial no entra en la memoria disponible: demasiados objetos".to_string());
+        return Err(
+            "el historial no entra en la memoria disponible: demasiados objetos".to_string(),
+        );
     }
     let data_end = pack.len() - HASH_BYTES;
     if count > data_end.saturating_sub(PACK_HEADER_BYTES) {
@@ -174,9 +180,9 @@ pub(crate) fn scan_pack(
     }
     let mut hasher = gix_hash::hasher(gix_hash::Kind::Sha1);
     hasher.update(&pack[..data_end]);
-    let actual = hasher
-        .try_finalize()
-        .map_err(|error| format!("historial inválido: no se pudo verificar el checksum ({error})"))?;
+    let actual = hasher.try_finalize().map_err(|error| {
+        format!("historial inválido: no se pudo verificar el checksum ({error})")
+    })?;
     if actual.as_slice() != &pack[data_end..] {
         return Err("historial inválido: el pack tiene un checksum inválido".to_string());
     }
@@ -222,7 +228,9 @@ pub(crate) fn scan_pack(
             payload_size,
             header.is_delta(),
         )?;
-        let compressed_end = data_offset.checked_add(consumed).ok_or_else(pack_truncated)?;
+        let compressed_end = data_offset
+            .checked_add(consumed)
+            .ok_or_else(pack_truncated)?;
         if compressed_end > data_end {
             return Err(pack_truncated());
         }
@@ -282,7 +290,11 @@ fn map_decode_error(error: impl std::fmt::Display, header: Header) -> String {
         return "historial inválido: ciclo en los deltas".to_string();
     }
     if header.is_delta() || lower.contains("delta") {
-        if lower.contains("range") || lower.contains("exceeds") || lower.contains("bounds") || lower.contains("overflow") {
+        if lower.contains("range")
+            || lower.contains("exceeds")
+            || lower.contains("bounds")
+            || lower.contains("overflow")
+        {
             return "historial inválido: delta fuera de rango".to_string();
         }
         return "historial inválido: delta inválido".to_string();
@@ -291,7 +303,8 @@ fn map_decode_error(error: impl std::fmt::Display, header: Header) -> String {
         return "historial inválido: pack truncado".to_string();
     }
     if lower.contains("too large") || lower.contains("limit") || lower.contains("memory") {
-        return "historial insuficiente: el historial no entra en la memoria disponible".to_string();
+        return "historial insuficiente: el historial no entra en la memoria disponible"
+            .to_string();
     }
     "historial inválido: no se pudo decodificar el pack".to_string()
 }
@@ -343,8 +356,11 @@ pub(crate) fn decode_pack(
                 ready.push_back(index);
             }
             Header::OfsDelta { base_distance } => {
-                let base_offset = Header::verified_base_pack_offset(entry.offset as u64, base_distance)
-                    .ok_or_else(|| "historial inválido: delta OFS con base inválida".to_string())?;
+                let base_offset =
+                    Header::verified_base_pack_offset(entry.offset as u64, base_distance)
+                        .ok_or_else(|| {
+                            "historial inválido: delta OFS con base inválida".to_string()
+                        })?;
                 let Some(&base_index) = offsets.get(&(base_offset as usize)) else {
                     return Err("historial inválido: delta OFS con base inexistente".into());
                 };
@@ -409,10 +425,12 @@ pub(crate) fn decode_pack(
                 out.clear();
                 out.extend_from_slice(&base.data);
                 copied_base.set(base.data.len() as u64);
-                Ok(Some(gix_pack::data::decode::entry::ResolvedBase::OutOfPack {
-                    kind: base.kind,
-                    end: base.data.len(),
-                }))
+                Ok(Some(
+                    gix_pack::data::decode::entry::ResolvedBase::OutOfPack {
+                        kind: base.kind,
+                        end: base.data.len(),
+                    },
+                ))
             };
             let mut out = Vec::new();
             let decoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -439,7 +457,10 @@ pub(crate) fn decode_pack(
         };
         delta_work = delta_work.saturating_add(work);
         if delta_work > work_limit {
-            return Err("historial insuficiente: demasiado trabajo de deltas para la memoria disponible".into());
+            return Err(
+                "historial insuficiente: demasiado trabajo de deltas para la memoria disponible"
+                    .into(),
+            );
         }
         let oid = object_oid(outcome.kind, &out)?;
         let oid_bytes = id_raw_from_oid(&oid)?;
@@ -461,9 +482,9 @@ pub(crate) fn decode_pack(
                     base_distance,
                 )
                 .ok_or_else(|| "historial inválido: delta OFS con base inválida".to_string())?;
-                let base_index = *offsets
-                    .get(&(base_offset as usize))
-                    .ok_or_else(|| "historial inválido: delta OFS con base inexistente".to_string())?;
+                let base_index = *offsets.get(&(base_offset as usize)).ok_or_else(|| {
+                    "historial inválido: delta OFS con base inexistente".to_string()
+                })?;
                 let (base_oid, _) = resolved_meta[base_index]
                     .ok_or_else(|| "historial inválido: delta OFS sin base resuelta".to_string())?;
                 CompressedEntry::Delta {
@@ -499,9 +520,9 @@ pub(crate) fn decode_pack(
             if finished[child] || planned_depth[child].is_some() {
                 continue;
             }
-            let child_depth = depth
-                .checked_add(1)
-                .ok_or_else(|| "historial inválido: cadena de deltas demasiado profunda".to_string())?;
+            let child_depth = depth.checked_add(1).ok_or_else(|| {
+                "historial inválido: cadena de deltas demasiado profunda".to_string()
+            })?;
             if child_depth > MAX_DELTA_DEPTH {
                 return Err("historial inválido: cadena de deltas demasiado profunda".into());
             }
@@ -608,7 +629,8 @@ pub(crate) fn write_pack(
         return Err("historial inválido: ciclo en los deltas".to_string());
     }
 
-    let count = u32::try_from(order.len()).map_err(|_| "demasiados objetos en el historial".to_string())?;
+    let count =
+        u32::try_from(order.len()).map_err(|_| "demasiados objetos en el historial".to_string())?;
     let mut pack = Vec::new();
     pack.extend_from_slice(b"PACK");
     pack.extend_from_slice(&2u32.to_be_bytes());
@@ -622,16 +644,22 @@ pub(crate) fn write_pack(
             Some(CompressedEntry::Base(bytes)) => {
                 base_header(object.kind)
                     .write_to(object.data.len() as u64, &mut pack)
-                    .map_err(|error| format!("historial inválido: no se pudo escribir un objeto ({error})"))?;
+                    .map_err(|error| {
+                        format!("historial inválido: no se pudo escribir un objeto ({error})")
+                    })?;
                 pack.extend_from_slice(bytes);
                 stats.reused += 1;
             }
-            Some(CompressedEntry::Delta { base, payload_len, bytes })
-                if reachable.contains(base) && *base != oid =>
-            {
+            Some(CompressedEntry::Delta {
+                base,
+                payload_len,
+                bytes,
+            }) if reachable.contains(base) && *base != oid => {
                 Header::RefDelta { base_id: *base }
                     .write_to(*payload_len, &mut pack)
-                    .map_err(|error| format!("historial inválido: no se pudo escribir un objeto ({error})"))?;
+                    .map_err(|error| {
+                        format!("historial inválido: no se pudo escribir un objeto ({error})")
+                    })?;
                 pack.extend_from_slice(bytes);
                 stats.reused += 1;
             }
@@ -642,9 +670,9 @@ pub(crate) fn write_pack(
     }
     let mut hasher = gix_hash::hasher(gix_hash::Kind::Sha1);
     hasher.update(&pack);
-    let trailer = hasher
-        .try_finalize()
-        .map_err(|error| format!("historial inválido: no se pudo calcular el checksum ({error})"))?;
+    let trailer = hasher.try_finalize().map_err(|error| {
+        format!("historial inválido: no se pudo calcular el checksum ({error})")
+    })?;
     pack.extend_from_slice(trailer.as_slice());
     Ok((pack, stats))
 }

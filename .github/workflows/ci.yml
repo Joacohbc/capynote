@@ -86,8 +86,12 @@ jobs:
       - name: Rust tests
         run: cargo test --workspace --all-features
 
+      - name: Rust format
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all --check
+
       - name: Rust clippy
-        run: cargo clippy --workspace --all-features -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: Core WASM check
         run: cargo check -p capynote-core --target wasm32-unknown-unknown

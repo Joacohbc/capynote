@@ -5,7 +5,7 @@
 
 import { flushSync, mount, unmount } from "svelte";
 import { Icon, NoteEditor, createShortcuts, defaultCore, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
-import "./style.css";
+import "@/style.css";
 
 /** Sets the editor UI language from the system locale; exported so the entry point and tests share it. */
 export function applySystemLang(nav = globalThis.navigator) {

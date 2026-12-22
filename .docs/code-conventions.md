@@ -24,8 +24,8 @@ Se aplican los principios de `hbc-code-design`: código autoexplicativo, nombres
 ## 3. Frontend
 
 - Svelte 5 con runes (`$state`, `$derived`, `$props`).
-- Imports dentro de un paquete con alias absoluto y extensión (`@/doc.js`), nunca `./` o `../`; un test lo comprueba.
-- Textos visibles: `t("literal en español")` con su entrada en inglés en el mismo cambio.
+- Imports dentro de un paquete con alias absoluto y extensión (`@/doc.js`), nunca `./` o `../`; un test lo comprueba en el editor, la web y el escritorio. `packageAlias` (`capynote-editor/vite`) hace que `@/` sea la carpeta de cada paquete. Los archivos que Node ejecuta sin empaquetador (`core-wasm`, `vite/`, `e2e`, `bench` y las configuraciones) usan rutas relativas, porque Node no resuelve `@/`.
+- Textos visibles: `t("literal en español")` con su entrada en inglés en el mismo cambio. Las traducciones están solo en `packages/editor/src/locales/` (y en `locale.rs` las del menú y los diálogos nativos), nunca junto al código que las usa; un test detecta las que faltan y las que sobran.
 - Estilos: solo variables `--cn-*` con valor por defecto; nunca colores sueltos.
 - Binarios: `Uint8Array`, `Blob` y `ArrayBuffer`; nunca base64 ni JSON.
 - Lo pesado (Excalidraw, Mermaid, pixelar, aplanar) en import dinámico o worker.

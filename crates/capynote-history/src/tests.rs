@@ -29,9 +29,14 @@ fn commit_tree_hex(repo: &Repository, oid: &ObjectId) -> String {
 #[test]
 fn checkpoint_status_jump_and_redo_follow_capy_semantics() {
     let mut repo = Repository::new();
-    let first = checkpoint(&mut repo, &files("uno", &[("01-a.png", b"img")]), "first", 1_700_000_000_000)
-        .unwrap()
-        .unwrap();
+    let first = checkpoint(
+        &mut repo,
+        &files("uno", &[("01-a.png", b"img")]),
+        "first",
+        1_700_000_000_000,
+    )
+    .unwrap()
+    .unwrap();
     assert!(checkpoint(
         &mut repo,
         &files("uno", &[("01-a.png", b"img")]),
@@ -55,7 +60,10 @@ fn checkpoint_status_jump_and_redo_follow_capy_semantics() {
 
     let back = jump(&mut repo, &first).unwrap();
     assert_eq!(back.markdown, "uno\n");
-    assert_eq!(back.doc_json.as_deref(), Some(files("uno", &[]).doc_json.as_str()));
+    assert_eq!(
+        back.doc_json.as_deref(),
+        Some(files("uno", &[]).doc_json.as_str())
+    );
     assert_eq!(back.assets.len(), 1);
     assert_eq!(back.assets[0].name, "01-a.png");
     assert_eq!(back.assets[0].bytes, b"img");
@@ -70,7 +78,9 @@ fn checkpoint_status_jump_and_redo_follow_capy_semantics() {
     assert_eq!(state.current.as_deref(), Some(second.as_str()));
     assert!(state.redo.is_none());
 
-    assert!(jump(&mut repo, "not-a-hash").unwrap_err().contains("checkpoint"));
+    assert!(jump(&mut repo, "not-a-hash")
+        .unwrap_err()
+        .contains("checkpoint"));
     let unknown = "f".repeat(40);
     assert!(jump(&mut repo, &unknown).unwrap_err().contains("historial"));
 }
@@ -79,8 +89,20 @@ fn checkpoint_status_jump_and_redo_follow_capy_semantics() {
 fn commits_use_capy_identity_meta_and_same_inputs_produce_same_bundle() {
     let build = || {
         let mut repo = Repository::new();
-        checkpoint(&mut repo, &files("uno", &[("01-a.png", b"abc")]), "first", 1_700_000_000_000).unwrap();
-        checkpoint(&mut repo, &files("dos", &[("01-a.png", b"def")]), "second", 1_700_000_060_000).unwrap();
+        checkpoint(
+            &mut repo,
+            &files("uno", &[("01-a.png", b"abc")]),
+            "first",
+            1_700_000_000_000,
+        )
+        .unwrap();
+        checkpoint(
+            &mut repo,
+            &files("dos", &[("01-a.png", b"def")]),
+            "second",
+            1_700_000_060_000,
+        )
+        .unwrap();
         let bundle = export_bundle(&repo).unwrap().unwrap();
         (repo, bundle)
     };
@@ -91,8 +113,14 @@ fn commits_use_capy_identity_meta_and_same_inputs_produce_same_bundle() {
     let (kind, data) = repo.object(&main).unwrap();
     assert_eq!(kind, ObjectKind::Commit);
     let text = String::from_utf8_lossy(data);
-    assert!(text.contains("author capy notes <notes@capy.local> 1700000060 +0000"), "{text}");
-    assert!(text.contains("committer capy notes <notes@capy.local> 1700000060 +0000"), "{text}");
+    assert!(
+        text.contains("author capy notes <notes@capy.local> 1700000060 +0000"),
+        "{text}"
+    );
+    assert!(
+        text.contains("committer capy notes <notes@capy.local> 1700000060 +0000"),
+        "{text}"
+    );
 
     let tree_hex = commit_tree_hex(&repo, &main);
     let tree_id = super::objects::parse_hex_oid(&tree_hex).unwrap();
@@ -100,8 +128,16 @@ fn commits_use_capy_identity_meta_and_same_inputs_produce_same_bundle() {
     let mut cursor = 0usize;
     let mut found_meta = false;
     while cursor < tree_data.len() {
-        let space = tree_data[cursor..].iter().position(|&byte| byte == b' ').unwrap() + cursor;
-        let nul = tree_data[space..].iter().position(|&byte| byte == 0).unwrap() + space;
+        let space = tree_data[cursor..]
+            .iter()
+            .position(|&byte| byte == b' ')
+            .unwrap()
+            + cursor;
+        let nul = tree_data[space..]
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap()
+            + space;
         let name = &tree_data[space + 1..nul];
         let mut raw_hex = String::new();
         for byte in &tree_data[nul + 1..nul + 21] {
@@ -127,10 +163,21 @@ fn commits_use_capy_identity_meta_and_same_inputs_produce_same_bundle() {
 #[test]
 fn export_and_import_roundtrip_keep_history_and_refs() {
     let mut repo = Repository::new();
-    checkpoint(&mut repo, &files("uno", &[("01-a.png", b"one")]), "first", 1_700_000_000_000).unwrap();
-    let second = checkpoint(&mut repo, &files("dos", &[("01-a.png", b"two")]), "second", 1_700_000_060_000)
-        .unwrap()
-        .unwrap();
+    checkpoint(
+        &mut repo,
+        &files("uno", &[("01-a.png", b"one")]),
+        "first",
+        1_700_000_000_000,
+    )
+    .unwrap();
+    let second = checkpoint(
+        &mut repo,
+        &files("dos", &[("01-a.png", b"two")]),
+        "second",
+        1_700_000_060_000,
+    )
+    .unwrap()
+    .unwrap();
     let bundle = export_bundle(&repo).unwrap().unwrap();
     assert!(bundle.starts_with(b"# v2 git bundle\n"));
     let header = String::from_utf8_lossy(&bundle[..bundle.len().min(200)]);
@@ -140,7 +187,10 @@ fn export_and_import_roundtrip_keep_history_and_refs() {
 
     let imported = import_bundle(&bundle, u64::MAX).unwrap();
     assert_eq!(status(&imported), status(&repo));
-    assert_eq!(imported.main.map(|oid| oid.to_hex().to_string()), Some(second.clone()));
+    assert_eq!(
+        imported.main.map(|oid| oid.to_hex().to_string()),
+        Some(second.clone())
+    );
     assert_eq!(export_bundle(&imported).unwrap().unwrap(), bundle);
 
     let needs = history_needs(&bundle).unwrap();
@@ -160,7 +210,13 @@ fn export_and_import_roundtrip_keep_history_and_refs() {
 #[test]
 fn checkpoint_export_reuses_imported_compressed_bytes_and_only_deflates_new_objects() {
     let mut initial = Repository::new();
-    checkpoint(&mut initial, &files("uno", &[("01-a.png", b"one")]), "first", 1_700_000_000_000).unwrap();
+    checkpoint(
+        &mut initial,
+        &files("uno", &[("01-a.png", b"one")]),
+        "first",
+        1_700_000_000_000,
+    )
+    .unwrap();
     let bundle = export_bundle(&initial).unwrap().unwrap();
     let initial_needs = history_needs(&bundle).unwrap();
 
@@ -171,7 +227,13 @@ fn checkpoint_export_reuses_imported_compressed_bytes_and_only_deflates_new_obje
     assert_eq!(stats.deflated, 0);
 
     let new_objects_before = imported.object_count();
-    checkpoint(&mut imported, &files("dos", &[]), "second", 1_700_000_060_000).unwrap();
+    checkpoint(
+        &mut imported,
+        &files("dos", &[]),
+        "second",
+        1_700_000_060_000,
+    )
+    .unwrap();
     let added = imported.object_count() - new_objects_before;
     assert!(added > 0);
     let (exported, stats) = export_bundle_with_stats(&imported).unwrap().unwrap();
@@ -188,7 +250,13 @@ fn checkpoint_export_reuses_imported_compressed_bytes_and_only_deflates_new_obje
 #[test]
 fn multi_line_messages_clean_like_capy_and_trailers_only_come_from_structured_input() {
     let mut repo = Repository::new();
-    checkpoint(&mut repo, &files("uno", &[]), "Subject\n\nAsset: chip-7", 1_700_000_000_000).unwrap();
+    checkpoint(
+        &mut repo,
+        &files("uno", &[]),
+        "Subject\n\nAsset: chip-7",
+        1_700_000_000_000,
+    )
+    .unwrap();
     let state = status(&repo);
     assert_eq!(state.commits[0].message, "SubjectAsset: chip-7");
     assert!(state.commits[0].trailers.is_empty());
@@ -277,12 +345,18 @@ fn trim_keeps_the_newest_commits_and_caps_at_eighty() {
     }
     let state = status(&repo);
     assert_eq!(state.total, MAX_COMMITS);
-    assert_eq!(state.commits[0].message, format!("edit {}", MAX_COMMITS + 2));
+    assert_eq!(
+        state.commits[0].message,
+        format!("edit {}", MAX_COMMITS + 2)
+    );
     let oldest_kept = &state.commits[MAX_COMMITS - 1];
     assert_eq!(oldest_kept.message, "edit 3");
     let oldest_oid = super::objects::parse_hex_oid(&oldest_kept.id).unwrap();
-    let old_commit = parse_commit(&repo.object(&oldest_oid).unwrap().1).unwrap();
-    assert!(old_commit.parents.is_empty(), "trimmed root must have no parent");
+    let old_commit = parse_commit(repo.object(&oldest_oid).unwrap().1).unwrap();
+    assert!(
+        old_commit.parents.is_empty(),
+        "trimmed root must have no parent"
+    );
     assert!(trim(&mut repo, 0).unwrap_err().contains("al menos"));
 }
 
@@ -306,7 +380,9 @@ fn duplicate_assets_and_invalid_names_are_rejected() {
         name: "01-a.png".into(),
         bytes: b"two".to_vec(),
     });
-    assert!(checkpoint(&mut repo, &duplicate, "dup", 1).unwrap_err().contains("repetido"));
+    assert!(checkpoint(&mut repo, &duplicate, "dup", 1)
+        .unwrap_err()
+        .contains("repetido"));
 }
 
 #[test]
@@ -316,9 +392,21 @@ fn jump_handles_non_utf8_text_like_capy() {
     let doc = insert_object(&mut repo.objects, ObjectKind::Blob, vec![0xff, b'{'], None).unwrap();
     let meta = insert_object(&mut repo.objects, ObjectKind::Blob, vec![0xff, b'{'], None).unwrap();
     let tree = encode_tree(&[
-        TreeEntry { mode: "100644", name: b"doc.json".to_vec(), oid: doc },
-        TreeEntry { mode: "100644", name: b"meta.json".to_vec(), oid: meta },
-        TreeEntry { mode: "100644", name: b"note.md".to_vec(), oid: note },
+        TreeEntry {
+            mode: "100644",
+            name: b"doc.json".to_vec(),
+            oid: doc,
+        },
+        TreeEntry {
+            mode: "100644",
+            name: b"meta.json".to_vec(),
+            oid: meta,
+        },
+        TreeEntry {
+            mode: "100644",
+            name: b"note.md".to_vec(),
+            oid: note,
+        },
     ]);
     let tree_oid = insert_object(&mut repo.objects, ObjectKind::Tree, tree, None).unwrap();
     let line = checkpoint_author_line(1_700_000_000);
@@ -351,15 +439,26 @@ fn main_not_equal_to_tip_survives_export_import_and_checkpoint() {
     assert!(text.contains(&format!("{second} refs/capy/tip")));
 
     let mut imported = import_bundle(&bundle, u64::MAX).unwrap();
-    assert_eq!(imported.main.map(|oid| oid.to_hex().to_string()), Some(first.clone()));
-    assert_eq!(imported.tip.map(|oid| oid.to_hex().to_string()), Some(second.clone()));
+    assert_eq!(
+        imported.main.map(|oid| oid.to_hex().to_string()),
+        Some(first.clone())
+    );
+    assert_eq!(
+        imported.tip.map(|oid| oid.to_hex().to_string()),
+        Some(second.clone())
+    );
     let state = status(&imported);
     assert_eq!(state.current.as_deref(), Some(first.as_str()));
     assert_eq!(state.redo.as_deref(), Some(second.as_str()));
 
-    let third = checkpoint(&mut imported, &files("tres", &[]), "third", 1_700_000_120_000)
-        .unwrap()
-        .unwrap();
+    let third = checkpoint(
+        &mut imported,
+        &files("tres", &[]),
+        "third",
+        1_700_000_120_000,
+    )
+    .unwrap()
+    .unwrap();
     let state = status(&imported);
     assert_eq!(state.current.as_deref(), Some(third.as_str()));
     assert_eq!(state.total, 2);
@@ -377,9 +476,14 @@ fn delta_work_limit_is_bounded_absolutely() {
 #[test]
 fn jump_with_reports_asset_sizes_before_materializing_and_leaves_main_untouched() {
     let mut repo = Repository::new();
-    let first = checkpoint(&mut repo, &files("uno", &[("01-a.png", b"1234567890")]), "first", 1_000)
-        .unwrap()
-        .unwrap();
+    let first = checkpoint(
+        &mut repo,
+        &files("uno", &[("01-a.png", b"1234567890")]),
+        "first",
+        1_000,
+    )
+    .unwrap()
+    .unwrap();
     let second = checkpoint(&mut repo, &files("dos", &[]), "second", 2_000)
         .unwrap()
         .unwrap();
@@ -419,14 +523,30 @@ fn jump_with_reports_asset_sizes_before_materializing_and_leaves_main_untouched(
 fn checkpoint_prepared_reuses_existing_blobs_without_new_bytes() {
     let mut repo = Repository::new();
     let mut files = files("uno", &[]);
-    files.assets.push(CheckpointAsset { name: "aux.png".into(), bytes: b"aux".to_vec() });
-    files.assets.push(CheckpointAsset { name: "a:b.png".into(), bytes: b"colon".to_vec() });
-    let first = checkpoint(&mut repo, &files, "first", 1_000).unwrap().unwrap();
+    files.assets.push(CheckpointAsset {
+        name: "aux.png".into(),
+        bytes: b"aux".to_vec(),
+    });
+    files.assets.push(CheckpointAsset {
+        name: "a:b.png".into(),
+        bytes: b"colon".to_vec(),
+    });
+    let first = checkpoint(&mut repo, &files, "first", 1_000)
+        .unwrap()
+        .unwrap();
     let aux_oid = blob_oid(b"aux").unwrap();
     let colon_oid = blob_oid(b"colon").unwrap();
     let prepared = vec![
-        PreparedCheckpointAsset { name: "aux.png".into(), oid: aux_oid, bytes: None },
-        PreparedCheckpointAsset { name: "a:b.png".into(), oid: colon_oid, bytes: None },
+        PreparedCheckpointAsset {
+            name: "aux.png".into(),
+            oid: aux_oid,
+            bytes: None,
+        },
+        PreparedCheckpointAsset {
+            name: "a:b.png".into(),
+            oid: colon_oid,
+            bytes: None,
+        },
     ];
     assert!(checkpoint_prepared(
         &mut repo,
@@ -447,7 +567,10 @@ fn checkpoint_prepared_reuses_existing_blobs_without_new_bytes() {
 #[test]
 fn checkpoint_prepared_keeps_structured_trailers_after_export_and_import() {
     let mut repo = Repository::new();
-    let trailers = vec![Trailer { key: "Asset".into(), value: "n-abc-1".into() }];
+    let trailers = vec![Trailer {
+        key: "Asset".into(),
+        value: "n-abc-1".into(),
+    }];
     let input = PreparedCheckpoint {
         markdown: "# uno\n",
         doc_json: r#"{"version":3,"title":"uno","blocks":[]}"#,
@@ -460,8 +583,12 @@ fn checkpoint_prepared_keeps_structured_trailers_after_export_and_import() {
             bytes: Some(b"foto".to_vec()),
         }],
     };
-    assert!(checkpoint_prepared_with_trailers(&mut repo, input, 1_000).unwrap().is_some());
-    assert!(checkpoint_prepared_with_trailers(&mut repo, input, 2_000).unwrap().is_none());
+    assert!(checkpoint_prepared_with_trailers(&mut repo, input, 1_000)
+        .unwrap()
+        .is_some());
+    assert!(checkpoint_prepared_with_trailers(&mut repo, input, 2_000)
+        .unwrap()
+        .is_none());
     let bundle = export_bundle(&repo).unwrap().unwrap();
     let state = status(&import_bundle(&bundle, u64::MAX).unwrap());
     assert_eq!(state.total, 1);
@@ -471,20 +598,43 @@ fn checkpoint_prepared_keeps_structured_trailers_after_export_and_import() {
 #[test]
 fn reads_one_checkpoint_without_moving_main() {
     let mut repo = Repository::new();
-    let first = checkpoint(&mut repo, &files("uno", &[("01-a.png", b"viejo"), ("02-b.png", b"otro")]), "a", 1_000)
+    let first = checkpoint(
+        &mut repo,
+        &files("uno", &[("01-a.png", b"viejo"), ("02-b.png", b"otro")]),
+        "a",
+        1_000,
+    )
+    .unwrap()
+    .unwrap();
+    let second = checkpoint(
+        &mut repo,
+        &files("dos", &[("01-a.png", b"nuevo")]),
+        "b",
+        2_000,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(read_checkpoint_doc(&mut repo, &first)
         .unwrap()
-        .unwrap();
-    let second = checkpoint(&mut repo, &files("dos", &[("01-a.png", b"nuevo")]), "b", 2_000).unwrap().unwrap();
-    assert!(read_checkpoint_doc(&mut repo, &first).unwrap().unwrap().contains("uno"));
+        .unwrap()
+        .contains("uno"));
     let mut size = 0;
     let read = read_checkpoint_assets(&mut repo, &first, &["01-a.png".into()], |total| {
         size = total;
         Ok(())
     })
     .unwrap();
-    assert_eq!((size, read.len(), read[0].bytes.as_slice()), (5, 1, b"viejo".as_slice()));
+    assert_eq!(
+        (size, read.len(), read[0].bytes.as_slice()),
+        (5, 1, b"viejo".as_slice())
+    );
     assert!(read_checkpoint_assets(&mut repo, &second, &["02-b.png".into()], |_| Ok(())).is_err());
-    assert!(read_checkpoint_assets(&mut repo, &first, &["01-a.png".into()], |_| Err("sin espacio".into())).is_err());
+    assert!(
+        read_checkpoint_assets(&mut repo, &first, &["01-a.png".into()], |_| Err(
+            "sin espacio".into()
+        ))
+        .is_err()
+    );
     assert!(read_checkpoint_doc(&mut repo, "0000000").is_err());
     assert_eq!(status(&repo).current.as_deref(), Some(second.as_str()));
 }

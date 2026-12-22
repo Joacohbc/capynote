@@ -28,11 +28,14 @@ pub fn validate_history_entry(
     size: Option<u64>,
 ) -> Result<HistoryEntry, String> {
     let bytes = path.as_ref();
-    let path = std::str::from_utf8(bytes).map_err(|_| "historial inválido: ruta no UTF-8".to_string())?;
+    let path =
+        std::str::from_utf8(bytes).map_err(|_| "historial inválido: ruta no UTF-8".to_string())?;
     match bytes {
         b"note.md" | b"doc.json" | b"meta.json" => {
             if !is_regular_blob(mode, kind, size) {
-                return Err(format!("historial inválido: {path} no es un archivo regular"));
+                return Err(format!(
+                    "historial inválido: {path} no es un archivo regular"
+                ));
             }
             Ok(match bytes {
                 b"note.md" => HistoryEntry::Note,
@@ -48,11 +51,15 @@ pub fn validate_history_entry(
         }
         _ if bytes.starts_with(b"assets/") => {
             if !is_regular_blob(mode, kind, size) {
-                return Err(format!("historial inválido: {path} no es un archivo regular"));
+                return Err(format!(
+                    "historial inválido: {path} no es un archivo regular"
+                ));
             }
             let name = path.strip_prefix("assets/").unwrap_or("");
             if !is_archive_asset_name(name) {
-                return Err(format!("historial inválido: nombre de asset no permitido ({path})"));
+                return Err(format!(
+                    "historial inválido: nombre de asset no permitido ({path})"
+                ));
             }
             Ok(HistoryEntry::Asset)
         }

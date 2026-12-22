@@ -5,11 +5,13 @@
   import { hexColor } from "@/annotate/color.js";
   import { areaFromDrag, blockSize, cropLayers, edgeColor, editedBase, spaceOn } from "@/annotate/edits.js";
   import {
+    ANNOTATION_VERSION,
     LINE_HEIGHT,
     MAX_TEXT_LENGTH,
     TEXT_FONT,
     createAnnotationHistory,
     drawLayers,
+    editableLayers,
     extendStroke,
     layerAt,
     measureTextLayer,
@@ -209,8 +211,8 @@
   function onSideMove(event) {
     if (!expansion) return;
     const { side, x, y } = expansion;
+    if (Math.hypot(event.clientX - x, event.clientY - y) >= MIN_EXPAND_DRAG) wasDragged = true;
     const outwards = { left: x - event.clientX, right: event.clientX - x, top: y - event.clientY, bottom: event.clientY - y }[side];
-    if (outwards >= MIN_EXPAND_DRAG) wasDragged = true;
     const space = spaceOn(side, outwards / scale, base);
     expansion.amount = space ? space[side] : 0;
   }
@@ -317,6 +319,8 @@
   }
 
   function push(next) {
+    // Layers that end too far away would leave the annotations of the image impossible to edit.
+    if (!editableLayers({ version: ANNOTATION_VERSION, layers: next.layers })) return refresh();
     history.push(next);
     refresh();
   }

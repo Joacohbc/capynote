@@ -272,10 +272,6 @@
     return { snapshot, hostAssets };
   }
 
-  function draftSnapshot(docOverride = null) {
-    return draftData(docOverride)?.snapshot ?? null;
-  }
-
   function flushDraftOnDestroying(doc) {
     if (discarded || !draftPending) return;
     const fallback = fileStem || tr("sin-titulo");
@@ -772,7 +768,9 @@
     try {
       const bytes = await assetStore.bytesOf(file.stagedName);
       if (disposed) return;
-      const scene = parseScene(new TextDecoder().decode(bytes));
+      const text = new TextDecoder().decode(bytes);
+      // A note can come from anyone, so its scenes are cleaned like imported ones; an empty one stays editable.
+      const scene = importScene(text) ?? parseScene(text);
       if (!scene) {
         notice(tr("No se pudo abrir el diagrama"));
         return;
@@ -1395,7 +1393,7 @@
             <span class="thumb"><Icon name="pilcrow" /></span>
             <span class="num">#{item.n}</span>
             <span class="msg">{item.name}</span>
-            <span class="when">{tr("{n} líneas", { n: item.lines })}</span>
+            <span class="when">{tr(item.lines === 1 ? "{n} línea" : "{n} líneas", { n: item.lines })}</span>
           </button>
         {:else}
           <button onclick={() => revealAttachment(item)} ondblclick={() => editorRef?.openChip(item.el)} title={tr("Clic: ir al adjunto · doble clic: abrir o reproducir")}>

@@ -169,9 +169,12 @@ export function createEditorController({
   async function confirmThresholds(warnings) {
     if (!warnings.length) return true;
     const saved = saveRange();
+    const generation = contentGeneration;
     const ok = await askConfirmThresholds(warnings);
-    if (ok) restoreRange(saved);
-    return ok;
+    // The note may have been replaced or become read-only while the question was open.
+    if (!ok || readOnly || contentGeneration !== generation) return false;
+    restoreRange(saved);
+    return true;
   }
 
   function changed(label = "Editar") {
@@ -320,7 +323,7 @@ export function createEditorController({
       const lines = text.split("\n").length;
       pre.dataset.lines = String(lines);
       pre.dataset.pasteLabel = t("Texto pegado");
-      pre.dataset.linesLabel = t("{n} líneas", { n: lines });
+      pre.dataset.linesLabel = t(lines === 1 ? "{n} línea" : "{n} líneas", { n: lines });
       pre.dataset.openHint = t("clic para ver");
       pre.title = pre.dataset.open === "true" ? "" : text.slice(0, 600);
       pre.contentEditable = pre.dataset.open === "true" ? "true" : "false";

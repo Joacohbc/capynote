@@ -68,6 +68,7 @@ export function createBlockTools({
   }
 
   function convert(el, type, opts = {}) {
+    if (type === "codeblock" && el.tagName === "PRE") return el;
     const doc = root.ownerDocument;
     const next = blockElement(doc, type, opts);
     if (el.dataset.id) next.dataset.id = el.dataset.id;
@@ -93,14 +94,42 @@ export function createBlockTools({
     code.after(holder);
   }
 
+  /** Runs a conversion to code, asking first when the paragraphs it adds for the chips cross a threshold. */
+  function withRoomForChips(blocks, run) {
+    const added = blocks.filter((b) => b.querySelector(".nchip")).length;
+    const before = root.children.length;
+    const warnings = added ? thresholdWarnings({ blocks: before }, { blocks: before + added }) : [];
+    if (!warnings.length) return run();
+    void confirmThresholds(warnings).then((ok) => { if (ok) run(); });
+  }
+
+  /** Code has neither the chips nor the zero-width spaces that count in a saved point. */
+  function codeOffset(block, units) {
+    const range = root.ownerDocument.createRange();
+    range.setStart(block, 0);
+    range.setEnd(...pointAt(block, units));
+    const before = range.cloneContents();
+    return units - before.querySelectorAll(".nchip").length - (before.textContent.match(/\u200b/g)?.length ?? 0);
+  }
+
   function setBlockType(type, level = 1, toggle = false) {
     const selected = selectedBlocks(root, view).filter((b) => b.tagName !== "HR" && b.tagName !== "TABLE");
     if (!selected.length) return;
-    const saved = saveSelRoot();
-    record("format");
     const allSame = selected.every((b) => blockTypeOf(b) === type && (type !== "heading" || Number(b.tagName[1]) === level));
     const target = toggle && allSame ? "paragraph" : type;
+    const run = () => convertBlocks(selected, target, level);
+    if (target === "codeblock") withRoomForChips(selected, run);
+    else run();
+  }
+
+  function convertBlocks(selected, target, level) {
+    const saved = saveSelRoot();
+    record("format");
     for (const b of selected) {
+      if (target === "codeblock" && b.tagName !== "PRE") {
+        const at = [...root.children].indexOf(b);
+        for (const point of [saved?.a, saved?.f]) if (point?.[0] === at) point[1] = codeOffset(b, point[1]);
+      }
       const total = root.children.length;
       const next = convert(b, target, {
         level,
@@ -445,7 +474,10 @@ export function createBlockTools({
     if (type !== "paragraph") return inlineMarkdown(typed);
     if (before === "```" && typed === "`") {
       stripPrefix(block, 3);
-      placeCaretRoot(convert(block, "codeblock"), 0);
+      withRoomForChips([block], () => {
+        placeCaretRoot(convert(block, "codeblock"), 0);
+        changed("Formato");
+      });
     } else if (before === "---" && typed === "-") {
       const hr = blockElement(root.ownerDocument, "divider");
       const onlyPrefix = block.textContent.replace(/\u200b/g, "").trim() === "---";

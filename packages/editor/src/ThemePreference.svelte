@@ -2,11 +2,14 @@
   import Icon from "@/Icon.svelte";
   import { hexColor } from "@/annotate/color.js";
   import { t } from "@/i18n.js";
-  import { THEME_COLORS, activeTheme, customColors, isReadable, themeColors, withColor } from "@/themes.js";
+  import { THEME_COLORS, activeTheme, customColors, isReadable, themeColors, watchSystemTheme, withColor } from "@/themes.js";
 
   let { preferences, onChange } = $props();
 
-  const theme = $derived(activeTheme(preferences));
+  const theme = $derived.by(() => {
+    watchSystemTheme();
+    return activeTheme(preferences);
+  });
   const custom = $derived(customColors(preferences, theme));
   const colors = $derived(themeColors(theme, custom));
 

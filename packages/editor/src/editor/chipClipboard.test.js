@@ -28,7 +28,7 @@ const chip = (id, extra = {}) => ({
 });
 const block = (id, type, children, extra = {}) => ({ id, type, children, ...extra });
 
-function mountController(blocks, { token = createEditorToken(), thresholds = () => [], confirm = async () => true, readOnly = false } = {}) {
+function mountController(blocks, { token = createEditorToken(), thresholds = () => [], confirm = async () => true, readOnly = false, stageFile = async () => ({}) } = {}) {
   const root = document.createElement("div");
   root.contentEditable = "true";
   document.body.append(root);
@@ -42,7 +42,7 @@ function mountController(blocks, { token = createEditorToken(), thresholds = () 
     thresholdWarnings: thresholds,
     confirmThresholds: async (warnings) => { confirms.push(warnings); return confirm(warnings); },
     mediaDataFor: async () => ({ url: "blob:x", dims: { width: 10, height: 10 } }),
-    stageFile: async () => ({}),
+    stageFile,
     pickFiles: async () => [],
     onChange: (label) => changes.push(label),
     onNotice: (message) => notices.push(message),
@@ -195,6 +195,38 @@ describe("copy, cut and paste chips", () => {
     expect(host.controller.getState().canUndo).toBe(false);
   });
 
+  it.each(["onPaste", "onDrop"])("adds nothing when the note becomes read-only while it asks (%s)", async (action) => {
+    let answer;
+    const host = mountController([block("p", "paragraph", [text("hola")])], {
+      thresholds: () => ["Texto"],
+      confirm: () => new Promise((resolve) => { answer = resolve; }),
+    });
+    caretAtEnd(host.root.firstChild);
+    const event = clipboardEvent({ "text/plain": "nuevo" });
+    host.controller[action]({ ...event, preventDefault() {}, dataTransfer: event.clipboardData });
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    host.controller.setReadOnly(true);
+    answer(true);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(host.root.textContent).toBe("hola");
+    expect(host.changes).toEqual([]);
+  });
+
+  it("does not put a pasted image in the note that replaced the first one while it was stored", async () => {
+    let stored;
+    const host = mountController([block("p", "paragraph", [text("uno")])], { stageFile: () => new Promise((resolve) => { stored = resolve; }) });
+    caretAtEnd(host.root.firstChild);
+    const event = clipboardEvent();
+    event.clipboardData.files = [new File(["x"], "a.png", { type: "image/png" })];
+    const pasting = host.controller.onPaste(event);
+    await vi.waitFor(() => expect(stored).toBeTypeOf("function"));
+    host.controller.load({ title: "T", blocks: [block("q", "paragraph", [text("dos")])] });
+    stored({ stagedName: "s-a.png", sizeBytes: 1, assetName: "a.png" });
+    await pasting;
+    expect(host.root.querySelector(".nchip")).toBeNull();
+    expect(host.root.textContent).toBe("dos");
+  });
+
   it("only copies when cutting in read-only mode", () => {
     const host = mountController([block("p", "paragraph", [chip("c1")])], { readOnly: true });
     selectNode(chipEl(host, "c1"));
@@ -237,5 +269,46 @@ describe("chips and code blocks", () => {
     expect(blocks[1].children).toEqual(before[0].children.filter((run) => run.id));
     host.controller.undo();
     expect(ids(host.controller.blocks()[0].children)).toEqual(["c1", "c2"]);
+  });
+
+  it("leaves the code blocks of the selection as they were", () => {
+    const host = mountController([
+      block("a", "codeblock", [text("x\n\n")]),
+      block("b", "paragraph", [text("uno "), chip("c1"), text(" dos")]),
+    ]);
+    const paragraph = host.root.lastChild;
+    select(host.root.firstChild.firstChild, 0, paragraph.lastChild, paragraph.lastChild.data.length - 1);
+    host.controller.setBlockType("codeblock", 1, true);
+    expect(host.controller.blocks().map((b) => b.children[0].id ?? b.children[0].text)).toEqual(["x\n\n", "uno  dos", "c1"]);
+  });
+
+  it("keeps the caret in its place when the chips before it move away", () => {
+    const host = mountController([block("b", "paragraph", [text("uno "), chip("c1"), text(" dos")])]);
+    const end = host.root.firstChild.lastChild;
+    select(end, end.data.length - 1, end, end.data.length - 1);
+    host.controller.setBlockType("codeblock", 1, true);
+    const { focusNode, focusOffset } = window.getSelection();
+    expect([focusNode.data, focusOffset]).toEqual(["uno  dos", 7]);
+  });
+
+  it.each([[true, 2], [false, 1]])("asks before the paragraph for the chips crosses a threshold (%s)", async (answer, count) => {
+    const host = mountController([block("p", "paragraph", [text("a"), chip("c1")])], {
+      thresholds: (from, to) => (to.blocks === 2 ? ["Bloques"] : []),
+      confirm: async () => answer,
+    });
+    caretAtEnd(host.root.firstChild);
+    host.controller.setBlockType("codeblock", 1, true);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(host.confirms).toEqual([["Bloques"]]);
+    expect(host.controller.blocks()).toHaveLength(count);
+  });
+
+  it("keeps a chip that the engine joined into a code block", () => {
+    const host = mountController([block("k", "codeblock", [text("abc")]), block("p", "paragraph", [chip("c1")])]);
+    host.root.firstChild.append(chipEl(host, "c1"));
+    host.root.lastChild.remove();
+    const blocks = host.controller.blocks();
+    expect(blocks.map((b) => b.type)).toEqual(["codeblock", "paragraph"]);
+    expect(ids(blocks[1].children)).toEqual(["c1"]);
   });
 });

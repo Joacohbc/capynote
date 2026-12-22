@@ -2,9 +2,9 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("capynote-editor", async () => {
-  const { default: FixtureEditor } = await import("./FixtureEditor.svelte");
-  const { default: IconButton } = await vi.importActual("../../../packages/editor/src/IconButton.svelte");
+vi.mock("capynote-editor", async (importOriginal) => {
+  const { default: FixtureEditor } = await import("@/testing/FixtureEditor.svelte");
+  const { IconButton } = await importOriginal();
   return {
     IconButton,
     NoteEditor: FixtureEditor,

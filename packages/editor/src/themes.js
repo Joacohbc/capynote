@@ -1,5 +1,6 @@
 // Theme chosen by the user: dark (the default), light or the one of the system, and up to three
 // colors of their own for each. The other tones are computed from those three.
+import { createSubscriber } from "svelte/reactivity";
 import { hexColor } from "@/annotate/color.js";
 import { isDarkColor } from "@/editor/theme.js";
 
@@ -20,6 +21,13 @@ const VARIABLES = [
 const READABLE_CONTRAST = 4.5;
 
 const systemQuery = () => globalThis.matchMedia?.("(prefers-color-scheme: light)") ?? null;
+
+/** Makes what reads the theme of the system in a component run again when it changes. */
+export const watchSystemTheme = createSubscriber((update) => {
+  const query = systemQuery();
+  query?.addEventListener?.("change", update);
+  return () => query?.removeEventListener?.("change", update);
+});
 
 /** The theme in use, "dark" or "light", which is also the one whose colors are edited. */
 export function activeTheme(preferences, query = systemQuery()) {

@@ -48,7 +48,8 @@ pub fn filesystem_inodes(path: &Path) -> Result<(u64, u64), String> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
     let target = existing_ancestor(path);
-    let raw = CString::new(target.as_os_str().as_bytes()).map_err(|_| "ruta inválida".to_string())?;
+    let raw =
+        CString::new(target.as_os_str().as_bytes()).map_err(|_| "ruta inválida".to_string())?;
     let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
     let status = unsafe { libc::statvfs(raw.as_ptr(), &mut stats) };
     if status != 0 {
@@ -130,7 +131,11 @@ pub fn check_free_inodes_against(total: u64, available: u64, needed: u64) -> Res
     Ok(())
 }
 
-pub fn ensure_free_inodes_with(path: &Path, needed: u64, inodes: InodeFn<'_>) -> Result<(), String> {
+pub fn ensure_free_inodes_with(
+    path: &Path,
+    needed: u64,
+    inodes: InodeFn<'_>,
+) -> Result<(), String> {
     let (total, available) = inodes(path)?;
     check_free_inodes_against(total, available, needed)
 }
@@ -158,8 +163,9 @@ pub fn default_data_root() -> Result<PathBuf, String> {
 /// Base directory for stored preferences: AppData on Windows, Application Support on macOS and
 /// XDG_CONFIG_HOME (or ~/.config) on Linux, joined with the app name.
 pub fn default_config_root() -> Result<PathBuf, String> {
-    let base = dirs::config_dir()
-        .ok_or_else(|| "no se pudo determinar la carpeta de configuración de la aplicación".to_string())?;
+    let base = dirs::config_dir().ok_or_else(|| {
+        "no se pudo determinar la carpeta de configuración de la aplicación".to_string()
+    })?;
     Ok(base.join("capynote"))
 }
 
@@ -218,8 +224,12 @@ pub fn ensure_private_dir(path: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
-            .map_err(|error| format!("no se pudieron fijar los permisos de {}: {error}", path.display()))?;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).map_err(|error| {
+            format!(
+                "no se pudieron fijar los permisos de {}: {error}",
+                path.display()
+            )
+        })?;
     }
     Ok(())
 }

@@ -64,9 +64,10 @@ pub fn file_version(path: &Path) -> Result<FileVersion, String> {
     if !metadata.is_file() {
         return Err(format!("no es un archivo: {}", path.display()));
     }
-    let file =
-        File::open(path).map_err(|error| format!("no se puede leer {}: {error}", path.display()))?;
-    let hash = hash_reader(file).map_err(|error| format!("no se puede leer {}: {error}", path.display()))?;
+    let file = File::open(path)
+        .map_err(|error| format!("no se puede leer {}: {error}", path.display()))?;
+    let hash = hash_reader(file)
+        .map_err(|error| format!("no se puede leer {}: {error}", path.display()))?;
     Ok(FileVersion {
         mtime_ms: mtime_ms(&metadata),
         hash,
@@ -391,18 +392,30 @@ mod tests {
         fs::write(&target, b"uno").unwrap();
         fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
         atomic_write(&target, b"dos").unwrap();
-        assert_eq!(fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o640);
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o640
+        );
         assert_eq!(read(&target), b"dos");
 
         let fresh = dir.join("nueva.capynote");
         atomic_write(&fresh, b"tres").unwrap();
-        assert_eq!(fs::metadata(&fresh).unwrap().permissions().mode() & 0o777, 0o644);
+        assert_eq!(
+            fs::metadata(&fresh).unwrap().permissions().mode() & 0o777,
+            0o644
+        );
 
         let private = dir.join("privada.json");
         atomic_write_private(&private, b"secreto").unwrap();
-        assert_eq!(fs::metadata(&private).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&private).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         atomic_write_private(&private, b"otro").unwrap();
-        assert_eq!(fs::metadata(&private).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&private).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
