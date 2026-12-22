@@ -1,5 +1,6 @@
 <script>
   import Icon from "@/Icon.svelte";
+  import IconButton from "@/IconButton.svelte";
   import { formatBytes, mediaLabel } from "@/media.js";
 
   let {
@@ -42,9 +43,10 @@
         <span class="name">{title}</span>
         <span class="kind">{mediaLabel(media, t)}</span>
         {#if readOnly}<span class="readonly">{t("Solo lectura")}</span>{/if}
-        {#if canCopy}<button onclick={onCopyImage}>{t("Copiar imagen")}</button>{/if}
-        {#if onAnnotate && !readOnly && media === "image"}<button onclick={onAnnotate}>{t("Anotar")}</button>{/if}
-        <button onclick={onClose} title={t("Cerrar (Esc)")}>✕</button>
+        {#if canCopy}<IconButton icon="copy" label={t("Copiar imagen")} onclick={onCopyImage} />{/if}
+        {#if onAnnotate && !readOnly && media === "image"}<IconButton icon="pencil" label={t("Anotar")} onclick={onAnnotate} />{/if}
+        {#if !readOnly && onRemove}<IconButton icon="trash" label={t("Quitar")} onclick={onRemove} />{/if}
+        <IconButton icon="close" label={t("Cerrar (Esc)")} onclick={onClose} />
       </div>
       {#if media === "video"}
         <!-- svelte-ignore a11y_media_has_caption -->
@@ -59,9 +61,6 @@
       {/if}
       <div class="info">
         <span>{formatBytes(item.size)}</span>
-        {#if !readOnly && onRemove}
-          <button class="remove" onclick={onRemove}>{t("Quitar")}</button>
-        {/if}
       </div>
       {#if files.length}
         <div class="files">
@@ -88,7 +87,7 @@
     {#if media === "video"}
       <video src={url} muted autoplay loop></video>
     {:else if media === "audio"}
-      <div class="audio">♪ {t("Doble clic para escuchar")}</div>
+      <div class="audio"><Icon name="music" size={14} /> {t("Doble clic para escuchar")}</div>
     {:else}
       <img src={url} alt="" />
     {/if}
@@ -99,7 +98,7 @@
       {#if previewActions.length}
         <div class="actions">
           {#each previewActions as { icon, label, run } (label)}
-            <button onclick={run} title={label} aria-label={label}><Icon name={icon} size={15} /></button>
+            <IconButton {icon} {label} onclick={run} />
           {/each}
         </div>
       {/if}
@@ -138,13 +137,11 @@
   .meta .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta .kind,
   .readonly { color: var(--cn-fg-muted); font-size: 11px; }
-  .meta button { color: var(--cn-fg-muted); background: none; border: 0; cursor: pointer; }
   .player video { display: block; max-width: 100%; max-height: 70vh; border-radius: var(--cn-radius-ctl); background: var(--cn-media-bg); }
   .player audio { display: block; width: min(480px, 80vw); }
   .full { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: var(--cn-radius-ctl); }
   .codec-notice { margin: 6px 2px 0; padding: 6px 8px; border: 1px solid var(--cn-line); border-radius: var(--cn-radius-ctl); color: var(--cn-fg-muted); font-size: 12px; }
   .info { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; font-size: 11px; color: var(--cn-fg-muted); }
-  .info .remove { margin-left: auto; background: none; border: 1px solid var(--cn-line); color: var(--cn-fg-muted); border-radius: var(--cn-radius-ctl); padding: 2px 8px; cursor: pointer; }
   .files { padding: 6px 2px 0; font-size: 11px; color: var(--cn-fg-muted); }
   .files ul { margin: 4px 0 0; padding-left: 16px; }
   .files.compact { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -160,12 +157,10 @@
   }
   .preview.interactive { pointer-events: auto; }
   .preview video { display: block; max-width: 100%; max-height: 280px; margin: 0 auto; border-radius: var(--cn-radius-ctl); background: var(--cn-media-bg); }
-  .preview .audio { padding: 10px 4px; color: var(--cn-fg-muted); font-size: 12px; }
+  .preview .audio { display: flex; align-items: center; gap: 6px; padding: 10px 4px; color: var(--cn-fg-muted); font-size: 12px; }
   .preview img { display: block; max-width: 100%; max-height: 280px; margin: 0 auto; border-radius: var(--cn-radius-ctl); }
   .preview .meta { padding: 6px 2px 0; }
   .actions { display: flex; gap: 2px; }
-  .actions button { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border-radius: var(--cn-radius-ctl); transition: background var(--cn-ease), color var(--cn-ease); }
-  .actions button:hover { background: var(--cn-bg-hover); color: var(--cn-fg); }
   .preview .when { color: var(--cn-fg-faint); font-variant-numeric: tabular-nums; }
   .num { color: var(--cn-accent); font-variant-numeric: tabular-nums; min-width: 2.2em; }
 </style>

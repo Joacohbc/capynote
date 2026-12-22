@@ -4,6 +4,7 @@
   import Editor from "@/Editor.svelte";
   import HistoryPanel from "@/HistoryPanel.svelte";
   import Icon from "@/Icon.svelte";
+  import IconButton from "@/IconButton.svelte";
   import PreferencesDialog from "@/PreferencesDialog.svelte";
   import Subbar from "@/Subbar.svelte";
   import Toolbar from "@/Toolbar.svelte";
@@ -1317,19 +1318,20 @@
 
 <div class="note-editor" style="--cn-note-zoom:1" bind:this={noteRoot}>
   <div class="actions-bar">
-    <button class="glyph" disabled={readOnly || !editorState.canUndo} onclick={() => editorRef?.undo()} title={shortcuts.title(tr("Deshacer"), "undo")}>↶</button>
-    <button class="glyph" disabled={readOnly || !editorState.canRedo} onclick={() => editorRef?.redo()} title={shortcuts.title(tr("Rehacer"), "redo")}>↷</button>
-    <button class:on={showAttachments} onclick={toggleAttachments} title={shortcuts.title(tr("Imágenes y textos pegados de la nota, con su número"), "attachments")}><Icon name="paperclip" size={13} /><span class="lbl">{tr("Adjuntos")}</span></button>
+    <IconButton icon="undo" label={tr("Deshacer")} title={shortcuts.title(tr("Deshacer"), "undo")} disabled={readOnly || !editorState.canUndo} onclick={() => editorRef?.undo()} />
+    <IconButton icon="redo" label={tr("Rehacer")} title={shortcuts.title(tr("Rehacer"), "redo")} disabled={readOnly || !editorState.canRedo} onclick={() => editorRef?.redo()} />
+    <IconButton icon="paperclip" label={tr("Adjuntos")} title={shortcuts.title(tr("Imágenes y textos pegados de la nota, con su número"), "attachments")} on={showAttachments} onclick={toggleAttachments} />
     {#if historyAvailable}
-      <button class:on={showHistory} onclick={toggleHistory} title={shortcuts.title(tr("Checkpoints guardados en la nota"), "history")}><Icon name="history" size={13} /><span class="lbl">{tr("Historial")}</span> {historyStatus?.total ?? 0}</button>
+      <IconButton icon="history" label={`${tr("Historial")} (${historyStatus?.total ?? 0})`} title={shortcuts.title(tr("Checkpoints guardados en la nota"), "history")} on={showHistory} onclick={toggleHistory}>{historyStatus?.total ?? 0}</IconButton>
     {/if}
     <span class="spacer"></span>
     {#each hostActions as action (action.id)}
       <button onclick={() => runAction(action)} title={action.title ?? actionLabel(action)}>{actionLabel(action)}</button>
     {/each}
-    <button onclick={() => saveNote()} disabled={saving || loading || readOnly || Boolean(error)} title={shortcuts.title(tr("Guardar"), "save")}><Icon name="save" size={13} /><span class="lbl">{saving ? tr("guardando…") : tr("Guardar")}</span></button>
+    {#if saving}<span class="saving" role="status">{tr("guardando…")}</span>{/if}
+    <IconButton icon="save" label={tr("Guardar")} title={shortcuts.title(tr("Guardar"), "save")} disabled={saving || loading || readOnly || Boolean(error)} onclick={() => saveNote()} />
     {#if host?.preferences}
-      <button class="glyph" onclick={() => { showPreferences = true; }} title={shortcuts.title(tr("Preferencias"), "preferences")} aria-label={tr("Preferencias")}><Icon name="settings" size={13} /></button>
+      <IconButton icon="settings" label={tr("Preferencias")} title={shortcuts.title(tr("Preferencias"), "preferences")} onclick={() => { showPreferences = true; }} />
     {/if}
   </div>
 
@@ -1390,7 +1392,7 @@
       {#each attachmentItems as item (item.el)}
         {#if item.paste}
           <button onclick={() => revealAttachment(item)} title={tr("Ir al texto pegado y desplegarlo")}>
-            <span class="thumb">¶</span>
+            <span class="thumb"><Icon name="pilcrow" /></span>
             <span class="num">#{item.n}</span>
             <span class="msg">{item.name}</span>
             <span class="when">{tr("{n} líneas", { n: item.lines })}</span>
@@ -1398,7 +1400,7 @@
         {:else}
           <button onclick={() => revealAttachment(item)} ondblclick={() => editorRef?.openChip(item.el)} title={tr("Clic: ir al adjunto · doble clic: abrir o reproducir")}>
             {#if item.media === "audio"}
-              <span class="thumb">♪</span>
+              <span class="thumb"><Icon name="music" /></span>
             {:else if attachmentUrls[item.staged]}
               {#if item.media === "video"}
                 <video src={attachmentUrls[item.staged]} muted preload="metadata"></video>
@@ -1406,7 +1408,7 @@
                 <img src={attachmentUrls[item.staged]} alt="" />
               {/if}
             {:else}
-              <span class="thumb">{item.media === "video" ? "▶" : "▧"}</span>
+              <span class="thumb"><Icon name={item.media === "video" ? "play" : "image"} /></span>
             {/if}
             <span class="num">#{item.n}</span>
             <span class="msg">{item.caption || item.name}{#if codecNotices[item.name]}<small class="codec">{tr(codecNotices[item.name])}</small>{/if}</span>
@@ -1558,7 +1560,7 @@
   .actions-bar button:hover:not(:disabled) { background: var(--cn-bg-hover); color: var(--cn-fg); }
   .actions-bar button.on { background: var(--cn-bg-selected); color: var(--cn-fg); }
   .actions-bar button:disabled { opacity: 0.4; cursor: default; }
-  .actions-bar .glyph { min-width: 22px; justify-content: center; }
+  .saving { font-size: 11px; color: var(--cn-fg-muted); }
   .spacer { flex: 1 1 0; min-width: 0; }
   .error { color: var(--cn-danger); padding: 16px 24px; margin: 0; }
   .loading { color: var(--cn-fg-muted); padding: 16px 24px; margin: 0; font-size: 12px; }

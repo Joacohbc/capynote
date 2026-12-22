@@ -531,8 +531,8 @@
       </button>
     {/each}
     <span class="sep"></span>
-    <button disabled={!undoable.canUndo} title={activeShortcuts.title(t("Deshacer"), "undo")} aria-label={activeShortcuts.title(t("Deshacer"), "undo")} onclick={undo}>↶</button>
-    <button disabled={!undoable.canRedo} title={activeShortcuts.title(t("Rehacer"), "redo")} aria-label={activeShortcuts.title(t("Rehacer"), "redo")} onclick={redo}>↷</button>
+    <button disabled={!undoable.canUndo} title={activeShortcuts.title(t("Deshacer"), "undo")} aria-label={activeShortcuts.title(t("Deshacer"), "undo")} onclick={undo}><Icon name="undo" /></button>
+    <button disabled={!undoable.canRedo} title={activeShortcuts.title(t("Rehacer"), "redo")} aria-label={activeShortcuts.title(t("Rehacer"), "redo")} onclick={redo}><Icon name="redo" /></button>
     <div class="finish">
       <button disabled={busy} onclick={onCancel}>{t("Cancelar")}</button>
       <button class="apply" disabled={busy} onclick={apply}>{t("Aplicar")}</button>
@@ -568,7 +568,7 @@
           onpointerup={onSideUp}
           onpointercancel={onSideCancel}
           onclick={(event) => onSideClick(event, side)}
-        >+</button>
+        ><Icon name="plus" size={14} /></button>
       {/each}
     {/if}
     {#if draft}

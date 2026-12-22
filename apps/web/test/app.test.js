@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("capynote-editor", async () => {
   const { default: FixtureEditor } = await import("./FixtureEditor.svelte");
+  const { default: IconButton } = await vi.importActual("../../../packages/editor/src/IconButton.svelte");
   return {
+    IconButton,
     NoteEditor: FixtureEditor,
     defaultCore: {},
     initCore: async () => ({}),
@@ -115,7 +117,7 @@ async function settle() {
 }
 
 function buttonByText(target, text) {
-  return [...target.querySelectorAll("button")].find((button) => button.textContent.trim() === text);
+  return [...target.querySelectorAll("button")].find((button) => (button.getAttribute("aria-label") ?? button.textContent.trim()) === text);
 }
 
 function press(env, key, modifiers = {}) {
@@ -234,7 +236,7 @@ describe("web App", () => {
     await settle();
     expect(env.confirm).not.toHaveBeenCalled();
 
-    buttonByText(target, "Abrir").click();
+    buttonByText(target, "Abrir nota").click();
     await settle();
     target.querySelector(".fixture-dirty").click();
     flushSync();

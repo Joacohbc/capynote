@@ -169,7 +169,7 @@ export async function newNote(cdp, deadline) {
 }
 
 export async function clickDiagramButton(cdp, deadline) {
-  await clickButton(cdp, ".toolbar", "^(?:Diagrama|Diagram)$", deadline);
+  await clickButton(cdp, ".toolbar", "^(?:Dibujar un diagrama|Draw a diagram)$", deadline);
   await waitSceneReady(cdp, deadline);
 }
 
@@ -382,24 +382,12 @@ export async function getChips(cdp, deadline) {
   );
 }
 
-async function clickGlyph(cdp, index, deadline) {
-  const expression = `(() => {
-    const button = document.querySelectorAll(".actions-bar button.glyph")[${index}];
-    if (!button || button.disabled) return false;
-    button.click();
-    return true;
-  })()`;
-  const label = index === 0 ? "undo" : "redo";
-  const clicked = await evaluate(cdp, expression, deadline, `${label} button`);
-  if (!clicked) throw new Error(`${label} button is not enabled`);
-}
-
 export async function undo(cdp, deadline) {
-  await clickGlyph(cdp, 0, deadline);
+  await clickButton(cdp, ".actions-bar", "^(?:Deshacer|Undo)$", deadline);
 }
 
 export async function redo(cdp, deadline) {
-  await clickGlyph(cdp, 1, deadline);
+  await clickButton(cdp, ".actions-bar", "^(?:Rehacer|Redo)$", deadline);
 }
 
 export async function saveAndReadNote(cdp, deadline) {
@@ -415,7 +403,7 @@ export async function saveAndReadNote(cdp, deadline) {
     cdp,
     `(() => {
       const button = [...document.querySelectorAll(".actions-bar button")]
-        .find((candidate) => /^(Guardar|Save)$/.test((candidate.textContent || "").trim()));
+        .find((candidate) => /^(Guardar|Save)$/.test(candidate.getAttribute("aria-label") || ""));
       return !!button && !button.disabled;
     })()`,
     "save to finish",

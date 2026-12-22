@@ -1,4 +1,5 @@
 <script>
+  import Icon from "@/Icon.svelte";
   import { onMount } from "svelte";
   import { t } from "@/i18n.js";
   import { SHORTCUTS, bindingOf, checkBinding, isMacPlatform, resolveShortcuts, shortcutLabel } from "@/shortcuts.js";
@@ -250,7 +251,7 @@
                 title={t("Restaurar")}
                 aria-label={t("Restaurar")}
                 onclick={() => { void restore(action.id); }}
-              >↺</button>
+              ><Icon name="reset" size={13} /></button>
             {/if}
           </span>
           {#if alert?.id === action.id}
