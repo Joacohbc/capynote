@@ -1,5 +1,5 @@
-//! «Copiar como exportación»: writes a note and its attachments to a temporary folder that only
-//! this user can read, and returns the markdown with absolute paths for the clipboard.
+//! «Copiar como exportación»: writes a note and its attachments to a folder of the app that
+//! only this user can read, kept for a week, and returns the markdown with absolute paths for the clipboard.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -36,18 +36,6 @@ pub struct ExportedNote {
     pub markdown: String,
 }
 
-/// The temporary folder can be shared, so on Unix each user has a folder of their own.
-pub fn default_exports_root() -> PathBuf {
-    #[cfg(unix)]
-    let name = {
-        // SAFETY: getuid has no preconditions and cannot fail.
-        format!("capynote-exports-{}", unsafe { libc::getuid() })
-    };
-    #[cfg(not(unix))]
-    let name = "capynote-exports";
-    std::env::temp_dir().join(name)
-}
-
 fn create_private_dir(path: &Path) -> std::io::Result<()> {
     #[allow(unused_mut)]
     let mut builder = fs::DirBuilder::new();
@@ -59,7 +47,7 @@ fn create_private_dir(path: &Path) -> std::io::Result<()> {
     builder.create(path)
 }
 
-/// Another user could have created the folder first, to read the notes or to redirect the writes.
+/// A folder that others can open would show the notes, and a link would redirect the writes.
 fn is_private_dir(path: &Path) -> bool {
     let Ok(metadata) = fs::symlink_metadata(path) else {
         return false;

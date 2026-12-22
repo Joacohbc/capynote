@@ -202,7 +202,7 @@ export interface NoteHostSystem {
   /** Rewrites the markdown copied from a selection (for example capy asset paths). */
   exportSelection?(markdown: string, assets: { name?: string; stagedName: string; exportName: string }[]): string;
   /**
-   * Writes the note and its files to a temporary folder and copies the markdown with the paths to
+   * Writes the note and its files to a folder of the app and copies the markdown with the paths to
    * them. The editor hides the action when the host cannot do it.
    */
   copyAsExport?(request: NoteExportRequest): Promise<{ folder: string }>;

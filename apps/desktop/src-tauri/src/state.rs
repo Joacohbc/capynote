@@ -90,7 +90,6 @@ impl Default for CloseGuard {
 pub struct AppState {
     root: PathBuf,
     config_root: PathBuf,
-    exports_root: PathBuf,
     sessions: Mutex<HashMap<String, Session>>,
     pending_open: Mutex<Vec<String>>,
     picked_paths: Mutex<HashSet<PathBuf>>,
@@ -189,7 +188,6 @@ impl AppState {
         Ok(Self::with_roots(
             root,
             config_root,
-            export::default_exports_root(),
             crate::resources::filesystem_space,
             crate::resources::system_memory,
             system_clock_ms,
@@ -204,14 +202,12 @@ impl AppState {
         C: Fn() -> u64 + Send + Sync + 'static,
     {
         let config_root = root.join("config");
-        let exports_root = root.join("exports");
-        Self::with_roots(root, config_root, exports_root, space, memory, clock)
+        Self::with_roots(root, config_root, space, memory, clock)
     }
 
     fn with_roots<S, M, C>(
         root: PathBuf,
         config_root: PathBuf,
-        exports_root: PathBuf,
         space: S,
         memory: M,
         clock: C,
@@ -224,7 +220,6 @@ impl AppState {
         Self {
             root,
             config_root,
-            exports_root,
             sessions: Mutex::new(HashMap::new()),
             pending_open: Mutex::new(Vec::new()),
             picked_paths: Mutex::new(HashSet::new()),
@@ -248,6 +243,10 @@ impl AppState {
 
     pub fn data_root(&self) -> &Path {
         &self.root
+    }
+
+    fn exports_root(&self) -> PathBuf {
+        self.config_root.join("exports")
     }
 
     fn preferences_path(&self) -> PathBuf {
@@ -754,13 +753,15 @@ impl AppState {
             needed = needed.saturating_add(metadata.len());
             sources.push(source);
         }
-        export::ensure_root(&self.exports_root)?;
-        self.ensure_space(&self.exports_root, needed)?;
-        export::write_export(&self.exports_root, request, &sources)
+        let root = self.exports_root();
+        ensure_private_dir(&self.config_root)?;
+        export::ensure_root(&root)?;
+        self.ensure_space(&root, needed)?;
+        export::write_export(&root, request, &sources)
     }
 
     pub fn prune_exports(&self) {
-        export::prune(&self.exports_root, std::time::SystemTime::now());
+        export::prune(&self.exports_root(), std::time::SystemTime::now());
     }
 
     pub fn discard_staged(&self, token: &str, names: &[String]) -> Result<(), String> {
@@ -1260,6 +1261,7 @@ mod tests {
             .export_note(&token, &request(&staged.staged_name))
             .unwrap();
         let folder = PathBuf::from(&exported.folder);
+        assert_eq!(folder.parent(), Some(root.join("config/exports").as_path()));
         assert_eq!(fs::read(folder.join("assets/01-foto.png")).unwrap(), b"png");
         assert!(state.export_note(&token, &request("../secret")).is_err());
         assert!(state.export_note(&token, &request("missing.png")).is_err());
