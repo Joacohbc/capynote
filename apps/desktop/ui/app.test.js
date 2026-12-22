@@ -753,3 +753,114 @@ describe("desktop shortcuts", () => {
   });
 });
 
+
+describe("window title bar", () => {
+  const bar = (target) => target.querySelector(".title-bar");
+  const button = (target, label) => bar(target).querySelector(`button[aria-label="${label}"]`);
+  const called = (invoke, name) => invoke.mock.calls.filter(([cmd]) => cmd === name).length;
+  const edit = (target) => {
+    const p = target.querySelector(".doc p");
+    p.textContent = "Cambio sin guardar";
+    p.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const open = async (options = {}) => {
+    const desktop = makeDesktop({ pending: ["/notas/lista.capynote"], ...options });
+    const { target, app } = mountApp(desktop.host);
+    await waitFor(() => target.querySelector(".doc p"), "editor");
+    return { ...desktop, target, app };
+  };
+
+  it("shows the name of the open note, follows Save as and a new note", async () => {
+    const { target, app } = await open();
+    const name = () => bar(target).querySelector(".title-bar-name").textContent;
+    expect(name()).toBe("lista");
+    await app.runMenuAction("save-as");
+    await waitFor(() => name() === "guardada", "new name");
+    await app.newDocument();
+    await waitFor(() => name() === "Nota sin guardar", "blank name");
+  });
+
+  it("marks unsaved changes until they are saved", async () => {
+    const { target, app } = await open();
+    const mark = () => bar(target).querySelector(".title-bar-dirty");
+    expect(mark().hidden).toBe(true);
+    edit(target);
+    await waitFor(() => !mark().hidden, "dirty mark");
+    expect(mark().getAttribute("aria-label")).toBe("Cambios sin guardar");
+    await app.runMenuAction("save");
+    await waitFor(() => mark().hidden, "clean mark");
+  });
+
+  it("minimizes, maximizes and drags the window", async () => {
+    const { target, invoke } = await open();
+    button(target, "Minimizar").click();
+    button(target, "Maximizar").click();
+    expect(called(invoke, "window_minimize")).toBe(1);
+    expect(called(invoke, "window_toggle_maximize")).toBe(1);
+
+    const press = (el, detail, more = {}) => el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, detail, ...more }));
+    const name = bar(target).querySelector(".title-bar-name");
+    const move = (clientX, buttons = 1) => window.dispatchEvent(new MouseEvent("mousemove", { clientX, buttons }));
+    press(name, 1);
+    move(2);
+    expect(called(invoke, "window_drag")).toBe(0);
+    move(8);
+    move(16);
+    expect(called(invoke, "window_drag")).toBe(1);
+    press(name, 1);
+    move(8, 0);
+    move(16);
+    press(name, 1);
+    press(name, 2);
+    move(16);
+    expect(called(invoke, "window_drag")).toBe(1);
+    expect(called(invoke, "window_toggle_maximize")).toBe(2);
+    press(name, 1, { button: 2 });
+    press(button(target, "Minimizar"), 1);
+    move(30);
+    expect(called(invoke, "window_drag")).toBe(1);
+  });
+
+  it("closes through the same confirmation as the system", async () => {
+    const { target, invoke } = await open();
+    edit(target);
+    button(target, "Cerrar ventana").click();
+    const dialog = await waitFor(() => target.querySelector(".desktop-confirm"), "dialog");
+    expect(called(invoke, "window_close")).toBe(0);
+    dialog.querySelector("button.danger").click();
+    await waitFor(() => called(invoke, "window_close") === 1, "closed");
+  });
+
+  it("follows the state of the window", async () => {
+    const { target, state } = await open();
+    await waitFor(() => state.handlers.has("window-state"), "listener");
+    state.handlers.get("window-state")({ payload: { maximized: true, fullscreen: false } });
+    expect(button(target, "Restaurar ventana")).toBeTruthy();
+    expect(button(target, "Maximizar")).toBeNull();
+    state.handlers.get("window-state")({ payload: { maximized: false, fullscreen: true } });
+    expect(button(target, "Maximizar")).toBeTruthy();
+    expect(bar(target).dataset.fullscreen).toBe("true");
+  });
+
+  it("leaves the buttons of macOS to the system", async () => {
+    const { target } = await open({ platform: "macos" });
+    expect(bar(target).dataset.platform).toBe("macos");
+    expect(bar(target).querySelectorAll("button")).toHaveLength(0);
+    expect(bar(target).querySelector(".title-bar-name").textContent).toBe("lista");
+  });
+
+  it("translates its labels when the language changes", async () => {
+    const { target, host } = await open();
+    await host.preferences.set("language", "en");
+    await waitFor(() => button(target, "Minimize"), "English label");
+    expect(button(target, "Close window")).toBeTruthy();
+  });
+
+  it("stops listening when the app closes", async () => {
+    const { app, state } = await open();
+    await waitFor(() => state.handlers.has("window-state"), "listener");
+    app.dispose();
+    await settle();
+    expect(state.handlers.has("window-state")).toBe(false);
+  });
+});

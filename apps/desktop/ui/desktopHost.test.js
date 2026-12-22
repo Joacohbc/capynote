@@ -429,6 +429,41 @@ describe("DesktopHost contract", () => {
     expect(handlers.size).toBe(0);
   });
 
+  it("calls window commands and listens to window-state with strict booleans", async () => {
+    const handlers = new Map();
+    const invoke = vi.fn(async (cmd) => {
+      if (cmd === "window_state") return { maximized: 1, fullscreen: true };
+      return undefined;
+    });
+    const listen = vi.fn(async (event, handler) => {
+      handlers.set(event, handler);
+      return () => handlers.delete(event);
+    });
+    const host = createDesktopHost({ invoke, listen, platform: "linux" });
+    await host.window.drag();
+    await host.window.minimize();
+    await host.window.toggleMaximize();
+    expect(invoke).toHaveBeenCalledWith("window_drag");
+    expect(invoke).toHaveBeenCalledWith("window_minimize");
+    expect(invoke).toHaveBeenCalledWith("window_toggle_maximize");
+    expect(await host.window.state()).toEqual({ maximized: false, fullscreen: true });
+    expect(invoke).toHaveBeenCalledWith("window_state");
+
+    const states = [];
+    const stop = host.window.onState((state) => states.push(state));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(handlers.has("window-state")).toBe(true);
+    handlers.get("window-state")({ payload: { maximized: true, fullscreen: "yes" } });
+    handlers.get("window-state")({ payload: null });
+    expect(states).toEqual([
+      { maximized: true, fullscreen: false },
+      { maximized: false, fullscreen: false },
+    ]);
+    stop();
+    expect(handlers.has("window-state")).toBe(false);
+  });
+
   it("checks, installs and restarts updates through invokes and opens URLs", async () => {
     const { host, invoke } = makeHost();
     const info = await host.checkUpdate();

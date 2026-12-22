@@ -13,7 +13,7 @@ mod resources;
 mod state;
 mod update;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 
 use commands::{
@@ -24,7 +24,7 @@ use commands::{
     history_export, history_jump, history_read_doc, history_stage_assets, history_status,
     note_copy_export, note_print, note_save_export, open_url, preferences_read, preferences_write,
     read_picked_file, read_staged_asset, set_locale, stage_asset, system_fonts, take_pending_open,
-    trash_file, window_close,
+    trash_file, window_close, window_drag, window_minimize, window_state, window_toggle_maximize,
 };
 use state::AppState;
 use update::{app_restart, update_check, update_install};
@@ -166,6 +166,7 @@ pub fn run() {
         )
         .manage(state)
         .manage(state::CloseGuard::new())
+        .manage(Mutex::new(None::<commands::WindowState>))
         .invoke_handler(tauri::generate_handler![
             app_info,
             codec_table,
@@ -206,6 +207,10 @@ pub fn run() {
             preferences_write,
             set_locale,
             window_close,
+            window_drag,
+            window_minimize,
+            window_toggle_maximize,
+            window_state,
             update_check,
             update_install,
             app_restart,
@@ -219,6 +224,33 @@ pub fn run() {
                 {
                     api.prevent_close();
                     let _ = window.emit("close-requested", ());
+                }
+            }
+            if let tauri::WindowEvent::Resized(_) = event {
+                if let (Ok(maximized), Ok(fullscreen)) =
+                    (window.is_maximized(), window.is_fullscreen())
+                {
+                    let next = commands::WindowState {
+                        maximized,
+                        fullscreen,
+                    };
+                    let changed = match window
+                        .state::<Mutex<Option<commands::WindowState>>>()
+                        .lock()
+                    {
+                        Ok(mut last) => {
+                            if *last == Some(next) {
+                                false
+                            } else {
+                                *last = Some(next);
+                                true
+                            }
+                        }
+                        Err(_) => false,
+                    };
+                    if changed {
+                        let _ = window.emit("window-state", next);
+                    }
                 }
             }
         })
