@@ -1,4 +1,5 @@
 <script>
+  import { getLang } from "@/i18n.js";
   import Icon from "@/Icon.svelte";
 
   let {
@@ -41,6 +42,12 @@
     e.preventDefault();
     el.scrollLeft += e.deltaY;
   }
+
+  // A change of language changes the width of the buttons but not that of the bar.
+  $effect(() => {
+    getLang();
+    syncFmtArrows();
+  });
 
   $effect(() => {
     if (!fmtEl) return;
