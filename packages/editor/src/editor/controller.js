@@ -988,7 +988,7 @@ export function createEditorController({
     commitCaption,
     removeChip,
     replaceChipImage,
-    confirmFile: (name, bytes) => images.confirmFile(name, bytes),
+    confirmFiles: (files) => images.confirmFiles(files),
     openChip,
     listAttachments,
     togglePasteItem,

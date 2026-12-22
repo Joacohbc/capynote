@@ -155,10 +155,31 @@ function segmentsOf(layer) {
   return [[x, y, x + w, y], [x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y]];
 }
 
+export function layerBounds(context, layer) {
+  if (layer.type === "text") {
+    const { width, height } = measureTextLayer(context, layer);
+    return { left: layer.x, top: layer.y, right: layer.x + width, bottom: layer.y + height };
+  }
+  const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (const [x1, y1, x2, y2] of segmentsOf(layer)) {
+    bounds.left = Math.min(bounds.left, x1, x2);
+    bounds.top = Math.min(bounds.top, y1, y2);
+    bounds.right = Math.max(bounds.right, x1, x2);
+    bounds.bottom = Math.max(bounds.bottom, y1, y2);
+  }
+  return bounds;
+}
+
+export function moveLayer(layer, dx, dy) {
+  if (layer.type === "pen") return { ...layer, points: layer.points.map((value, i) => roundToTenth(value + (i % 2 ? dy : dx))) };
+  if (layer.type === "arrow") return { ...layer, x1: layer.x1 + dx, y1: layer.y1 + dy, x2: layer.x2 + dx, y2: layer.y2 + dy };
+  return { ...layer, x: layer.x + dx, y: layer.y + dy };
+}
+
 function isTextAt(context, layer, point, tolerance) {
-  const { width, height } = measureTextLayer(context, layer);
-  return point.x >= layer.x - tolerance && point.x <= layer.x + width + tolerance
-    && point.y >= layer.y - tolerance && point.y <= layer.y + height + tolerance;
+  const { left, top, right, bottom } = layerBounds(context, layer);
+  return point.x >= left - tolerance && point.x <= right + tolerance
+    && point.y >= top - tolerance && point.y <= bottom + tolerance;
 }
 
 /** Index of the topmost layer within `tolerance` of the point, or -1. */
@@ -168,17 +189,17 @@ export function layerAt(context, layers, point, tolerance) {
     : segmentsOf(layer).some((segment) => distanceToSegment(point, segment) <= layer.width / 2 + tolerance)));
 }
 
-/** Undo history over immutable layer lists. */
-export function createLayerHistory(initial) {
+/** Undo history over immutable states. */
+export function createAnnotationHistory(initial) {
   let states = [initial];
   let index = 0;
   return {
-    get layers() { return states[index]; },
+    get state() { return states[index]; },
     get canUndo() { return index > 0; },
     get canRedo() { return index < states.length - 1; },
     get dirty() { return states[index] !== initial; },
-    push(layers) {
-      states = [...states.slice(0, index + 1), layers];
+    push(state) {
+      states = [...states.slice(0, index + 1), state];
       index += 1;
     },
     undo() { if (index > 0) index -= 1; },
