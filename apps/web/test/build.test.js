@@ -47,7 +47,7 @@ describe("static web build output", () => {
     expect(html).not.toMatch(/\b(?:XMLHttpRequest|WebSocket|EventSource|importScripts|sendBeacon)\b/);
     expect(html).not.toMatch(/fetch\(\s*["'](?:https?:)?\/\//i);
     // Remaining http(s) strings are diagnostics/namespaces/default link scheme, never requests.
-    const allowed = /^(?:https:\/\/svelte\.dev\/e\/[\w]+|https?:\/\/www\.w3\.org\/|https:\/\/$)/;
+    const allowed = /^(?:https:\/\/svelte\.dev\/e\/[\w]+|https:\/\/github\.com\/sveltejs\/svelte,$|https?:\/\/www\.w3\.org\/|https:\/\/$)/;
     const literals = [...html.matchAll(/https?:\/\/[^\s"'<>`)]*/gi)].map((match) => match[0]);
     expect(literals.filter((url) => !allowed.test(url))).toEqual([]);
   });

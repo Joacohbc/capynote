@@ -19,12 +19,11 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: N2a → N2b → N2c → N3b; N3a es independiente (puede correr en paralelo con N2a porque tocan archivos distintos). Después se publica v1 y capy la adopta (K1). Después de v1: N5 → N4a → N4b; P0 → N10, N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: N2b → N2c → N3b; N3a es independiente (puede correr en paralelo con N2b porque tocan archivos distintos). Después se publica v1 y capy la adopta (K1). Después de v1: N5 → N4a → N4b; P0 → N10, N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### Funciones nuevas (v1)
 
-- **N2a — Anotar imágenes: flechas y rectángulos de punta a punta.** Svelte + `<canvas>` sin dependencias: flechas y rectángulos, deshacer. El chip apunta al PNG aplanado; el original y las capas viajan como archivo asociado y campo del chip. Carga diferida. Tests de capas, aplanado e ida y vuelta por una versión que no lo conoce.
-- **N2b — Anotar imágenes: texto y lápiz.** Svelte + `<canvas>` sin dependencias: herramientas de texto y lápiz con la misma base de N2a. También aplican y se testean deshacer, el aplanado, las capas guardadas en el campo del chip y la ida y vuelta por una versión que no los conoce.
+- **N2b — Anotar imágenes: texto y lápiz.** Svelte + `<canvas>` sin dependencias: herramientas de texto y lápiz con la misma base de las flechas y rectángulos (D27). También aplican y se testean deshacer, el aplanado, las capas guardadas en el campo del chip y la ida y vuelta por una versión que no los conoce.
 - **N2c — Anotar imágenes: pixelar y recortar.** Ambas reemplazan el original y avisan que los checkpoints anteriores aún lo contienen. Herramientas de pixelar y recortar; lo pesado en `OffscreenCanvas`/worker. También aplican y se testean deshacer, el aplanado, las capas guardadas en el campo del chip y la ida y vuelta por una versión que no los conoce.
 - **N3a — Trailers estructurados en el checkpoint nativo.** `checkpoint_prepared` y el comando de escritorio aceptan trailers estructurados; no cambia `packages/editor`.
 - **N3b — Historial por adjunto.** Editar un adjunto crea su propio checkpoint («Editar imagen #3») con trailer `Asset: <chip id>` (el id, no `assets/NN-…`, que cambia al reordenar). Filtrar por adjunto y restaurar solo esa versión con un commit nuevo, sin mover el texto. Incluye el contrato en `packages/editor/src/host.js` y `apps/desktop/ui/desktopHost.js` y la UI.

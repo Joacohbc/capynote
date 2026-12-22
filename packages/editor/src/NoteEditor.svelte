@@ -72,6 +72,9 @@
   let attachmentUrls = $state({});
   let codecNotices = $state({});
   let bigImages = $state(false);
+  let annotateTools = $state.raw(null);
+  let annotating = $state.raw(null);
+  let annotationBusy = $state(false);
 
   let editorRef = $state(null);
   let pendingResolver = null;
@@ -93,6 +96,7 @@
   let inFlightSave = null;
   let lastHistoryErrorNotice = "";
   let disposed = false;
+  let annotationDirty = false;
 
   const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.capynote$/i, ""));
   const historyAvailable = $derived(host?.features?.history === true && Boolean(host?.history) && !readOnly);
@@ -161,13 +165,22 @@
     };
   }
 
-  function setDirty(value) {
-    const next = Boolean(value);
-    if (dirty === next) return;
-    dirty = next;
+  function updateDirty(change) {
+    const before = isDirty();
+    change();
+    if (isDirty() === before) return;
     try {
-      onDirtyChange(next);
+      onDirtyChange(!before);
     } catch {}
+  }
+
+  function setDirty(value) {
+    updateDirty(() => { dirty = Boolean(value); });
+  }
+
+  /** Drawn but not applied annotations are unsaved work too: closing must ask before losing them. */
+  function setAnnotationDirty(value) {
+    updateDirty(() => { annotationDirty = value; });
   }
 
   function draftsHook() {
@@ -604,6 +617,60 @@
     written.then(() => notice(tr("Imagen copiada")), () => notice(tr("No se pudo copiar la imagen")));
   }
 
+  async function annotate(item) {
+    if (!item || readOnly || annotating || annotationBusy) return;
+    annotationBusy = true;
+    try {
+      annotateTools ??= await import("@/annotate/index.js");
+      const session = await annotateTools.openAnnotation(item, (stagedName) => assetStore.bytesOf(stagedName));
+      if (disposed) return;
+      if (!session) {
+        notice(tr("Esta versión no puede editar las anotaciones de esta imagen"));
+        return;
+      }
+      preview = null;
+      player = null;
+      annotating = session;
+    } catch {
+      notice(tr("No se pudo abrir la imagen"));
+    } finally {
+      annotationBusy = false;
+    }
+  }
+
+  function closeAnnotator() {
+    annotating = null;
+    setAnnotationDirty(false);
+    editorRef?.focusRoot();
+  }
+
+  async function cancelAnnotation() {
+    const discard = !annotationDirty || (await askConfirm({
+      kind: "discardAnnotation",
+      message: tr("¿Descartar las anotaciones?"),
+      action: tr("Descartar"),
+      cancel: tr("Seguir anotando"),
+      danger: true,
+    }));
+    if (discard) closeAnnotator();
+  }
+
+  async function applyAnnotation(layers, changed) {
+    if (!changed) return closeAnnotator();
+    annotationBusy = true;
+    try {
+      const session = annotating;
+      const image = await annotateTools.annotatedImage(session, layers, { stageFile, confirmFile: editorRef.confirmFile });
+      if (disposed || !image) return;
+      if (!editorRef.replaceChipImage(session.item.el, image)) throw new Error("the chip is gone");
+      closeAnnotator();
+    } catch {
+      notice(tr("No se pudieron aplicar las anotaciones"));
+    } finally {
+      annotationBusy = false;
+    }
+  }
+
   function onChipActivate(info) {
     preview = null;
     player = info;
@@ -798,7 +865,7 @@
   }
 
   export function isDirty() {
-    return dirty;
+    return dirty || annotationDirty;
   }
 
   /** Explicitly discards unsaved changes: clears dirty, suppresses the destroy flush and clears the draft. */
@@ -807,6 +874,7 @@
     draftPending = false;
     clearDraftTimer();
     setDirty(false);
+    setAnnotationDirty(false);
     await clearDraftStorage();
   }
 
@@ -996,6 +1064,7 @@
       if (el) editorRef?.openChip(el);
     }}
     onCopyImage={canCopyImage() ? () => copyImage(editorRef?.selectedChip()) : null}
+    onAnnotate={() => annotate(editorRef?.selectedChip())}
     onRemoveChip={() => editorRef?.removeChip()}
     onTableOp={(op) => editorRef?.tableOp(op)}
     onToggleTableWrap={() => editorRef?.toggleTableWrap()}
@@ -1080,7 +1149,7 @@
   {/if}
 
   {#if player}
-    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} notice={playerNotice} onClose={closePlayer} onCopyImage={canCopyImage() ? () => copyImage(player) : null} />
+    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} notice={playerNotice} onClose={closePlayer} onCopyImage={canCopyImage() ? () => copyImage(player) : null} onAnnotate={() => annotate(player)} />
   {/if}
   {#if preview}
     <ChipView
@@ -1091,6 +1160,20 @@
       onCopyImage={canCopyImage() ? () => copyImage(preview) : null}
       onHoverStart={() => editorRef?.holdPreview()}
       onHoverEnd={() => editorRef?.releasePreview()}
+    />
+  {/if}
+
+  {#if annotating}
+    <annotateTools.Annotator
+      image={annotating.image}
+      width={annotating.width}
+      height={annotating.height}
+      layers={annotating.layers}
+      t={tr}
+      busy={annotationBusy}
+      onDirty={setAnnotationDirty}
+      onApply={applyAnnotation}
+      onCancel={cancelAnnotation}
     />
   {/if}
 

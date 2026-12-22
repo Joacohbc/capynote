@@ -25,6 +25,13 @@
   --cn-warning: #e8b964;
   --cn-success: #7fc787;
   --cn-media-bg: #000000;
+  /* Annotation inks are stored in the note as #rrggbb, so they must be opaque sRGB colors. */
+  --cn-ink-red: #e5484d;
+  --cn-ink-yellow: #f5c518;
+  --cn-ink-green: #30a46c;
+  --cn-ink-blue: #3b82f6;
+  --cn-ink-black: #000000;
+  --cn-ink-white: #ffffff;
 
   --cn-radius-card: 8px;
   --cn-radius-ctl: 6px;

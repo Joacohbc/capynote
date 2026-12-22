@@ -6,6 +6,8 @@ Vocabulario propio de capynote. Cada término tiene un único significado y el c
 | --- | --- | --- |
 | Nota | `.capynote` | Zip con texto con formato, adjuntos e historial ([format.md](format.md)). |
 | Bloque | `doc.json` → `blocks[]` | Párrafo, título, lista, check, cita, código, tabla o divisor. No se crean tipos nuevos ([format.md §4](format.md#4-reglas-de-compatibilidad)). |
+| Imagen anotada | `doc.json` → chip con `annotation` | Chip cuya imagen es el PNG aplanado; conserva el original como archivo asociado (`role: "original"`) y las capas en coordenadas del original ([format.md §4](format.md#4-reglas-de-compatibilidad)). |
+| Capa | `annotation.layers[]` | Flecha o rectángulo dibujado sobre el original, con color y grosor. |
 | Run | `children[]` | Tramo de texto con formato, o un chip. |
 | Chip | `{ type: "chip" }` | Referencia a un adjunto dentro del texto: imagen, video, audio y, más adelante, imagen anotada o diagrama. |
 | Archivo asociado | `chip.files` | Archivo que depende de un chip sin ser su imagen visible (original de una anotación, `.excalidraw`, `.md` de Mermaid). Se conserva aunque el chip no se entienda. |
