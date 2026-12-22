@@ -285,6 +285,12 @@ describe("block tools through the controller", () => {
     expect(texts).toEqual(["x\ny", "plano\nlinea", "l1\n\nl2", "a\n", "a\nb", ""]);
   });
 
+  it.each(["x\n", "x\n\n", "\n", "x"])("keeps the last line breaks of a code block when it is opened: %j", (value) => {
+    const harness = createHarness({ blocks: [{ id: "b1", type: "codeblock", children: [text(value)] }] });
+    const [code] = harness.controller.blocks();
+    expect(code.children.map((run) => run.text).join("")).toBe(value);
+  });
+
   it("keeps line breaks when converting a code block to a paragraph", () => {
     const harness = createHarness({
       blocks: [{ id: "b1", type: "codeblock", children: [text("x\ny")] }],

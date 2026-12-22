@@ -22,6 +22,11 @@ export function rawCodeText(el) {
   return read(el).replace(ZWSP, "");
 }
 
+/** Text to put in a PRE: a final newline needs a filler one, which `codeText` takes away. */
+export function rawCode(text) {
+  return text.endsWith("\n") ? `${text}\n` : text;
+}
+
 /** Serialized text of a code block: raw text without one trailing filler newline. */
 export function codeText(el) {
   return rawCodeText(el).replace(/\n$/, "");
@@ -156,7 +161,7 @@ export function renderBlock(doc, block, token) {
     }
     return el;
   }
-  if (block.type === "codeblock") el.textContent = (block.children ?? []).map((r) => (isChip(r) ? "" : r.text)).join("");
+  if (block.type === "codeblock") el.textContent = rawCode((block.children ?? []).map((r) => (isChip(r) ? "" : r.text)).join(""));
   else appendRuns(el, block.children, token);
   ensureCaretSlot(el);
   return el;
