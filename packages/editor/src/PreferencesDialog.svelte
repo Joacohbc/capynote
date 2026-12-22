@@ -26,6 +26,8 @@
   let bodyFont = $state<string | null>(preferences.get("bodyFont"));
   // svelte-ignore state_referenced_locally
   let codeFont = $state<string | null>(preferences.get("codeFont"));
+  // svelte-ignore state_referenced_locally
+  let areAnimationsOn = $state(preferences.get("typingAnimations") !== "off");
   let bodyRow = $state() as ReturnType<typeof FontPreference>;
   let codeRow = $state() as ReturnType<typeof FontPreference>;
   let shortcutsRow = $state() as ReturnType<typeof ShortcutsPreference>;
@@ -52,6 +54,7 @@
       language = preferences.get("language");
       bodyFont = preferences.get("bodyFont");
       codeFont = preferences.get("codeFont");
+      areAnimationsOn = preferences.get("typingAnimations") !== "off";
     });
     dialog?.addEventListener("keydown", onKeyDown);
     dialog?.focus();
@@ -141,6 +144,15 @@
         sample={CODE_SAMPLE}
         onChange={(value) => { void update("codeFont", value); }}
       />
+      <div class="row">
+        <label for="cn-pref-animations">{t("Animaciones al escribir")}</label>
+        <input
+          id="cn-pref-animations"
+          type="checkbox"
+          checked={areAnimationsOn}
+          onchange={(event) => { void update("typingAnimations", event.currentTarget.checked ? null : "off"); }}
+        />
+      </div>
       <datalist id={FONT_LIST_ID}>
         {#each fontNames as name (name)}<option value={name}></option>{/each}
       </datalist>
@@ -218,6 +230,7 @@
     border-radius: var(--cn-radius-ctl);
   }
   .body :global(select:focus-visible) { border-color: var(--cn-accent); outline: none; }
+  input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--cn-accent); }
   .alert { margin: 10px 0 0; color: var(--cn-danger); font-size: 12px; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   button {

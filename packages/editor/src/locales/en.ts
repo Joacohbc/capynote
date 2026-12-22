@@ -22,6 +22,7 @@ export default {
   "Idioma": "Language",
   "Idioma del sistema": "System language",
   "Tipografía del texto": "Text font",
+  "Animaciones al escribir": "Typing animations",
   "Tipografía del código": "Code font",
   "Nombre de la tipografía del texto": "Name of the text font",
   "Nombre de la tipografía del código": "Name of the code font",
