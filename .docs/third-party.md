@@ -291,3 +291,11 @@ Versiones fijadas en `package.json` de la raíz y `pnpm-lock.yaml`; sus transiti
 | `svelte-check` | 4.8.1 | MIT | Tipos de los `.svelte` |
 | `typescript-eslint` | 8.76.0 | MIT | Lint de los `.ts` |
 | `globals` | 17.15.0 | MIT | Listas de globales (`browser`, `es2022`) para la config plana de ESLint |
+
+## 8. Catálogo de sitios de enlaces (N20)
+
+Los trazados de `packages/editor/src/sites.ts` se copiaron sin cambios de los iconos de `simple-icons` 16.41.0 (uno por sitio, 24×24 y un solo `path` de relleno). El paquete no se agrega como dependencia: solo se usó para extraer los trazados. `simple-icons` se distribuye bajo CC0-1.0, pero algunos logos tienen licencia propia en su `data/simple-icons.json`: al agregar un sitio hay que comprobarla. Rust quedó fuera por eso (CC-BY-SA-4.0). Los logotipos siguen siendo marcas registradas de sus respectivos titulares.
+
+| Dependencia | Versión | Licencia | Para qué |
+| --- | --- | --- | --- |
+| `simple-icons` | 16.41.0 | CC0-1.0 | Trazados SVG de los iconos del catálogo de sitios (copia, sin dependencia) |
