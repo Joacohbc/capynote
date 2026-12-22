@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMemoryStorage } from "@/lib/storage.js";
 import { createWebHost } from "@/lib/webHost.js";
 
@@ -285,6 +285,40 @@ describe("WebHost", () => {
     host.system.openUrl("https://example.com");
     expect(calls).toEqual([{ url: "https://example.com", target: "_blank", features: "noopener" }]);
     expect(view.opener).toBeNull();
+  });
+
+  it("writes a pending PNG synchronously and propagates rejections", async () => {
+    const write = vi.fn(async () => {});
+    class ClipboardItem { constructor(items) { this.items = items; } }
+    const { env } = fakeEnv({ navigator: { clipboard: { write } }, ClipboardItem });
+    const host = createWebHost({ env, storage: createMemoryStorage() });
+    expect(host.features.clipboardImageWrite).toBe(true);
+    const pending = Promise.resolve(new Blob(["png"], { type: "image/png" }));
+    const done = host.system.clipboard.writeImage(pending);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write.mock.calls[0][0][0].items).toEqual({ "image/png": pending });
+    await done;
+    await host.system.clipboard.writeImage(new Uint8Array([1, 2]));
+    expect(write.mock.calls[1][0][0].items["image/png"].type).toBe("image/png");
+    write.mockRejectedValueOnce(new Error("denied"));
+    await expect(host.system.clipboard.writeImage(pending)).rejects.toThrow("denied");
+
+    const insecure = createWebHost({
+      env: fakeEnv({ isSecureContext: false, navigator: { clipboard: { write } }, ClipboardItem }).env,
+      storage: createMemoryStorage(),
+    });
+    expect(insecure.features.clipboardImageWrite).toBe(false);
+    await expect(insecure.system.clipboard.writeImage(pending)).rejects.toThrow();
+  });
+
+  it("rejects when clipboard text is denied or unavailable instead of reporting it empty", async () => {
+    const text = (clipboard) => createWebHost({
+      env: fakeEnv({ navigator: clipboard ? { clipboard } : {} }).env,
+      storage: createMemoryStorage(),
+    }).system.clipboard.readText();
+    await expect(text({ readText: async () => "hola" })).resolves.toBe("hola");
+    await expect(text({ readText: async () => { throw new Error("denied"); } })).rejects.toThrow("denied");
+    await expect(text(null)).rejects.toThrow();
   });
 
   it("reads clipboard images only when the capability is enabled", async () => {

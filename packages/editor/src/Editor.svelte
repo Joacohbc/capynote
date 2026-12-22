@@ -5,7 +5,7 @@
   let {
     doc,
     readOnly = false,
-    token = "note",
+    token,
     t,
     limits,
     thresholdWarnings,
@@ -116,6 +116,11 @@
   export function setChipCaption(...args) { controller?.setChipCaption(...args); }
   export function commitCaption() { controller?.commitCaption(); }
   export function removeChip() { controller?.removeChip(); }
+  export function replaceChipImage(...args) { return controller?.replaceChipImage(...args) ?? false; }
+  export function confirmFile(...args) { return controller?.confirmFile(...args) ?? false; }
+  export function selectedChip() { return controller?.selectedChip() ?? null; }
+  export function holdPreview() { controller?.holdPreview(); }
+  export function releasePreview() { controller?.releasePreview(); }
   export function openChip(...args) { return controller?.openChip(...args); }
   export function listAttachments() { return controller?.listAttachments() ?? []; }
   export function togglePasteItem(...args) { controller?.togglePasteItem(...args); }
@@ -140,6 +145,7 @@
     onkeydown={(e) => controller?.onKeyDown(e)}
     onpaste={(e) => controller?.onPaste(e)}
     oncopy={(e) => controller?.onCopy(e)}
+    oncut={(e) => controller?.onCut(e)}
     onmousedown={(e) => controller?.onMouseDown(e)}
     ondblclick={(e) => controller?.onDoubleClick(e)}
     onmouseover={(e) => controller?.onMouseOver(e)}

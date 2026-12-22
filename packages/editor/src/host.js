@@ -67,7 +67,7 @@
 // @property {(options?: Object) => Promise<PickedFile[]|PickedFile|null>} bytes.pickFile Host file picker for media.
 // @property {() => void|Promise<void>} [bytes.openCancelled] Lets the host discard caches or close a session when the open warnings dialog is cancelled.
 // @property {Object} system
-// @property {{readText?: () => Promise<string>, writeText?: (text: string) => Promise<void>, readImage?: () => Promise<ClipboardImage|null>}} [system.clipboard]
+// @property {{readText?: () => Promise<string>, writeText?: (text: string) => Promise<void>, writeImage?: (image: Uint8Array|Blob|Promise<Blob>) => Promise<void>, readImage?: () => Promise<ClipboardImage|null>}} [system.clipboard] `readText` resolves to "" when there is no text and rejects when it cannot be read. `writeImage` takes a PNG, possibly pending, must start inside the click and rejects on failure.
 // @property {(text: string, params?: Object) => string} system.t Translates Spanish source strings (hosts may override).
 // @property {(message: string) => void|Promise<void>} system.notice Shows a short notice.
 // @property {(request: {message: string, detail?: string, action?: string, cancel?: string}) => Promise<boolean>} [system.confirm] Host-native confirmation, used only when features.nativeConfirm is true.
@@ -77,7 +77,7 @@
 // @property {(title: string) => string} [system.defaultFilename] Optional host override for the suggested default `.capynote` filename; falls back to `t("sin-titulo.capynote")`.
 // @property {(markdown: string, assets: Array<{stagedName: string, exportName: string}>) => string} [system.exportSelection] Rewrites the markdown copied from a selection (for example capy asset paths).
 // @property {{write: (snapshot: string|null, assets?: Array<{key: string, name: string, sizeBytes?: number, stagedName?: string, bytes?: Uint8Array}>) => void|Promise<void>, read: () => Promise<string|null>, restoreAsset?: (descriptor: {key: string, name?: string}) => Promise<{stagedName: string, sizeBytes?: number}|string|null>}} [drafts] Draft persistence: write(snapshot, assets) persists referenced host assets before the snapshot on every debounced change and visibility/unload/destroy, write(null) clears the draft after a clean save or discard, read() loads on open and restoreAsset() restages a durable draft asset after a restart.
-// @property {{history: boolean, clipboardImage: boolean, nativeConfirm?: boolean}} features Capabilities; history UI renders only when features.history is true.
+// @property {{history: boolean, clipboardImage: boolean, clipboardImageWrite?: boolean, nativeConfirm?: boolean}} features Capabilities; `clipboardImage` means reading an image and `clipboardImageWrite` copying one; history UI renders only when features.history is true.
 // @property {NoteHostHistory} [history] Required only when features.history is true; never touched otherwise.
 // @property {NoteHostAction[]} [actions] Extra toolbar buttons supplied by the host.
 export {};

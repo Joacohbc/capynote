@@ -52,10 +52,39 @@ function toBytes(value, errorText = "se esperaban bytes del host") {
   throw new Error(errorText);
 }
 
+/** Bytes of a `Uint8Array`, `ArrayBuffer`, `Blob` or a promise of one. */
+async function bytesOf(value) {
+  const data = await value;
+  return toBody(data instanceof Blob ? await data.arrayBuffer() : data);
+}
+
 function toBody(value) {
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
   if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   throw new Error("los binarios deben enviarse como Uint8Array o ArrayBuffer");
+}
+
+const RGBA_HEADER_BYTES = 8;
+
+/** Encodes the `clipboard_read_image` body: width and height (u32 little endian) and RGBA pixels. */
+export async function rgbaToPng(body, doc = globalThis.document) {
+  const header = new DataView(body.buffer, body.byteOffset, body.byteLength);
+  const valid = body.byteLength > RGBA_HEADER_BYTES;
+  const width = valid ? header.getUint32(0, true) : 0;
+  const height = valid ? header.getUint32(4, true) : 0;
+  if (!width || !height || width * height * 4 !== body.byteLength - RGBA_HEADER_BYTES) {
+    throw new Error("la imagen del portapapeles no es válida");
+  }
+  const canvas = doc.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  const pixels = context.createImageData(width, height);
+  pixels.data.set(body.subarray(RGBA_HEADER_BYTES));
+  context.putImageData(pixels, 0, 0);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("no se pudo convertir la imagen del portapapeles");
+  return blob;
 }
 
 function baseName(path) {
@@ -483,15 +512,24 @@ export function createDesktopHost({
   };
 
   const clipboard = {
-    async writeImage(bytes) {
-      await invoke("clipboard_write_image", toBody(bytes));
+    async writeImage(image) {
+      await invoke("clipboard_write_image", await bytesOf(image));
+    },
+    async readImage() {
+      const body = toBytes(await invoke("clipboard_read_image"));
+      if (!body.byteLength) return null;
+      return { blob: await rgbaToPng(body), type: "image/png", name: "clipboard.png" };
+    },
+    async readText() {
+      const text = await invoke("clipboard_read_text");
+      return typeof text === "string" ? text : "";
     },
   };
 
   const bytes = {
     openFile: () => openFile(),
     saveFile: (options) => saveFile(options),
-    stageAsset: ({ name, bytes: data }) => stageAsset(name, data),
+    stageAsset: async ({ name, bytes: data, blob }) => stageAsset(name, await bytesOf(blob ?? data)),
     readAsset: (stagedName) => readAsset(stagedName),
     discardAssets: (names) => discardAssets(names),
     pickFile: (options) => pickMedia(options),
@@ -501,6 +539,8 @@ export function createDesktopHost({
   const system = {
     clipboard: {
       writeImage: (imageBytes) => clipboard.writeImage(imageBytes),
+      readText: () => clipboard.readText(),
+      readImage: () => clipboard.readImage(),
     },
     t: translate,
     get lang() {
@@ -524,7 +564,7 @@ export function createDesktopHost({
     },
     setLocale,
     modKey: platform === "macos" ? "Meta" : "Control",
-    features: { history: true, clipboardImage: true, drafts: true, codecTable: true },
+    features: { history: true, clipboardImage: true, clipboardImageWrite: true, drafts: true, codecTable: true },
     supports: { history: true, clipboardImage: true, pickFile: true },
     actions: [],
     t: translate,

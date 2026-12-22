@@ -4,6 +4,7 @@ import {
   blockElement,
   blockTypeOf,
   blocksFromDom,
+  chipElement,
   codeText,
   ensureCaretSlot,
   removeChipNode,
@@ -36,7 +37,7 @@ const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", 
 
 export function createEditorController({
   root,
-  token = "note",
+  token,
   readOnly: initialReadOnly = false,
   t,
   limits,
@@ -63,7 +64,7 @@ export function createEditorController({
   function execCommand(command, showUi = false, value = null) {
     const doc = root.ownerDocument;
     if (typeof doc.execCommand !== "function") return false;
-    const own = command === "insertText" || command === "insertLineBreak";
+    const own = ["insertText", "insertLineBreak", "delete"].includes(command);
     const previous = ownCommand;
     if (own) ownCommand = true;
     try {
@@ -83,6 +84,7 @@ export function createEditorController({
   let redoDepth = 0;
   let ownCommand = false;
   let pendingThreshold = false;
+  let contentGeneration = 0;
   let active = { type: "paragraph", level: 0, bold: false, italic: false, underline: false, strike: false, code: false, link: false };
   let tableActive = false;
   let tableWrap = "wrap";
@@ -160,6 +162,7 @@ export function createEditorController({
   }
 
   function show(blocksToShow) {
+    contentGeneration += 1;
     renderBlocks(root, blocksToShow, token);
     images.loadImages();
     decorate();
@@ -215,6 +218,7 @@ export function createEditorController({
     changed: (label) => changed(label),
     onNotice,
     insertFragment: (frag) => clipboard.insertFragment(frag),
+    decorate,
     saveRange,
     restoreRange,
   });
@@ -257,6 +261,11 @@ export function createEditorController({
     decorate,
     isPaste,
     readClipboardImage,
+    readText,
+    contentGeneration: () => contentGeneration,
+    afterDelete: () => afterDelete(),
+    saveRange,
+    restoreRange,
     exportSelection,
   });
 
@@ -330,6 +339,7 @@ export function createEditorController({
   }
 
   function apply(entry) {
+    contentGeneration += 1;
     root.innerHTML = entry.html;
     root.focus();
     restoreSelRoot(entry.sel);
@@ -539,6 +549,19 @@ export function createEditorController({
     changed("Quitar imagen");
   }
 
+  /** Points a chip at another image and its associated data, as one undoable step. */
+  function replaceChipImage(img, image) {
+    if (readOnly || !root.contains(img)) return false;
+    record("image");
+    const next = chipElement(root.ownerDocument, { id: img.dataset.nodeId, image: { ...image, caption: img.dataset.caption } }, token);
+    img.replaceWith(next);
+    decorate();
+    images.loadImages();
+    selectChip(next);
+    changed("Anotar imagen");
+    return true;
+  }
+
   async function openChip(img) {
     const info = chipInfo(img, [...root.querySelectorAll(".nchip")].indexOf(img));
     const { url } = await images.urlFor(img.dataset.staged).catch(() => ({ url: null }));
@@ -555,12 +578,32 @@ export function createEditorController({
     get audio() { return t("Audio"); },
   };
 
+  // The preview has a button, so it outlives the chip hover long enough to move the pointer to it.
+  const PREVIEW_GRACE_MS = 150;
+  let previewTimer = 0;
+
+  function holdPreview() {
+    clearTimeout(previewTimer);
+    previewTimer = 0;
+  }
+
+  function releasePreview() {
+    holdPreview();
+    previewTimer = setTimeout(() => onPreview(null), PREVIEW_GRACE_MS);
+  }
+
+  function selectedChip() {
+    if (!chipBar) return null;
+    return chipInfo(chipBar.img, [...root.querySelectorAll(".nchip")].indexOf(chipBar.img));
+  }
+
   async function showPreview(el) {
     const all = [...root.querySelectorAll(".nchip")];
     const info = chipInfo(el, all.indexOf(el));
     const rect = el.getBoundingClientRect();
     const { url } = await images.urlFor(info.staged).catch(() => ({ url: null }));
     if (!url || !el.matches(":hover")) return;
+    holdPreview();
     const width = info.media === "audio" ? 300 : 420;
     const left = Math.max(8, Math.min(view.innerWidth - width - 8, rect.left));
     const below = view.innerHeight - rect.bottom > 320;
@@ -577,7 +620,7 @@ export function createEditorController({
   function onMouseOut(e) {
     handleTableTooltipHover(e);
     const el = e.target.closest?.(".nchip");
-    if (el && !el.contains(e.relatedTarget)) onPreview(null);
+    if (el && !el.contains(e.relatedTarget)) releasePreview();
   }
 
   function listAttachments() {
@@ -693,7 +736,9 @@ export function createEditorController({
       return;
     }
     if (e.inputType === "insertText" && e.data) blockTools.liveMarkdown(e.data);
-    if (e.inputType?.startsWith("delete")) cleanStyleSpans();
+    if (e.inputType?.startsWith("delete")) {
+      afterDelete();
+    }
     changed(e.inputType?.startsWith("delete") ? "Borrar" : "Escribir");
     refreshState();
   }
@@ -701,6 +746,21 @@ export function createEditorController({
   /** WebKit keeps the look of merged blocks with styled spans; doc.json has no place for them. */
   function cleanStyleSpans() {
     for (const span of [...root.querySelectorAll("span:not([class]), font")]) unwrap(span);
+  }
+
+  function afterDelete() {
+    cleanStyleSpans();
+    restoreEmptyRoot();
+    if (chipBar && !chipBar.img.isConnected) setChipBar(null);
+  }
+
+  /** Engines may delete the last block; the editor always keeps one to type in. */
+  function restoreEmptyRoot() {
+    if (root.textContent.replace(/\u200b/g, "") || [...root.children].some((el) => el.tagName !== "BR")) return;
+    const p = blockElement(root.ownerDocument, "paragraph");
+    ensureCaretSlot(p);
+    root.replaceChildren(p);
+    placeCaretRoot(p, 0);
   }
 
   function onKeyDown(e) {
@@ -854,6 +914,8 @@ export function createEditorController({
 
   function destroy() {
     stopped = true;
+    holdPreview();
+    contentGeneration += 1;
     root.ownerDocument.removeEventListener("selectionchange", onSelectionChange);
     resizeObserver?.disconnect();
     resizeObserver = null;
@@ -925,6 +987,8 @@ export function createEditorController({
     setChipCaption,
     commitCaption,
     removeChip,
+    replaceChipImage,
+    confirmFile: (name, bytes) => images.confirmFile(name, bytes),
     openChip,
     listAttachments,
     togglePasteItem,
@@ -934,10 +998,14 @@ export function createEditorController({
     onInput,
     onKeyDown,
     onPaste: (e) => clipboard.onPaste(e),
+    onCut: (e) => clipboard.onCut(e),
     onCopy: (e) => clipboard.onCopy(e),
     onMouseDown,
     onMouseOver,
     onMouseOut,
+    holdPreview,
+    releasePreview,
+    selectedChip,
     onClick,
     onDoubleClick: (e) => tables.onTableDoubleClick(e),
     onDrop: (e) => clipboard.onDrop(e),

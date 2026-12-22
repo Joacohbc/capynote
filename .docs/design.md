@@ -14,6 +14,7 @@ Los componentes Svelte y el CSS del editor usan solo variables `--cn-*` con valo
 | Texto | `--cn-fg`, `--cn-fg-muted`, `--cn-fg-faint` | Texto principal, secundario y tenue |
 | Acento y estado | `--cn-accent`, `--cn-accent-fg`, `--cn-danger`, `--cn-warning`, `--cn-success` | Enlaces, chips, selección, errores y avisos |
 | Media | `--cn-media-bg` | Fondo de video y audio |
+| Anotación | `--cn-ink-{red,yellow,green,blue,black,white}` | Colores de las anotaciones; se guardan en la nota como `#rrggbb`, así que deben ser opacos |
 | Forma | `--cn-radius-card`, `--cn-radius-ctl`, `--cn-radius-chip`, `--cn-gap`, `--cn-row-h` | Radios, espaciado y altura de fila |
 | Movimiento | `--cn-ease` | Transiciones; vale `0s linear` con `prefers-reduced-motion` |
 | Sombra | `--cn-shadow-pop` | Popovers, diálogos y reproducción |
@@ -26,6 +27,8 @@ Los componentes Svelte y el CSS del editor usan solo variables `--cn-*` con valo
 - El editor vive en `NoteEditor.svelte` (carga, guardado, historial, diálogos y barra de acciones), `Editor.svelte` (contenteditable), `Toolbar.svelte`, `Subbar.svelte`, `ChipView.svelte`, `HistoryPanel.svelte` y `WarningsDialog.svelte`.
 - Los chips muestran su etiqueta traducida (`attr(data-kind)`) y el contador `#N`; los textos pegados plegados usan `attr(data-paste-label)` y `attr(data-lines-label)`, nunca `content` con texto fijo.
 - Las tablas usan `table-resized`, `cells-wrap` y `cells-truncate` con `colgroup`; los anchos ajustados solo viven en la vista hasta que el usuario redimensiona.
+- **Vista previa del chip:** se mantiene 150 ms después de salir del chip para poder llegar a su botón, y recibe el puntero solo cuando tiene «Copiar imagen».
+- **Anotador:** cubre el editor, no la barra del host; los atajos actúan solo sobre la imagen (`Ctrl+S` aplica, `Esc` cancela). Descartar trazos sin aplicar pide confirmación, y también cuentan como cambios sin guardar.
 - **Solo lectura:** el botón de guardar y las acciones de edición quedan deshabilitadas; el documento tiene `contenteditable="false"`; `ChipView` oculta las acciones de edición y muestra «Solo lectura». El botón «Ver imágenes» sigue disponible porque solo cambia la presentación. En solo lectura, un clic normal sobre un enlace `http:`/`https:`/`mailto:` lo abre; en edición se abre con Ctrl/Cmd+clic y el clic normal solo mueve el cursor o la selección. Los enlaces con otros esquemas no se renderizan como `<a>` y conservan el texto.
 - **Avisos:** `WarningsDialog` es un diálogo modal con detalle y dos acciones (cancelar/continuar o abrir igual). No tiene casilla ni opción para silenciar avisos; cada cruce de umbral o aviso de apertura se confirma de nuevo. La UI de escritorio usa una confirmación propia con botón destructivo rojo (`Descartar`, color `--cn-danger`) antes de descartar cambios sin guardar en nueva nota, abrir (diálogo u `open-file`) o cerrar la ventana.
 - **Accesibilidad:** los botones llevan `title` o `aria-label` traducidos, las tablas exponen el separador de columna con `role="separator"` y los diálogos usan `role="alertdialog"` y `aria-modal="true"`; la confirmación de descarte de escritorio también expone `role="alertdialog"` y foco inicial en cancelar.

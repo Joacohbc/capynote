@@ -463,6 +463,80 @@ pub async fn clipboard_write_image(
 }
 
 #[tauri::command]
+pub async fn clipboard_read_text(
+    app: tauri::AppHandle,
+    state: SharedState<'_>,
+) -> Result<String, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = clipboard_text(app.clipboard().read_text().map_err(|error| error.to_string()))?;
+        state.ensure_clipboard_memory((text.len() as u64).saturating_mul(CLIPBOARD_TEXT_COPIES))?;
+        Ok(text)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Text crosses to the webview as JSON and becomes UTF-16 and DOM nodes.
+const CLIPBOARD_TEXT_COPIES: u64 = 8;
+/// Pixels are copied into the response body, the webview and a canvas before becoming a PNG.
+const CLIPBOARD_IMAGE_COPIES: u64 = 4;
+
+/// Returns width and height (u32 little endian) followed by RGBA pixels, or an empty body when
+/// the clipboard has no image.
+#[tauri::command]
+pub async fn clipboard_read_image(
+    app: tauri::AppHandle,
+    state: SharedState<'_>,
+) -> Result<Response, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let image = match app.clipboard().read_image().map_err(|error| error.to_string()) {
+            Ok(image) => image,
+            Err(error) if clipboard_lacks_format(&error) => return Ok(Response::new(Vec::new())),
+            Err(error) => {
+                return Err(format!("no se pudo leer la imagen del portapapeles: {error}"))
+            }
+        };
+        let size = image.rgba().len() as u64;
+        state.ensure_clipboard_memory(size.saturating_mul(CLIPBOARD_IMAGE_COPIES))?;
+        rgba_body(image.width(), image.height(), image.rgba()).map(Response::new)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn rgba_body(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    let expected = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(4));
+    if width == 0 || height == 0 || expected != Some(rgba.len() as u64) {
+        return Err("la imagen del portapapeles no es válida".into());
+    }
+    let mut body = Vec::with_capacity(8 + rgba.len());
+    body.extend_from_slice(&width.to_le_bytes());
+    body.extend_from_slice(&height.to_le_bytes());
+    body.extend_from_slice(rgba);
+    Ok(body)
+}
+
+/// An empty clipboard or one without the requested kind of content is not a failure. The plugin
+/// flattens `arboard` errors to strings, so that case can only be told apart by its message.
+fn clipboard_lacks_format(error: &str) -> bool {
+    error.contains("not available in the requested format")
+}
+
+fn clipboard_text(read: Result<String, String>) -> Result<String, String> {
+    match read {
+        Err(error) if clipboard_lacks_format(&error) => Ok(String::new()),
+        Err(error) => Err(format!("no se pudo leer el texto del portapapeles: {error}")),
+        Ok(text) => Ok(text),
+    }
+}
+
+#[tauri::command]
 pub fn take_pending_open(state: SharedState<'_>) -> Vec<String> {
     state.take_pending_open()
 }
@@ -510,6 +584,27 @@ pub fn initial_open_paths(args: impl Iterator<Item = String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipboard_image_body_has_a_header_and_rejects_mismatched_sizes() {
+        let body = rgba_body(2, 1, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        assert_eq!(body[..8], [2, 0, 0, 0, 1, 0, 0, 0]);
+        assert_eq!(body[8..], [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert!(rgba_body(2, 2, &[0; 8]).is_err());
+        assert!(rgba_body(0, 0, &[]).is_err());
+        assert!(rgba_body(u32::MAX, u32::MAX, &[0; 8]).is_err());
+    }
+
+    #[test]
+    fn clipboard_without_text_is_empty_and_other_failures_are_errors() {
+        let missing = "The clipboard contents were not available in the requested format or the clipboard is empty.";
+        assert_eq!(clipboard_text(Err(missing.into())), Ok(String::new()));
+        assert_eq!(clipboard_text(Ok("hola".into())), Ok("hola".into()));
+        assert_eq!(
+            clipboard_text(Err("occupied".into())),
+            Err("no se pudo leer el texto del portapapeles: occupied".into())
+        );
+    }
 
     #[test]
     fn open_url_only_allows_web_and_mail_schemes() {

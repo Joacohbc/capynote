@@ -1,6 +1,6 @@
 // Lightweight Node/happy-dom harness for the built single-file app (apps/web/dist/capynote.html).
-// It parses the artifact, evaluates the inline module script (replacing import.meta.url that the
-// single build no longer uses for the embedded WASM), clicks the new-note button and returns typed DOM.
+// It parses the artifact, evaluates the inline module script (replacing import.meta, which only
+// exists in modules and the single build never reaches), clicks the new-note button and returns typed DOM.
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -36,7 +36,7 @@ export async function openCapynoteHtml() {
   const html = readFileSync(htmlPath, "utf8");
   const scriptMatch = /<script type="module">([\s\S]*?)<\/script>/.exec(html);
   if (!scriptMatch) throw new Error("capynote.html has no inline module script");
-  const script = scriptMatch[1].replaceAll("import.meta.url", JSON.stringify("http://localhost/capynote.html"));
+  const script = scriptMatch[1].replaceAll("import.meta", `({ url: "http://localhost/capynote.html" })`);
 
   const { Window } = await loadHappyDom();
   const window = new Window({

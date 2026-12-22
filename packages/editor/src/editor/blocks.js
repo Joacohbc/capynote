@@ -7,6 +7,7 @@ import {
   codeText,
   ensureCaretSlot,
   isEmptyBlock,
+  isChipNode,
   LIST_TYPES,
   rawCodeText,
   removeChipNode,
@@ -168,7 +169,10 @@ export function createBlockTools({
     const range = sel.getRangeAt(0);
     // A cross-block deletion moves the range up to the root, so keep the original start.
     const { startContainer, startOffset } = range;
+    const startBlock = topOf(root, startContainer);
+    const endBlock = topOf(root, range.endContainer);
     range.deleteContents();
+    if (startBlock && endBlock && startBlock !== endBlock && endBlock.tagName !== "TABLE" && isEmptyBlock(endBlock)) endBlock.remove();
     const caret = root.ownerDocument.createRange();
     caret.setStart(startContainer, startOffset);
     caret.collapse(true);
@@ -260,6 +264,27 @@ export function createBlockTools({
     ensureCaretSlot(block);
     changed("Borrar");
     return true;
+  }
+
+  /** Deletes the selection after a cut. Engines merge blocks well but handle chips poorly. */
+  function cutSelection() {
+    const sel = selection();
+    const range = sel.getRangeAt(0);
+    const block = topOf(root, range.startContainer);
+    const start = range.startContainer;
+    const chip = start === range.endContainer && range.endOffset - range.startOffset === 1
+      ? start.childNodes?.[range.startOffset]
+      : null;
+    const slot = (start.nodeType === 1 ? start : start.parentElement).closest("td") ?? block;
+    if (block && isChipNode(chip)) {
+      const caret = removeChipNode(chip, slot);
+      placeCaretRoot(caret.node, caret.offset);
+    } else if (block && block === topOf(root, range.endContainer) && range.cloneContents().querySelector(".nchip")) {
+      collapseSelection(sel);
+      ensureCaretSlot(slot);
+    } else if (!execCommand("delete")) {
+      collapseSelection(sel);
+    }
   }
 
   function deleteAdjacentChip(e, block, sel, dir) {
@@ -462,6 +487,7 @@ export function createBlockTools({
     enter,
     insertCodeText,
     collapseSelection,
+    cutSelection,
     backspace,
     forwardDelete,
     tab,

@@ -124,7 +124,8 @@ export default defineConfig(({ mode }) => {
           target: "es2022",
           outDir: "dist/.single",
           emptyOutDir: true,
-          rollupOptions: { input: fromRoot("./index.html") },
+          // One file cannot fetch chunks, so code loaded on demand elsewhere is inlined here.
+          rolldownOptions: { input: fromRoot("./index.html"), output: { codeSplitting: false } },
         }
       : {
           target: "es2022",

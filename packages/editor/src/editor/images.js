@@ -17,6 +17,7 @@ export function createImageTools({
   changed,
   onNotice,
   insertFragment,
+  decorate,
   saveRange,
   restoreRange,
 }) {
@@ -101,18 +102,19 @@ export function createImageTools({
       frag.append(chipElement(root.ownerDocument, chip, token));
     }
     insertFragment(frag);
+    decorate();
     loadImages();
     changed(staged.every((s) => mediaOf(s.assetName) === "image") ? "Imagen" : "Adjunto");
     return true;
   }
 
-  function stagedFileWarnings(files) {
+  function stagedFileWarnings(files, added = files.length) {
     const count = root.querySelectorAll(".nchip").length;
     const beforeBytes = currentAssetBytes();
     const total = files.reduce((n, f) => n + (Number(f.bytes) || 0), 0);
     return thresholdWarnings(
       { attachments: count, totalBytes: beforeBytes },
-      { attachments: count + files.length, files, totalBytes: beforeBytes + total },
+      { attachments: count + added, files, totalBytes: beforeBytes + total },
     );
   }
 
@@ -182,7 +184,13 @@ export function createImageTools({
     imageUrls.clear();
   }
 
+  /** Threshold warnings for a file that replaces the image of an existing chip. */
+  function confirmFile(name, bytes) {
+    return confirmThresholds(stagedFileWarnings([{ name, bytes }], 0));
+  }
+
   return {
+    confirmFile,
     urlFor,
     loadImages,
     insertImages,

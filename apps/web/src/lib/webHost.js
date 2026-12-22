@@ -102,14 +102,17 @@ export function createWebHost({
     return null;
   }
 
+  // `write` must be called before any await: browsers tie it to the user's click.
+  function clipboardWriteImage(image) {
+    if (!capabilities.clipboardImageWrite) return Promise.reject(new Error("clipboard images are unavailable"));
+    const data = image instanceof Uint8Array ? new Blob([image], { type: "image/png" }) : image;
+    return env.navigator.clipboard.write([new env.ClipboardItem({ "image/png": data })]);
+  }
+
   async function readClipboardText() {
     const clipboard = env.navigator?.clipboard;
-    if (!clipboard?.readText) return "";
-    try {
-      return await clipboard.readText();
-    } catch {
-      return "";
-    }
+    if (!clipboard?.readText) throw new Error("clipboard text is unavailable");
+    return clipboard.readText();
   }
 
   async function writeClipboardText(text) {
@@ -206,6 +209,7 @@ export function createWebHost({
         readText: readClipboardText,
         writeText: writeClipboardText,
         readImage: clipboardReadImage,
+        writeImage: clipboardWriteImage,
       },
       t: (text, params) => t(text, params),
       lang: getLang(),
@@ -229,6 +233,7 @@ export function createWebHost({
     features: {
       history: false,
       clipboardImage: capabilities.clipboardImage,
+      clipboardImageWrite: capabilities.clipboardImageWrite,
       nativeConfirm: false,
     },
     async dispose() {

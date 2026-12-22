@@ -89,6 +89,32 @@ function spyCore(overrides = {}) {
 }
 
 describe("NoteEditor with a memory NoteHost", () => {
+  it("pastes clipboard text literally with Ctrl/Cmd+Shift+V (T2)", async () => {
+    const host = createMemoryHost({ clipboardText: "uno\n**dos**" });
+    const { target } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    const first = await waitFor(() => doc.querySelector("p"), "initial paragraph");
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    doc.focus();
+    doc.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "V",
+      code: "KeyV",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    }));
+    await waitFor(() => doc.querySelectorAll("p").length === 2, "two pasted paragraphs");
+    const paragraphs = [...doc.querySelectorAll("p")];
+    expect(paragraphs.map((p) => p.textContent)).toEqual(["uno", "**dos**"]);
+    expect(doc.querySelector("strong")).toBeNull();
+  });
+
   it("opens a fixture, edits, and saves with sourceVersion and the opaque history bundle", async () => {
     const file = fixtureFile("v3-history");
     const originalBundle = new Uint8Array(readFileSync(join(fixturesDir, "v3-history", "files/history.bundle")));
@@ -301,6 +327,166 @@ describe("NoteEditor with a memory NoteHost", () => {
     [...again.querySelectorAll("button")].find((b) => b.textContent === "Continuar").click();
     await waitFor(() => target.querySelectorAll(".doc .nchip").length === 1, "inserted chip");
     expect(host.calls.staged).toHaveLength(2);
+  });
+
+  describe("copy image", () => {
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const copyButtons = (node) => [...node.querySelectorAll("button")].filter((b) => b.textContent === "Copiar imagen");
+
+    async function withChip({ name = "foto.png", ...options } = {}) {
+      const host = createMemoryHost({ file: fixtureFile("v3-text"), features: { clipboardImageWrite: true }, ...options });
+      host.queuePick([{ name, bytes: PNG }]);
+      const { target } = mountEditor(host);
+      await waitFor(() => target.querySelector(".doc"), "editor");
+      target.querySelector('button[title="Insertar imagen (también pegar o arrastrar)"]').click();
+      const chip = await waitFor(() => target.querySelector(".doc .nchip"), "chip");
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }));
+      await waitFor(() => target.querySelector(".subbar"), "subbar");
+      return { host, target, chip };
+    }
+
+    it("hands the host a pending PNG inside the click and reports the result", async () => {
+      const { host, target, chip } = await withChip();
+      expect(chip.dataset.kind).toBe("Imagen");
+      const [button] = copyButtons(target.querySelector(".subbar"));
+      button.click();
+      expect(host.calls.images).toHaveLength(1);
+      expect(host.calls.images[0]).toBeInstanceOf(Promise);
+      const blob = await host.calls.images[0];
+      expect(blob.type).toBe("image/png");
+      expect(new Uint8Array(await blob.arrayBuffer())).toEqual(PNG);
+      await waitFor(() => host.calls.notices.includes("Imagen copiada"), "copied notice");
+    });
+
+    it("reports a failed copy", async () => {
+      const { host, target } = await withChip({ writeImageError: new Error("denied") });
+      copyButtons(target.querySelector(".subbar"))[0].click();
+      await waitFor(() => host.calls.notices.includes("No se pudo copiar la imagen"), "failure notice");
+      expect(host.calls.notices).not.toContain("Imagen copiada");
+    });
+
+    it("offers the button in the viewer too", async () => {
+      const { host, target, chip } = await withChip();
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 2 }));
+      const player = await waitFor(() => target.querySelector(".player"), "viewer");
+      copyButtons(player)[0].click();
+      expect(host.calls.images).toHaveLength(1);
+    });
+
+    it("hides the button without the capability and for video", async () => {
+      const unavailable = await withChip({ features: { clipboardImageWrite: false } });
+      expect(copyButtons(unavailable.target)).toHaveLength(0);
+      const video = await withChip({ name: "clip.mp4" });
+      expect(copyButtons(video.target)).toHaveLength(0);
+    });
+
+    it("shows it in the preview for images, also in read-only, and keeps the pointer area reachable", async () => {
+      for (const [media, count] of [["image", 1], ["video", 0], ["audio", 0]]) {
+        for (const mode of ["preview", "player"]) {
+          const target = document.createElement("div");
+          document.body.appendChild(target);
+          const component = mount(ChipView, {
+            target,
+            props: { mode, item: { n: 1, media, name: "a", size: 1, files: [], top: 1 }, url: "blob:x", readOnly: true, t, onCopyImage: () => {} },
+          });
+          mounted.push({ component, target });
+          await tick();
+          expect(copyButtons(target)).toHaveLength(count);
+          if (mode === "preview") expect(target.querySelector(".preview").classList.contains("interactive")).toBe(count === 1);
+        }
+      }
+    });
+  });
+
+  describe("annotate image", () => {
+    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent === label);
+    const pointer = (node, type, clientX, clientY) => node.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY }));
+
+    async function openAnnotator() {
+      vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function load() { queueMicrotask(() => this.onload?.()); });
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({ fillStyle: "#ff0000" }, { get: (o, k) => o[k] ?? (() => {}), set: () => true }));
+      vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((resolve) => resolve(new Blob(["flat"])));
+      vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 640, height: 400 });
+      HTMLCanvasElement.prototype.setPointerCapture ??= () => {};
+      const host = createMemoryHost({ file: fixtureFile("v3-text") });
+      host.queuePick([{ name: "foto.jpg", bytes: new Uint8Array([1, 2, 3]) }]);
+      const dirty = [];
+      const { target, component } = mountEditor(host, { onDirtyChange: (value) => dirty.push(value) });
+      await waitFor(() => target.querySelector(".doc"), "editor");
+      target.querySelector('button[title="Insertar imagen (también pegar o arrastrar)"]').click();
+      const chip = await waitFor(() => target.querySelector(".doc .nchip"), "chip");
+      await component.saveNow();
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }));
+      button(await waitFor(() => target.querySelector(".subbar"), "subbar"), "Anotar").click();
+      const annotator = await waitFor(() => target.querySelector(".annotator"), "annotator");
+      const draw = () => {
+        const canvas = annotator.querySelector("canvas");
+        pointer(canvas, "pointerdown", 10, 10);
+        pointer(canvas, "pointermove", 90, 60);
+        pointer(canvas, "pointerup", 90, 60);
+      };
+      return { host, target, component, annotator, draw, dirty, chip };
+    }
+    afterEach(() => vi.restoreAllMocks());
+
+    it("replaces the chip image in one undoable step", async () => {
+      const { target, annotator, draw, chip } = await openAnnotator();
+      draw();
+      await tick();
+      button(annotator, "Aplicar").click();
+      // happy-dom never detaches a component that is alone in an {#if}, so closing is checked by its effects.
+      await waitFor(() => target.querySelector(".doc .nchip").dataset.asset === "foto.png", "annotated chip");
+      const next = target.querySelector(".doc .nchip");
+      expect(next.dataset.nodeId).toBe(chip.dataset.nodeId);
+      expect(next.dataset.asset).toBe("foto.png");
+      expect(JSON.parse(next.dataset.files)).toMatchObject([{ assetName: "foto.jpg", role: "original" }]);
+      expect(JSON.parse(next.dataset.extra).annotation.layers).toMatchObject([{ type: "arrow", x1: 10, y1: 10, x2: 90, y2: 60 }]);
+      target.querySelector('button[title="Deshacer (Ctrl+Z)"]').click();
+      await waitFor(() => target.querySelector(".doc .nchip").dataset.asset === "foto.jpg", "restored image");
+    });
+
+    it("counts drawn annotations as unsaved work and asks before discarding them", async () => {
+      const { target, component, annotator, draw, dirty } = await openAnnotator();
+      dirty.length = 0;
+      draw();
+      await tick();
+      expect([component.isDirty(), dirty]).toEqual([true, [true]]);
+      annotator.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      button(await waitFor(() => target.querySelector('[role="alertdialog"]'), "confirmation"), "Seguir anotando").click();
+      await tick();
+      expect(target.querySelector(".annotator")).toBeTruthy();
+      button(annotator, "Cancelar").click();
+      button(await waitFor(() => target.querySelector('[role="alertdialog"]'), "confirmation"), "Descartar").click();
+      await waitFor(() => !component.isDirty(), "discarded annotations");
+      expect(dirty).toEqual([true, false]);
+      expect(target.querySelector(".doc .nchip").dataset.asset).toBe("foto.jpg");
+    });
+  });
+
+  it("keeps an attachment readable when it is cut, saved without it and pasted back", async () => {
+    const host = createMemoryHost({ file: fixtureFile("v3-images") });
+    const { component, target } = mountEditor(host);
+    const chip = await waitFor(() => target.querySelector(".doc .nchip"), "chip");
+    const names = async () => (await coreOpen(host.calls.saves.at(-1).bytes)).assets.map((asset) => asset.name);
+    const block = chip.parentNode;
+    const index = [...block.childNodes].indexOf(chip);
+    window.getSelection().setBaseAndExtent(block, index, block, index + 1);
+    const store = {};
+    const event = (type) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      clipboardData: { items: [], files: [], getData: (key) => store[key] ?? "", setData: (key, value) => { store[key] = value; } },
+    });
+    const doc = target.querySelector(".doc");
+    doc.dispatchEvent(event("cut"));
+    await waitFor(() => target.querySelectorAll(".doc .nchip").length === 1, "cut chip");
+    await component.saveNow();
+    expect(await names()).toEqual(["01-diagrama.jpg"]);
+    window.getSelection().collapse(block, block.childNodes.length);
+    doc.dispatchEvent(event("paste"));
+    await waitFor(() => target.querySelectorAll(".doc .nchip").length === 2, "pasted chip");
+    await component.saveNow();
+    expect(await names()).toEqual(["01-diagrama.jpg", "02-foto.png"]);
+    expect(store["text/html"]).not.toContain('data-token="note"');
+    expect(Buffer.from(host.calls.saves.at(-1).bytes).includes(target.querySelector(".doc").dataset.noteToken)).toBe(false);
   });
 
   it("shows read-only state in ChipView without edit controls", async () => {

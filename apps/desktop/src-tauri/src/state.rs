@@ -269,6 +269,11 @@ impl AppState {
         fs::read(&target).map_err(|error| format!("no se puede leer {}: {error}", target.display()))
     }
 
+    pub fn ensure_clipboard_memory(&self, needed: u64) -> Result<(), String> {
+        self.ensure_memory(needed)
+            .map_err(|_| "no hay memoria libre suficiente para pegar el portapapeles".to_string())
+    }
+
     pub fn push_pending_open(&self, path: String) {
         if let Ok(mut pending) = self.pending_open.lock() {
             pending.push(path);
@@ -1416,6 +1421,11 @@ mod tests {
             .open_document(fixture_path.to_str().unwrap())
             .unwrap_err();
         assert!(error.contains("memoria"), "{error}");
+        assert!(state.ensure_clipboard_memory(16).is_ok());
+        assert_eq!(
+            state.ensure_clipboard_memory(needed_memory),
+            Err("no hay memoria libre suficiente para pegar el portapapeles".into())
+        );
 
         let low_disk = |_path: &Path| Ok((1024 * 1024 * 1024 * 1024, 512 * 1024 * 1024));
         let memory = || Ok((16 * 1024 * 1024 * 1024, 12 * 1024 * 1024 * 1024));
