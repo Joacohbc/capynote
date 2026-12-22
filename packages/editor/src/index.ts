@@ -11,7 +11,7 @@ export { createPreferences, followLanguage } from "@/preferences.ts";
 export { createShortcuts, menuAccelerators } from "@/shortcuts.ts";
 export { followFonts } from "@/fonts.ts";
 export { followTheme } from "@/themes.ts";
-export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.js";
+export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.ts";
 export {
   hydrateDocJson,
   serializeDocJson,
