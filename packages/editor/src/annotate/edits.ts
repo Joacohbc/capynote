@@ -1,11 +1,22 @@
-// Edits that change the original itself: pixelating, cropping and adding space. They exist only while annotating;
-// applying them replaces the original, so what they hide cannot be recovered from the chip.
-import { layerBounds, moveLayer } from "@/annotate/layers.ts";
+// Edits of the image itself: pixelating, cropping and adding space. A chip keeps them next to its
+// original, so they can be undone later, unless the user asks to discard what they hide.
+import { EDITED_VERSION, HEX_COLOR, layerBounds, moveLayer } from "@/annotate/layers.ts";
 import type { Layer, Point } from "@/annotate/layers.ts";
+import type { Fields } from "@/model.ts";
+
+interface EditedState {
+  layers: Layer[];
+  edits: ImageEdit[];
+}
 
 const MIN_SIDE = 4;
 const MAX_EXPANDED_SIDE = 8192;
 const MAX_EXPANDED_AREA = MAX_EXPANDED_SIDE ** 2;
+const MAX_ORIGINAL_SIDE = 65_535;
+const MAX_ORIGINAL_AREA = 2 ** 28;
+/** Pixels drawn by all the edits together, so a note cannot freeze the annotator when it opens. */
+const MAX_WORK = 2 ** 30;
+const MAX_EDITS = 200;
 
 export type Side = "left" | "top" | "right" | "bottom";
 
@@ -42,6 +53,61 @@ interface ExpandEdit {
 }
 
 export type ImageEdit = CropEdit | PixelateEdit | ExpandEdit;
+
+/** State without the last image edit, with the layers back over the same content. */
+export function withoutLastEdit(state: EditedState): EditedState {
+  const { layers, edits } = state;
+  const last = edits.at(-1);
+  if (!last) return state;
+  const remaining = edits.slice(0, -1);
+  if (last.type === "pixelate") return { layers, edits: remaining };
+  const [dx, dy] = last.type === "crop" ? [last.x, last.y] : [-last.left, -last.top];
+  return { layers: layers.map((layer) => moveLayer(layer, dx, dy)), edits: remaining };
+}
+
+type Size = Pick<BaseImage, "width" | "height">;
+
+const isWhole = (value: unknown, min: number): value is number => Number.isSafeInteger(value) && (value as number) >= min;
+
+function isInside({ x, y, w, h }: Fields, { width, height }: Size): boolean {
+  return isWhole(x, 0) && isWhole(y, 0) && isWhole(w, 1) && isWhole(h, 1) && x + w <= width && y + h <= height;
+}
+
+function expandedSize({ left, top, right, bottom, color }: Fields, { width, height }: Size): Size | null {
+  if (![left, top, right, bottom].every((side) => isWhole(side, 0))) return null;
+  if (color !== null && !(typeof color === "string" && HEX_COLOR.test(color))) return null;
+  const size = { width: width + (left as number) + (right as number), height: height + (top as number) + (bottom as number) };
+  const isTooLong = (size.width > width && size.width > MAX_EXPANDED_SIDE) || (size.height > height && size.height > MAX_EXPANDED_SIDE);
+  return isTooLong || size.width * size.height > MAX_EXPANDED_AREA ? null : size;
+}
+
+/** Size of the image after an edit read from a note, or null when the edit is not valid for it. */
+function sizeAfter(edit: Fields | null, size: Size): Size | null {
+  switch (edit?.type) {
+    case "crop": return isInside(edit, size) ? { width: edit.w as number, height: edit.h as number } : null;
+    case "pixelate": return isInside(edit, size) && isWhole(edit.block, 1) ? size : null;
+    case "expand": return expandedSize(edit, size);
+    default: return null;
+  }
+}
+
+/** Edits this version can repeat over the original, or null when it would show something else. */
+export function editableEdits(annotation: unknown): ImageEdit[] | null {
+  const { version, width, height, edits } = (annotation ?? {}) as Fields;
+  if (version !== EDITED_VERSION) return [];
+  if (!isWhole(width, 1) || !isWhole(height, 1) || Math.max(width, height) > MAX_ORIGINAL_SIDE || width * height > MAX_ORIGINAL_AREA) return null;
+  if (!Array.isArray(edits) || edits.length > MAX_EDITS) return null;
+  let size: Size | null = { width, height };
+  let work = 0;
+  for (const edit of edits as (Fields | null)[]) {
+    size = sizeAfter(edit, size);
+    if (!size) return null;
+    const drawn = edit?.type === "pixelate" ? { width: edit.w as number, height: edit.h as number } : size;
+    work += drawn.width * drawn.height;
+    if (work > MAX_WORK) return null;
+  }
+  return edits as ImageEdit[];
+}
 
 /** Whole-pixel area of a drag inside the image, or null when it is too small to be intentional. */
 export function areaFromDrag(from: Point, to: Point, { width, height }: Pick<BaseImage, "width" | "height">): { x: number; y: number; w: number; h: number } | null {

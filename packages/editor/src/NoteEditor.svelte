@@ -779,9 +779,10 @@
     if (discard) closeAnnotator();
   }
 
-  /** Pixelating and cropping replace the original, but history keeps every earlier version. */
+  /** Discarding the original is irreversible from this image, though history keeps earlier versions. */
   function confirmReplacingOriginal(): Promise<boolean> {
-    const hasCheckpoints = historyAvailable ? (historyStatus?.total as number) > 0 : Boolean(bundle);
+    // A history that could not be read is still saved with the note.
+    const hasCheckpoints = (historyAvailable && (historyStatus?.total ?? 0) > 0) || Boolean(bundle);
     return askConfirm({
       kind: "replaceOriginal",
       message: tr("¿Reemplazar la imagen original?"),
@@ -795,13 +796,13 @@
     });
   }
 
-  async function applyAnnotation(state: AnnotationState, changed: boolean): Promise<void> {
-    if (!changed) return closeAnnotator();
+  async function applyAnnotation(state: AnnotationState, changed: boolean, discardOriginal: boolean): Promise<void> {
+    if (!changed && !discardOriginal) return closeAnnotator();
     annotationBusy = true;
     try {
-      if ((annotateTools as AnnotateModule).hidesContent(state.edits) && !(await confirmReplacingOriginal())) return;
+      if (discardOriginal && !(await confirmReplacingOriginal())) return;
       const session = annotating as AnnotationSession;
-      const image = await (annotateTools as AnnotateModule).annotatedImage(session, state, { stageFile, confirmFiles: (editorRef as EditorInstance).confirmFiles });
+      const image = await (annotateTools as AnnotateModule).annotatedImage(session, { ...state, discardOriginal }, { stageFile, confirmFiles: (editorRef as EditorInstance).confirmFiles });
       if (disposed || !image) return;
       await editAsset(session.item, image, tr("Editar imagen #{n}", { n: session.item.n }));
       if (!disposed) closeAnnotator();
@@ -1579,6 +1580,7 @@
       width={annotating.width}
       height={annotating.height}
       layers={annotating.layers}
+      edits={annotating.edits}
       t={tr}
       {shortcuts}
       busy={annotationBusy}

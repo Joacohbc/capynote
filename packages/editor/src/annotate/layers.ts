@@ -4,6 +4,8 @@ import { isDarkColor } from "@/editor/theme.ts";
 import type { AssociatedFile, Fields } from "@/model.ts";
 
 export const ANNOTATION_VERSION = 1;
+/** With `edits`. A reader that ignored them would show what they hide and misplace the layers. */
+export const EDITED_VERSION = 2;
 export const ORIGINAL_ROLE = "original";
 const MAX_LAYERS = 5000;
 const MAX_COORDINATE = 1e6;
@@ -12,7 +14,7 @@ export const MAX_TEXT_LENGTH = 2000;
 export const TEXT_FONT = "system-ui, sans-serif";
 export const LINE_HEIGHT = 1.2;
 const MAX_NUMBER = 9999;
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 export interface Point {
   x: number;
@@ -98,7 +100,7 @@ const pointCount = (layers: readonly { points?: { length?: number } }[]): number
 export function editableLayers(annotation: unknown): Layer[] | null {
   if (annotation == null) return [];
   const { version, layers } = annotation as Fields;
-  if (version !== ANNOTATION_VERSION || !Array.isArray(layers) || layers.length > MAX_LAYERS) return null;
+  if ((version !== ANNOTATION_VERSION && version !== EDITED_VERSION) || !Array.isArray(layers) || layers.length > MAX_LAYERS) return null;
   if (!(pointCount(layers) <= MAX_POINTS)) return null;
   return layers.every(isKnownLayer) ? layers : null;
 }

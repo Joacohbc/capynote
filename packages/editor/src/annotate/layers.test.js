@@ -17,7 +17,7 @@ describe("editableLayers", () => {
   });
 
   it.each([
-    ["a newer version", { version: 2, layers: [arrow] }],
+    ["a newer version", { version: 3, layers: [arrow] }],
     ["an unknown kind", { version: 1, layers: [arrow, { type: "blur" }] }],
     ["an inherited kind", { version: 1, layers: [{ type: "constructor", ...style }] }],
     ["a non-object layer", { version: 1, layers: ["base", null] }],
