@@ -1,5 +1,18 @@
-<script>
-  let { request = null, t, onConfirm = () => {}, onCancel = () => {} } = $props();
+<script lang="ts">
+  import type { ConfirmRequest, Translate } from "@/host.ts";
+
+  interface WarningRequest extends ConfirmRequest {
+    danger?: boolean;
+  }
+
+  interface Props {
+    request?: WarningRequest | null;
+    t: Translate;
+    onConfirm?: () => void;
+    onCancel?: () => void;
+  }
+
+  let { request = null, t, onConfirm = () => {}, onCancel = () => {} }: Props = $props();
 </script>
 
 {#if request}

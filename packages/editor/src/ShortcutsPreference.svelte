@@ -1,10 +1,23 @@
-<script>
+<script lang="ts">
   import Icon from "@/Icon.svelte";
   import { onMount } from "svelte";
   import { t } from "@/i18n.ts";
   import { SHORTCUTS, bindingOf, checkBinding, isMacPlatform, resolveShortcuts, shortcutLabel } from "@/shortcuts.ts";
+  import type { NoteHostPreferences } from "@/host.ts";
+  import type { ShortcutOverrides } from "@/shortcuts.ts";
 
-  let { preferences, onSaveFailed = () => {} } = $props();
+  interface Props {
+    preferences: NoteHostPreferences;
+    onSaveFailed?: (failed: boolean) => void;
+  }
+
+  interface Alert {
+    id: string;
+    reason: string;
+    by?: string;
+  }
+
+  let { preferences, onSaveFailed = () => {} }: Props = $props();
 
   const GROUPS = ["app", "note", "format", "blocks", "annotator"];
   const SECTIONS = GROUPS.map((group) => ({
@@ -13,9 +26,9 @@
   }));
 
   // svelte-ignore state_referenced_locally
-  let stored = $state.raw(preferences.get("shortcuts"));
-  let recording = $state(null);
-  let alert = $state(null);
+  let stored = $state.raw<unknown>(preferences.get("shortcuts"));
+  let recording = $state<string | null>(null);
+  let alert = $state<Alert | null>(null);
   const resolved = $derived(resolveShortcuts(stored));
 
   function onSubscribe() {
@@ -24,8 +37,8 @@
 
   onMount(() => preferences.subscribe(onSubscribe));
 
-  function keyListener(node, id) {
-    const onKey = (event) => onKeyDown(event, id);
+  function keyListener(node: HTMLElement, id: string) {
+    const onKey = (event: KeyboardEvent) => onKeyDown(event, id);
     const onBlur = () => {
       if (recording === id) cancelRecording();
     };
@@ -44,7 +57,7 @@
     alert = null;
   }
 
-  function groupName(group) {
+  function groupName(group: string) {
     if (group === "app") return t("Aplicación");
     if (group === "note") return t("Nota");
     if (group === "format") return t("Formato");
@@ -53,7 +66,7 @@
     return group;
   }
 
-  function nameOf(id) {
+  function nameOf(id: string) {
     switch (id) {
       case "save": return t("Guardar");
       case "saveAs": return t("Guardar como…");
@@ -102,14 +115,14 @@
     return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
   }
 
-  function sameKeys(left, right) {
+  function sameKeys(left: readonly string[], right: readonly string[]) {
     return left.length === right.length && left.every((key, index) => key === right[index]);
   }
 
   function effectiveOverrides() {
     const source = currentOverrides();
     const current = resolveShortcuts(source);
-    const next = {};
+    const next: Partial<ShortcutOverrides> = {};
     for (const shortcut of SHORTCUTS) {
       if (!Object.prototype.hasOwnProperty.call(source, shortcut.id)) continue;
       const keys = current.keysOf(shortcut.id);
@@ -119,20 +132,20 @@
     return next;
   }
 
-  function matchesDefault(id, value) {
+  function matchesDefault(id: string, value: string) {
     const keys = SHORTCUTS.find((shortcut) => shortcut.id === id)?.keys ?? [];
     if (keys.length === 0) return value === "";
     if (keys.length === 1) return keys[0] === value;
     return false;
   }
 
-  function isOverridden(id) {
+  function isOverridden(id: string) {
     if (!Object.prototype.hasOwnProperty.call(currentOverrides(), id)) return false;
     const keys = SHORTCUTS.find((shortcut) => shortcut.id === id)?.keys ?? [];
     return !sameKeys(resolved.keysOf(id), keys);
   }
 
-  function keyText(id) {
+  function keyText(id: string) {
     if (recording === id) return t("Pulsa la combinación…");
     const keys = resolved.keysOf(id);
     if (!keys.length) return t("Sin atajo");
@@ -140,15 +153,15 @@
     return keys.map((key) => shortcutLabel(key, { isMac })).join(", ");
   }
 
-  function alertText(entry) {
-    if (entry.reason === "taken") return t("Ya la usa «{action}».", { action: nameOf(entry.by) });
+  function alertText(entry: Alert) {
+    if (entry.reason === "taken") return t("Ya la usa «{action}».", { action: nameOf(entry.by as string) });
     if (entry.reason === "reserved") return t("Está reservada por el sistema.");
     if (entry.reason === "modifier") return t("Usa Ctrl o Alt, o una tecla de función.");
     if (entry.reason === "single") return t("Usa una sola letra o número.");
     return "";
   }
 
-  async function saveOverrides(next) {
+  async function saveOverrides(next: Partial<ShortcutOverrides>) {
     const value = Object.keys(next).length ? next : null;
     let failed = false;
     try {
@@ -159,7 +172,7 @@
     onSaveFailed(failed);
   }
 
-  async function commit(id, value) {
+  async function commit(id: string, value: string) {
     recording = null;
     alert = null;
     const next = effectiveOverrides();
@@ -168,7 +181,7 @@
     await saveOverrides(next);
   }
 
-  function startRecording(id, event) {
+  function startRecording(id: string, event: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement }) {
     recording = id;
     alert = null;
     event.currentTarget.focus();
@@ -179,7 +192,7 @@
     alert = null;
   }
 
-  function onKeyDown(event, id) {
+  function onKeyDown(event: KeyboardEvent, id: string) {
     if (recording !== id) return;
     if (event.key === "Tab") {
       cancelRecording();
@@ -211,7 +224,7 @@
     void commit(id, binding);
   }
 
-  async function restore(id) {
+  async function restore(id: string) {
     const shortcut = SHORTCUTS.find((entry) => entry.id === id);
     if (!shortcut) return;
     for (const binding of shortcut.keys) {

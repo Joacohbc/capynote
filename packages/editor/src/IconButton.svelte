@@ -1,8 +1,20 @@
-<script>
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import type { HTMLButtonAttributes } from "svelte/elements";
   import Icon from "@/Icon.svelte";
+  import type { IconName } from "@/icons.ts";
+
+  interface Props extends HTMLButtonAttributes {
+    icon: IconName;
+    label: string;
+    title?: string;
+    on?: boolean;
+    size?: number;
+    children?: Snippet;
+  }
 
   /** `label` names the button; `title` can add its shortcut or explain it. */
-  let { icon, label, title = label, on = undefined, size = 15, children = undefined, ...rest } = $props();
+  let { icon, label, title = label, on = undefined, size = 15, children = undefined, ...rest }: Props = $props();
 </script>
 
 <button type="button" class="icon-button" class:on={on === true} class:wide={Boolean(children)} aria-pressed={on} aria-label={label} {title} {...rest}>

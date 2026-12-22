@@ -1,10 +1,17 @@
-<script>
+<script lang="ts">
   import Icon from "@/Icon.svelte";
   import { hexColor } from "@/annotate/color.ts";
   import { t } from "@/i18n.ts";
   import { THEME_COLORS, activeTheme, customColors, isReadable, themeColors, watchSystemTheme, withColor } from "@/themes.ts";
+  import type { NoteHostPreferences } from "@/host.ts";
+  import type { ThemeColors } from "@/themes.ts";
 
-  let { preferences, onChange } = $props();
+  interface Props {
+    preferences: Pick<NoteHostPreferences, "get">;
+    onChange: (key: "theme" | "themeColors", value: unknown) => void;
+  }
+
+  let { preferences, onChange }: Props = $props();
 
   const theme = $derived.by(() => {
     watchSystemTheme();
@@ -13,16 +20,16 @@
   const custom = $derived(customColors(preferences, theme));
   const colors = $derived(themeColors(theme, custom));
 
-  function nameOf(color) {
+  function nameOf(color: keyof ThemeColors) {
     if (color === "background") return t("Fondo");
     if (color === "text") return t("Texto");
     return t("Acento");
   }
 
-  const setColor = (name, color) => onChange("themeColors", withColor(preferences.get("themeColors"), theme, name, color));
+  const setColor = (name: keyof ThemeColors, color: string | null) => onChange("themeColors", withColor(preferences.get("themeColors"), theme, name, color));
 
   /** A text that is not a color goes back to the current one. */
-  function writeColor(name, input) {
+  function writeColor(name: keyof ThemeColors, input: HTMLInputElement) {
     const color = hexColor(input.value);
     if (color) setColor(name, color);
     else input.value = colors[name];

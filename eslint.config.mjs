@@ -50,6 +50,13 @@ export default [
     rules: TS_RULES,
   },
   {
+    files: ["**/*.svelte"],
+    languageOptions: { parserOptions: { parser: ts.parser } },
+    plugins: { "@typescript-eslint": ts.plugin },
+    // Unknown names stay checked here: the compiler skips the components without `lang="ts"`.
+    rules: { ...TS_RULES, "no-undef": "error" },
+  },
+  {
     files: ["apps/web/e2e/**/*.mjs"],
     languageOptions: {
       ecmaVersion: "latest",

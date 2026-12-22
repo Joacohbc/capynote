@@ -1,7 +1,21 @@
-<script>
+<script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { createEditorController } from "@/editor/controller.ts";
   import { getLang } from "@/i18n.ts";
+  import type { EditorController, EditorControllerOptions } from "@/editor/controller.ts";
+  import type { NoteDoc } from "@/model.ts";
+
+  interface Props extends Pick<EditorControllerOptions,
+    | "token" | "readOnly" | "t" | "limits" | "thresholdWarnings" | "mediaDataFor"
+    | "stageFile" | "pickFiles" | "readClipboardImage" | "readText" | "diagramFrom"
+    | "importExcalidraw" | "onDiagramOpen" | "onChange" | "onNotice" | "onStateChange"
+    | "onChipActivate" | "onPreview" | "onSave" | "openUrl" | "exportSelection" | "shortcuts"
+  > {
+    doc: NoteDoc | null;
+    confirmWarnings: EditorControllerOptions["confirmThresholds"];
+    onDestroying?: ((doc: NoteDoc) => void) | null;
+    bigImages?: boolean;
+  }
 
   let {
     doc,
@@ -30,15 +44,15 @@
     onDestroying = null,
     bigImages = false,
     shortcuts = null,
-  } = $props();
+  }: Props = $props();
 
-  let root = $state();
-  let controller = null;
-  let loadedDoc = null;
+  let root = $state<HTMLElement>();
+  let controller: EditorController | null = null;
+  let loadedDoc: NoteDoc | null = null;
 
   onMount(() => {
     controller = createEditorController({
-      root,
+      root: root as HTMLElement,
       token,
       readOnly,
       t,
@@ -98,48 +112,48 @@
     controller = null;
   });
 
-  export function loadDocument(nextDoc, options = { recordUndo: true }) {
+  export function loadDocument(nextDoc: Parameters<EditorController["load"]>[0], options: Parameters<EditorController["load"]>[1] = { recordUndo: true }) {
     controller?.load(nextDoc, options);
   }
 
-  export function getDoc(...args) { return controller?.getDoc(...args); }
+  export function getDoc(...args: Parameters<EditorController["getDoc"]>) { return controller?.getDoc(...args); }
   export function blocks() { return controller?.blocks() ?? []; }
   export function focus() { controller?.focus(); }
   export function focusFirstBlock() { controller?.focusFirstBlock(); }
   export function focusRoot() { controller?.focusRoot(); }
   export function undo() { controller?.undo(); }
   export function redo() { controller?.redo(); }
-  export function setBlockType(...args) { controller?.setBlockType(...args); }
-  export function indent(...args) { controller?.indent(...args); }
-  export function toggleMark(...args) { controller?.toggleMark(...args); }
+  export function setBlockType(...args: Parameters<EditorController["setBlockType"]>) { controller?.setBlockType(...args); }
+  export function indent(...args: Parameters<EditorController["indent"]>) { controller?.indent(...args); }
+  export function toggleMark(...args: Parameters<EditorController["toggleMark"]>) { controller?.toggleMark(...args); }
   export function clearFormatting() { controller?.clearFormatting(); }
   export function openLinkBar() { controller?.openLinkBar(); }
-  export function setLinkUrl(...args) { controller?.setLinkUrl(...args); }
+  export function setLinkUrl(...args: Parameters<EditorController["setLinkUrl"]>) { controller?.setLinkUrl(...args); }
   export function applyLink() { controller?.applyLink(); }
   export function removeLink() { controller?.removeLink(); }
   export function cancelLinkBar() { controller?.cancelLinkBar(); }
   export function insertTable() { return controller?.insertTable(); }
   export function insertDivider() { return controller?.insertDivider(); }
-  export function tableOp(...args) { return controller?.tableOp(...args); }
+  export function tableOp(...args: Parameters<EditorController["tableOp"]>) { return controller?.tableOp(...args); }
   export function toggleTableWrap() { controller?.toggleTableWrap(); }
   export function focusColumnResize() { return controller?.focusColumnResize(); }
   export function pickImages() { return controller?.pickImages(); }
-  export function stageFiles(...args) { return controller?.stageFiles(...args); }
-  export function insertFiles(files) { return controller?.insertFiles(files); }
-  export function selectChip(...args) { controller?.selectChip(...args); }
-  export function setChipCaption(...args) { controller?.setChipCaption(...args); }
+  export function stageFiles(...args: Parameters<EditorController["stageFiles"]>) { return controller?.stageFiles(...args); }
+  export function insertFiles(files: Parameters<EditorController["insertFiles"]>[0]) { return controller?.insertFiles(files); }
+  export function selectChip(...args: Parameters<EditorController["selectChip"]>) { controller?.selectChip(...args); }
+  export function setChipCaption(...args: Parameters<EditorController["setChipCaption"]>) { controller?.setChipCaption(...args); }
   export function commitCaption() { controller?.commitCaption(); }
   export function removeChip() { controller?.removeChip(); }
-  export function replaceChipImage(...args) { return controller?.replaceChipImage(...args) ?? false; }
+  export function replaceChipImage(...args: Parameters<EditorController["replaceChipImage"]>) { return controller?.replaceChipImage(...args) ?? false; }
   export function beginChipInsertion() { return controller?.beginChipInsertion() ?? null; }
-  export function confirmFiles(...args) { return controller?.confirmFiles(...args) ?? false; }
+  export function confirmFiles(...args: Parameters<EditorController["confirmFiles"]>) { return controller?.confirmFiles(...args) ?? false; }
   export function selectedChip() { return controller?.selectedChip() ?? null; }
   export function holdPreview() { controller?.holdPreview(); }
   export function releasePreview() { controller?.releasePreview(); }
-  export function openChip(...args) { return controller?.openChip(...args); }
+  export function openChip(...args: Parameters<EditorController["openChip"]>) { return controller?.openChip(...args); }
   export function listAttachments() { return controller?.listAttachments() ?? []; }
-  export function togglePasteItem(...args) { controller?.togglePasteItem(...args); }
-  export function revealItem(...args) { controller?.revealItem(...args); }
+  export function togglePasteItem(...args: Parameters<EditorController["togglePasteItem"]>) { controller?.togglePasteItem(...args); }
+  export function revealItem(...args: Parameters<EditorController["revealItem"]>) { controller?.revealItem(...args); }
 </script>
 
 <div class="scroll">
@@ -155,8 +169,8 @@
     tabindex="0"
     aria-multiline="true"
     data-note-token={token}
-    onbeforeinput={(e) => controller?.onBeforeInput(e)}
-    oninput={(e) => controller?.onInput(e)}
+    onbeforeinput={(e) => controller?.onBeforeInput(e as InputEvent)}
+    oninput={(e: Event) => controller?.onInput(e as InputEvent)}
     onkeydown={(e) => controller?.onKeyDown(e)}
     onpaste={(e) => controller?.onPaste(e)}
     oncopy={(e) => controller?.onCopy(e)}

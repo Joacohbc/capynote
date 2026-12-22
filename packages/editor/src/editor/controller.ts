@@ -74,8 +74,8 @@ export interface EditorLinkBar {
 
 export interface EditorChipBar {
   media: string;
-  isDiagram: boolean;
-  isMermaid: boolean;
+  isDiagram?: boolean;
+  isMermaid?: boolean;
   caption: string;
   name: string;
 }

@@ -1,8 +1,31 @@
-<script>
+<script lang="ts">
   import { getLang } from "@/i18n.ts";
   import Icon from "@/Icon.svelte";
   import IconButton from "@/IconButton.svelte";
   import { createShortcuts } from "@/shortcuts.ts";
+  import type { EditorActiveFormat, EditorMark } from "@/editor/controller.ts";
+  import type { TextBlockType } from "@/model.ts";
+  import type { Translate } from "@/host.ts";
+  import type { Shortcuts } from "@/shortcuts.ts";
+
+  interface Props {
+    title?: string;
+    readOnly?: boolean;
+    active?: EditorActiveFormat;
+    bigImages?: boolean;
+    shortcuts?: Shortcuts | null;
+    t: Translate;
+    onTitleInput?: (value: string) => void;
+    onSetBlockType?: (type: TextBlockType, level?: number, toggle?: boolean) => void;
+    onToggleMark?: (mark: EditorMark) => void;
+    onClearFormatting?: () => void;
+    onOpenLinkBar?: () => void;
+    onPickImages?: () => void;
+    onDrawDiagram?: () => void;
+    onToggleBig?: () => void;
+    onInsertTable?: () => void;
+    onInsertDivider?: () => void;
+  }
 
   let {
     title = "",
@@ -21,14 +44,14 @@
     onToggleBig = () => {},
     onInsertTable = () => {},
     onInsertDivider = () => {},
-  } = $props();
+  }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
 
-  const keepSelection = (event) => event.preventDefault();
+  const keepSelection = (event: MouseEvent) => event.preventDefault();
 
-  let fmtEl = $state();
+  let fmtEl = $state<HTMLElement>();
   let fmtCanLeft = $state(false);
   let fmtCanRight = $state(false);
 
@@ -38,13 +61,13 @@
     fmtCanRight = fmtEl.scrollLeft + fmtEl.clientWidth < fmtEl.scrollWidth - 1;
   }
 
-  function scrollFmt(dir) {
+  function scrollFmt(dir: number) {
     if (!fmtEl) return;
     const step = Math.max(120, Math.round(fmtEl.clientWidth * 0.65));
     fmtEl.scrollBy({ left: dir * step, behavior: "smooth" });
   }
 
-  function scrollSideways(e) {
+  function scrollSideways(e: WheelEvent & { currentTarget: EventTarget & HTMLDivElement }) {
     const el = e.currentTarget;
     if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     e.preventDefault();
@@ -68,7 +91,7 @@
   });
 </script>
 
-<div class="toolbar" role="toolbar" onfocusin={(e) => e.target.tagName === "BUTTON" && e.currentTarget.closest(".note-editor")?.querySelector(".doc")?.focus()}>
+<div class="toolbar" role="toolbar" onfocusin={(e) => (e.target as Element).tagName === "BUTTON" && e.currentTarget.closest(".note-editor")?.querySelector<HTMLElement>(".doc")?.focus()}>
   <input
     class="title"
     value={title}
