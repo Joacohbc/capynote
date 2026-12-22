@@ -24,7 +24,7 @@ vi.mock("../pkg/capynote_core_wasm.js", () => ({
   pack: wasm.pack,
 }));
 
-import { assetBytes, bundleBytes, inspect, open, pack, sourceVersion } from "../index.js";
+import { assetBytes, bundleBytes, inspect, open, pack, sourceVersion } from "../index.ts";
 
 beforeEach(() => {
   vi.clearAllMocks();

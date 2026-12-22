@@ -1,5 +1,15 @@
 import svelte from "eslint-plugin-svelte";
 import globals from "globals";
+import ts from "typescript-eslint";
+
+const TS_RULES = {
+  // The compiler already reports unknown names, types included.
+  "no-undef": "off",
+  "no-unused-vars": "off",
+  "@typescript-eslint/no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true }],
+  "@typescript-eslint/no-explicit-any": "error",
+  "@typescript-eslint/ban-ts-comment": "error",
+};
 
 const RULES = {
   "no-undef": "error",
@@ -12,6 +22,7 @@ export default [
       "**/node_modules/**",
       "**/dist/**",
       "**/*.test.js",
+      "**/pkg/**",
       "packages/editor/src/testing/**",
     ],
   },
@@ -31,6 +42,12 @@ export default [
       },
     },
     rules: RULES,
+  },
+  {
+    files: ["**/*.ts"],
+    languageOptions: { parser: ts.parser },
+    plugins: { "@typescript-eslint": ts.plugin },
+    rules: TS_RULES,
   },
   {
     files: ["apps/web/e2e/**/*.mjs"],

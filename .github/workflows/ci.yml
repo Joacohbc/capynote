@@ -124,6 +124,9 @@ jobs:
       - name: Lint frontend
         run: pnpm lint
 
+      - name: Check types
+        run: pnpm typecheck
+
       - name: Check WASM size budget
         run: node bench/wasm-size.mjs
 

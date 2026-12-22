@@ -11,49 +11,52 @@ import initWasm, {
   sourceVersion as wasmSourceVersion,
   thresholdWarnings as wasmThresholdWarnings,
 } from "./pkg/capynote_core_wasm.js";
-import { checkArchiveSize, checkPackInputs } from "./budget.js";
+import { checkArchiveSize, checkPackInputs } from "./budget.ts";
+import type { InitInput, InitOutput } from "./pkg/capynote_core_wasm.js";
+import type { Inspection, Limits, OpenedArchive, PackInput, ThresholdSnapshot, ThresholdWarning } from "./types.ts";
 
-export { checkArchiveSize, checkPackInputs, MEMORY_BUDGET_ERROR, MAX_BUFFER_ERROR } from "./budget.js";
+export type * from "./types.ts";
+export { checkArchiveSize, checkPackInputs, MEMORY_BUDGET_ERROR, MAX_BUFFER_ERROR } from "./budget.ts";
 
-export async function init(moduleOrPath) {
+export async function init(moduleOrPath?: InitInput | Promise<InitInput>): Promise<InitOutput> {
   if (typeof moduleOrPath === "undefined") return initWasm();
   return initWasm({ module_or_path: moduleOrPath });
 }
 
-export function open(bytes) {
+export function open(bytes: Uint8Array): OpenedArchive {
   checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmOpen(bytes);
 }
 
-export function assetBytes(bytes, index) {
+export function assetBytes(bytes: Uint8Array, index: number): Uint8Array {
   checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmAssetBytes(bytes, index);
 }
 
-export function bundleBytes(bytes, index) {
+export function bundleBytes(bytes: Uint8Array, index: number): Uint8Array {
   checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmBundleBytes(bytes, index);
 }
 
-export function inspect(bytes) {
+export function inspect(bytes: Uint8Array): Inspection {
   checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmInspect(bytes);
 }
 
-export function sourceVersion(bytes) {
+export function sourceVersion(bytes: Uint8Array): number {
   checkArchiveSize(bytes?.byteLength ?? 0, wasmLimits());
   return wasmSourceVersion(bytes);
 }
 
-export function limits() {
+export function limits(): Limits {
   return wasmLimits();
 }
 
-export function thresholdWarnings(before, after) {
+export function thresholdWarnings(before: ThresholdSnapshot, after: ThresholdSnapshot): ThresholdWarning[] {
   return wasmThresholdWarnings(JSON.stringify(before), JSON.stringify(after));
 }
 
-export function pack(input, assets = [], bundle) {
+export function pack(input: PackInput, assets: Uint8Array[] = [], bundle?: Uint8Array | null): Uint8Array {
   if (input === null || typeof input !== "object") {
     throw new Error("datos de pack inválidos: se esperaba un objeto");
   }

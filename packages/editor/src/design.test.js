@@ -8,7 +8,7 @@ function sources(dir) {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return sources(path);
-    return /\.(svelte|css|js)$/.test(name) && !name.includes(".test.") && name !== "memoryHost.js" ? [path] : [];
+    return /\.(svelte|css|js|ts)$/.test(name) && !name.includes(".test.") && !name.startsWith("memoryHost.") ? [path] : [];
   });
 }
 
@@ -30,7 +30,7 @@ describe("design and host boundaries", () => {
   it("never imports Tauri, capy, node fs or fetches the network from package sources", () => {
     const forbidden = /\b(?:fetch\(|XMLHttpRequest|WebSocket|localStorage|@tauri-apps\/|node:fs|from\s+["']capy(?:\/|["']))/;
     const offenders = sources(SRC)
-      .filter((file) => !file.endsWith(".test.js"))
+      .filter((file) => !/\.test\.[jt]s$/.test(file))
       .flatMap((file) =>
         readFileSync(file, "utf8")
           .split("\n")

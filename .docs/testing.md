@@ -33,6 +33,7 @@ Todo se compila y prueba dentro del devcontainer; nada se instala en el host. ma
 - Los tests golden usan reloj fijo: nunca comparan contra `Date.now()`.
 - Los fixtures de compatibilidad incluyen una nota con campos y archivos que el código actual no conoce.
 - Los tests de entrada del editor despachan secuencias reales (`beforeinput` cancelable, cambio de DOM e `input` con `inputType`), no un `Event("input")` pelado, y hacen fallar el test ante errores no capturados en listeners.
+- `pnpm typecheck` comprueba los tipos y falla también con avisos. El compilador confía en lo declarado para el WASM, así que `packages/core-wasm/test/types.test.js` compara esos tipos con lo que devuelve el núcleo.
 - `pnpm lint` corre ESLint con config plana en la raíz (`eslint.config.mjs`, `no-undef` y `no-unused-vars` con `globals`) sobre los `.js` no-test y los `.svelte` de `packages/editor/src`, `apps/web/src` y `apps/desktop/ui`, además del control de imports; CI ya lo ejecuta.
 
 ## 3. Fixtures golden de capy

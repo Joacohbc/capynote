@@ -1556,7 +1556,6 @@
     height: 24px;
   }
   .actions-bar button:hover:not(:disabled) { background: var(--cn-bg-hover); color: var(--cn-fg); }
-  .actions-bar button.on { background: var(--cn-bg-selected); color: var(--cn-fg); }
   .actions-bar button:disabled { opacity: 0.4; cursor: default; }
   .saving { font-size: 11px; color: var(--cn-fg-muted); }
   .spacer { flex: 1 1 0; min-width: 0; }

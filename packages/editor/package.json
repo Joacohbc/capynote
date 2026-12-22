@@ -11,7 +11,8 @@
   "scripts": {
     "build": "vite build",
     "test": "vitest run",
-    "lint": "vitest run src/imports.test.js"
+    "lint": "vitest run src/imports.test.js",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",

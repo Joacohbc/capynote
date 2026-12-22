@@ -11,7 +11,7 @@ if (!existsSync(wasmPath)) {
   process.exit(1);
 }
 
-const core = await import("../packages/core-wasm/index.js");
+const core = await import("../packages/core-wasm/index.ts");
 await core.init(readFileSync(wasmPath));
 
 const ATTACHMENT_COUNT = 20;

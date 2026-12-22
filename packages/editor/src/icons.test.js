@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { ICONS } from "@/icons.js";
 
-const sources = import.meta.glob(["/src/**/*.svelte", "/src/**/*.js", "!/src/**/*.test.js"], { query: "?raw", import: "default", eager: true });
+const sources = import.meta.glob(["/src/**/*.svelte", "/src/**/*.{js,ts}", "!/src/**/*.test.*"], { query: "?raw", import: "default", eager: true });
 const markup = Object.entries(sources).filter(([path]) => path.endsWith(".svelte"));
 
 it("only uses icons that exist", () => {

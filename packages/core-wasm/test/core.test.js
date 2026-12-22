@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { assetBytes, bundleBytes, init, inspect, limits, open, pack, sourceVersion, thresholdWarnings } from "../index.js";
+import { assetBytes, bundleBytes, init, inspect, limits, open, pack, sourceVersion, thresholdWarnings } from "../index.ts";
 
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fixturesDir = resolve(packageDir, "../../crates/capynote-core/tests/fixtures");

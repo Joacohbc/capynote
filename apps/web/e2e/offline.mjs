@@ -282,7 +282,7 @@ async function assertClean(cdp, monitor, deadline) {
 
 async function loadCore() {
   if (!corePromise) {
-    const indexPath = join(coreDir, "index.js");
+    const indexPath = join(coreDir, "index.ts");
     const wasmPath = join(coreDir, "pkg/capynote_core_wasm_bg.wasm");
     if (!existsSync(indexPath) || !existsSync(wasmPath)) {
       throw new Error("core-wasm is not built; run pnpm --filter capynote-core-wasm build or pnpm -r build first");
