@@ -580,6 +580,11 @@ pub fn take_pending_open(state: SharedState<'_>) -> Vec<String> {
 }
 
 #[tauri::command]
+pub async fn system_fonts() -> Result<Vec<String>, String> {
+    blocking(|| Ok(crate::fonts::installed_families())).await
+}
+
+#[tauri::command]
 pub fn preferences_read(state: SharedState<'_>) -> Result<Option<String>, String> {
     state.preferences_read()
 }

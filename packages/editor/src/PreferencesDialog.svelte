@@ -3,12 +3,15 @@
   import { keepFocusInside } from "@/focus.js";
   import { LANGUAGES, t } from "@/i18n.js";
   import FontPreference from "@/FontPreference.svelte";
+  import { fontSuggestions } from "@/fonts.js";
   import ShortcutsPreference from "@/ShortcutsPreference.svelte";
   import ThemePreference from "@/ThemePreference.svelte";
 
   const CODE_SAMPLE = 'if (a !== 0) return ["O0", "l1I"];';
 
-  let { preferences, onClose = () => {} } = $props();
+  let { preferences, listFonts = undefined, onClose = () => {} } = $props();
+
+  const FONT_LIST_ID = "cn-pref-font-names";
 
   // svelte-ignore state_referenced_locally
   let language = $state(preferences.get("language"));
@@ -21,6 +24,8 @@
   let shortcutsRow = $state();
   let saveFailed = $state(false);
   let dialog = $state();
+  let fontNames = $state([]);
+  let areFontsRequested = false;
   let opener = null;
   let unsubscribe = () => {};
 
@@ -49,6 +54,17 @@
       if (opener?.isConnected) opener.focus();
     };
   });
+
+  /** Once per dialog: the browser may ask for permission, and a refusal must not ask again. */
+  async function requestFonts() {
+    if (areFontsRequested || !listFonts) return;
+    areFontsRequested = true;
+    try {
+      fontNames = fontSuggestions(await listFonts());
+    } catch {
+      // Without the list, the name can still be written by hand.
+    }
+  }
 
   async function update(key, setting) {
     try {
@@ -102,6 +118,8 @@
         value={bodyFont}
         label={t("Tipografía del texto")}
         nameLabel={t("Nombre de la tipografía del texto")}
+        suggestions={FONT_LIST_ID}
+        onNaming={requestFonts}
         sample={t("El pingüino comió kiwi en Ñandubay. 0123456789")}
         onChange={(value) => { void update("bodyFont", value); }}
       />
@@ -111,9 +129,14 @@
         value={codeFont}
         label={t("Tipografía del código")}
         nameLabel={t("Nombre de la tipografía del código")}
+        suggestions={FONT_LIST_ID}
+        onNaming={requestFonts}
         sample={CODE_SAMPLE}
         onChange={(value) => { void update("codeFont", value); }}
       />
+      <datalist id={FONT_LIST_ID}>
+        {#each fontNames as name (name)}<option value={name}></option>{/each}
+      </datalist>
       <ShortcutsPreference
         bind:this={shortcutsRow}
         {preferences}

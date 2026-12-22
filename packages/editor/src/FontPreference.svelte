@@ -2,7 +2,7 @@
   import { FALLBACKS, fontStack, isBuiltInFont, isFontInstalled, isFontName } from "@/fonts.js";
   import { t } from "@/i18n.js";
 
-  let { preference, value, label, nameLabel, sample, onChange } = $props();
+  let { preference, value, label, nameLabel, sample, suggestions, onNaming, onChange } = $props();
 
   let isNaming = $state(false);
   let isInvalid = $state(false);
@@ -14,7 +14,8 @@
   function choose(option) {
     isInvalid = false;
     isNaming = option === "other";
-    if (!isNaming) onChange(option || null);
+    if (isNaming) onNaming();
+    else onChange(option || null);
   }
 
   function rename(text) {
@@ -49,6 +50,8 @@
       maxlength="80"
       spellcheck="false"
       autocomplete="off"
+      list={suggestions}
+      onfocus={onNaming}
       value={isInstalledName ? value : ""}
       onchange={(event) => rename(event.currentTarget.value)}
     />

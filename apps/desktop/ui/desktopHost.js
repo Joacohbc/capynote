@@ -544,6 +544,7 @@ export function createDesktopHost({
       if (!isAllowedUrl(url)) return;
       await invoke("open_url", { url });
     },
+    listFonts: () => invoke("system_fonts"),
   };
 
   const host = {

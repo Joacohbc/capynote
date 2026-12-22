@@ -18,7 +18,7 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 
 ## Backlog
 
-Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1, los puntos nuevos son independientes; se empieza por N15. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1, los puntos nuevos son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy (después de v1)
 
@@ -28,7 +28,7 @@ Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de 
 
 #### Próximas mejoras
 
-- **N15 — Autocompletar fuentes del sistema.** En Preferencias, «Otra instalada…» sugiere las fuentes del equipo mientras se escribe su nombre. Necesita una capacidad nueva del host: en escritorio la lista la da Rust; en la web depende de `queryLocalFonts` (solo Chromium y con permiso). Sin lista se sigue escribiendo el nombre a mano.
+- **N16 — Migrar a TypeScript el JavaScript que usa la web.** Pasar a TS `packages/editor`, `packages/core-wasm` y `apps/web`, incluidos los componentes Svelte (`lang="ts"`), sin cambiar el comportamiento ni los bytes que se guardan. Se hace por módulos, con las pruebas en verde en cada paso, y la CI comprueba los tipos. `NoteHost` y el modelo de la nota quedan como tipos compartidos. Al planificarlo hay que decidir si entra también la interfaz de escritorio (`apps/desktop/ui`) y cómo consume capy el paquete, que hoy importa archivos `.js`.
 
 #### Mejoras post-v1 no prioritarias
 
