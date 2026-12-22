@@ -1,4 +1,5 @@
-// Vite plugin that keeps Excalidraw offline: local fonts, no CDN fallback, no Mermaid parser,
+// Vite plugin that keeps Excalidraw offline: local fonts, no CDN fallback, none of its own Mermaid parser
+// (the editor imports a newer one),
 // no glyph-subsetting WASM, no worker and no Liberation Sans (1.05 is GPL-2.0 and Excalidraw only
 // uses it on its servers). Every rewrite fails loudly when a package upgrade
 // changes the minified code it targets.
@@ -8,6 +9,7 @@ import { dirname, join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const EXCALIDRAW_CSS = join(dirname(require.resolve("@excalidraw/excalidraw")), "index.css");
+const EXCALIDRAW = /\/@excalidraw\/excalidraw\//;
 const PROD_JS = /\/@excalidraw\/excalidraw\/dist\/prod\/[^/]+\.js$/;
 const SUBSET_SHARED = /\/@excalidraw\/excalidraw\/dist\/prod\/subset-shared\.chunk\.js$/;
 const SUBSET_WORKER = /\/@excalidraw\/excalidraw\/dist\/prod\/subset-worker\.chunk\.js$/;
@@ -69,8 +71,8 @@ export function excalidrawOffline({ inlineFonts = false } = {}) {
     buildStart() {
       counts = { fallbackPush: 0, fallbackUrl: 0, workerBranch: 0, embeddables: 0, fonts: 0, cssFonts: 0 };
     },
-    resolveId(id) {
-      if (id === "@excalidraw/mermaid-to-excalidraw") return "\0capynote-no-mermaid";
+    resolveId(id, importer) {
+      if (id === "@excalidraw/mermaid-to-excalidraw" && EXCALIDRAW.test(cleanId(importer ?? ""))) return "\0capynote-no-mermaid";
       if (id === "@excalidraw/excalidraw/index.css") return EXCALIDRAW_CSS;
       return null;
     },

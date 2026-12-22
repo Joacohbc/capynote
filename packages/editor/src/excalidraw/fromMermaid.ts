@@ -1,5 +1,9 @@
 // Turns the SVG that Mermaid writes into skeletons for Excalidraw's convertToExcalidrawElements.
 // The SVG is only read, in an inert document; tags outside the ones below are ignored.
+//
+// This is our own code, older than our use of Excalidraw's official converter. mermaidShapes.ts tries that
+// one first and comes here for the types that it only gives as a picture and the code that it rejects.
+// See D35 in .docs/architecture.md and the comparison in .docs/third-party.md §1.4.
 import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
 import type { ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 

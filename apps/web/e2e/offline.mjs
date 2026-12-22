@@ -11,6 +11,7 @@ import {
   addText,
   applyScene,
   captureScreenshot,
+  clickButton,
   clickDiagramButton,
   convertChip,
   drainCspViolations,
@@ -530,6 +531,13 @@ async function runCase({ name, mode, executable, deadline }) {
       await convertChip(cdp, selector, deadline);
       await applyScene(cdp, deadline);
       await waitFor(cdp, `document.querySelectorAll('.nchip[data-extra*="excalidraw"]').length === 3`, "converted diagram", deadline);
+      // The official converter writes with Excalifont; the fallback, with Nunito.
+      await clickButton(cdp, ".actions-bar", "^(?:Adjuntos|Attachments)$", deadline);
+      await waitFor(cdp, `(async () => {
+        const images = (window.__cnObjectUrls ?? []).filter((blob) => blob?.type === "image/svg+xml");
+        const texts = await Promise.all(images.map((blob) => blob.text()));
+        return texts.some((svg) => svg.includes(">Uno<") && /font-family="Excalifont/.test(svg));
+      })()`, "drawing of the official converter", deadline);
       await assertClean(cdp, monitor, deadline);
     });
 
