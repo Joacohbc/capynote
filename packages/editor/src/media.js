@@ -53,6 +53,7 @@ export function chipInfo(el, index = 0) {
   const files = parseFiles(el?.dataset?.files);
   return {
     el,
+    id: el?.dataset?.nodeId || "",
     n: index + 1,
     media: el?.dataset?.media || "image",
     name: el?.dataset?.asset || el?.dataset?.staged || "",

@@ -558,7 +558,7 @@ export function createEditorController({
     decorate();
     images.loadImages();
     selectChip(next);
-    changed("Anotar imagen");
+    changed();
     return true;
   }
 

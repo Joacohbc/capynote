@@ -19,7 +19,8 @@ use commands::{
     discard_staged, document_bytes, document_close,
     document_new, document_open, document_prepare_save, document_save_bytes, draft_asset_read,
     draft_asset_save, draft_read, draft_save, file_pick_media, file_pick_open, file_pick_save,
-    history_checkpoint, history_export, history_jump, history_status, open_url, read_picked_file,
+    history_checkpoint, history_export, history_jump, history_read_doc,
+    history_stage_assets, history_status, open_url, read_picked_file,
     read_staged_asset, set_locale, stage_asset, take_pending_open, trash_file, window_close,
 };
 use state::AppState;
@@ -147,6 +148,8 @@ pub fn run() {
             history_status,
             history_checkpoint,
             history_jump,
+            history_read_doc,
+            history_stage_assets,
             history_export,
             clipboard_write_image,
             clipboard_read_image,

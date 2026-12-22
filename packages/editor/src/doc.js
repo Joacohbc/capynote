@@ -917,22 +917,25 @@ export function serializeDocJson(doc) {
   return JSON.stringify({ version, title: doc?.title || "Untitled Note", blocks }, null, 2);
 }
 
-function collectChipPaths(rawBlocks) {
-  const paths = new Set();
-  const addList = (list) => {
-    for (const raw of Array.isArray(list) ? list : []) {
-      if ((raw?.type === "chip" || raw?.type === "image") && typeof raw.archivePath === "string" && raw.archivePath) paths.add(raw.archivePath);
-    }
-  };
-  for (const raw of rawBlocks ?? []) {
-    if (!raw) continue;
-    if ((raw.type === "chip" || raw.type === "image") && typeof raw.archivePath === "string" && raw.archivePath) paths.add(raw.archivePath);
-    if (raw.type === "table" && Array.isArray(raw.rows)) {
-      for (const row of raw.rows) for (const cell of Array.isArray(row) ? row : []) addList(cell);
+/** Visits every chip of a parsed `doc.json`, before hydration. */
+export function forEachRawChip(rawBlocks, fn) {
+  const visit = (raw) => { if (raw?.type === "chip" || raw?.type === "image") fn(raw); };
+  const visitList = (list) => { if (Array.isArray(list)) list.forEach(visit); };
+  for (const raw of Array.isArray(rawBlocks) ? rawBlocks : []) {
+    visit(raw);
+    if (raw?.type === "table" && Array.isArray(raw.rows)) {
+      for (const row of raw.rows) if (Array.isArray(row)) row.forEach(visitList);
     } else {
-      addList(raw.children ?? raw.runs);
+      visitList(raw?.children ?? raw?.runs);
     }
   }
+}
+
+function collectChipPaths(rawBlocks) {
+  const paths = new Set();
+  forEachRawChip(rawBlocks, ({ archivePath }) => {
+    if (typeof archivePath === "string" && archivePath) paths.add(archivePath);
+  });
   return paths;
 }
 

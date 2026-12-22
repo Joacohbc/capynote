@@ -502,6 +502,52 @@ describe("NoteEditor with a memory NoteHost", () => {
       expect([chip.dataset.asset, chip.dataset.files, chip.dataset.extra]).toEqual(["foto.jpg", undefined, undefined]);
     });
 
+    it("gives an edited image its own checkpoint and restores an earlier version without moving the text", async () => {
+      const history = createFakeHistory({ commits: [], current: null, total: 0 });
+      const docs = new Map();
+      const checkpoint = history.checkpoint;
+      history.checkpoint = async (request) => {
+        const status = await checkpoint(request);
+        const last = status.commits.pop();
+        status.commits.unshift({ ...last, trailers: request.trailers ?? [] });
+        docs.set(last.id, request.docJson);
+        return { ...status };
+      };
+      history.readDoc = async (id) => docs.get(id);
+      history.stageAssets = vi.fn(async (_id, names) => names.map((name) => ({ name, stagedName: `old-${name}`, sizeBytes: 3 })));
+      const { target, annotator, draw } = await openAnnotator({ features: { history: true }, history });
+      const messages = () => history.calls.checkpoint.map(({ message, trailers }) => [message, trailers]);
+      expect(messages()).toEqual([["Imagen", undefined]]);
+      const id = target.querySelector(".doc .nchip").dataset.nodeId;
+      draw();
+      await tick();
+      button(annotator, "Aplicar").click();
+      await waitFor(() => history.calls.checkpoint.length === 2, "image checkpoint");
+      expect(messages()[1]).toEqual(["Editar imagen #1", [{ key: "Asset", value: id }]]);
+
+      const text = target.querySelector(".doc p");
+      text.append(" texto nuevo");
+      text.dispatchEvent(new Event("input", { bubbles: true }));
+      await waitFor(() => history.calls.checkpoint.length === 3, "text checkpoint");
+      expect(messages()[2][1]).toBeUndefined();
+
+      const chip = target.querySelector(".doc .nchip");
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }));
+      await tick();
+      button(target.querySelector(".subbar"), "Historial").click();
+      const panel = await waitFor(() => target.querySelector(".popover.history"), "history panel");
+      const entries = [...panel.querySelectorAll("button[title]")];
+      expect(entries.map((entry) => entry.querySelector(".msg").textContent)).toEqual(["Editar imagen #1", "Imagen"]);
+      entries[1].click();
+      await waitFor(() => history.calls.checkpoint.length === 4, "restore checkpoint");
+      expect(messages()[3]).toEqual(["Restaurar imagen #1", [{ key: "Asset", value: id }]]);
+      const restored = target.querySelector(".doc .nchip");
+      expect([restored.dataset.nodeId, restored.dataset.asset, restored.dataset.files]).toEqual([id, "foto.jpg", undefined]);
+      expect(restored.dataset.staged).toMatch(/^old-/);
+      expect(target.querySelector(".doc").textContent).toContain("texto nuevo");
+      expect(history.calls.jump).toEqual([]);
+    });
+
     it("counts drawn annotations as unsaved work and asks before discarding them", async () => {
       const { target, component, annotator, draw, dirty } = await openAnnotator();
       dirty.length = 0;

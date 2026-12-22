@@ -7,6 +7,7 @@
   import Subbar from "@/Subbar.svelte";
   import Toolbar from "@/Toolbar.svelte";
   import WarningsDialog from "@/WarningsDialog.svelte";
+  import { assetTrailers, readAssetVersion } from "@/assetHistory.js";
   import { createAssetStore } from "@/assetStore.js";
   import { createEditorToken } from "@/dom.js";
   import { defaultCore, initCore } from "@/core.js";
@@ -63,6 +64,7 @@
   });
   let showAttachments = $state(false);
   let showHistory = $state(false);
+  let historyAsset = $state.raw(null);
   let historyStatus = $state(null);
   let historyError = $state("");
   let pendingConfirm = $state(null);
@@ -87,6 +89,7 @@
   let checkpointJson = "";
   let bundle = null;
   let lastAction = "Editar";
+  let assetCheckpoint = null;
   let changeTimer = null;
   let draftTimer = null;
   let draftPending = false;
@@ -100,6 +103,7 @@
 
   const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.capynote$/i, ""));
   const historyAvailable = $derived(host?.features?.history === true && Boolean(host?.history) && !readOnly);
+  const assetHistoryAvailable = $derived(historyAvailable && Boolean(host.history.readDoc && host.history.stageAssets));
   const hostActions = $derived(Array.isArray(host?.actions) ? host.actions : []);
   const codecNoticeList = $derived([...new Set(Object.values(codecNotices).filter(Boolean))]);
   const playerNotice = $derived(player?.name && codecNotices[player.name] ? tr(codecNotices[player.name]) : "");
@@ -489,8 +493,11 @@
     const doc = currentDoc();
     const json = serializeDocJson(doc);
     setDirty(json !== savedJson);
-    if (!historyAvailable || json === checkpointJson) return;
-    const request = checkpointRequestOf(doc, { meta, sourceVersion, limits, message: lastAction, clockMs: clock() });
+    if (!historyAvailable || json === checkpointJson) {
+      assetCheckpoint = null;
+      return;
+    }
+    const request = checkpointRequestOf(doc, { meta, sourceVersion, limits, message: assetCheckpoint?.message ?? lastAction, clockMs: clock() });
     const assets = request.assets.map((asset) => ({
       name: asset.exportName,
       stagedName: assetStore.stagedNameFor(asset.stagedName),
@@ -503,7 +510,9 @@
         message: request.message,
         clockMs: request.clockMs,
         assets,
+        ...(assetCheckpoint ? { trailers: assetCheckpoint.trailers } : {}),
       });
+      assetCheckpoint = null;
       checkpointJson = json;
       clearHistoryError();
       historyStatus = normalizeHistoryStatus(next);
@@ -511,6 +520,15 @@
       historyError = String(err);
       notifyHistoryError(historyError);
     }
+  }
+
+  /** Changes one attachment in its own checkpoint, so its versions can be found and restored. */
+  async function editAsset(item, image, message) {
+    await flush();
+    if (disposed) return;
+    if (!editorRef?.replaceChipImage(item.el, image)) throw new Error("the chip is gone");
+    assetCheckpoint = { message, trailers: item.id ? assetTrailers(item.id) : [] };
+    await flush();
   }
 
   async function refreshHistory() {
@@ -621,6 +639,8 @@
     if (!item || readOnly || annotating || annotationBusy) return;
     annotationBusy = true;
     try {
+      // Pending changes get their checkpoint first, so the replacement warning knows about it.
+      await flush();
       annotateTools ??= await import("@/annotate/index.js");
       const session = await annotateTools.openAnnotation(item, (stagedName) => assetStore.bytesOf(stagedName));
       if (disposed) return;
@@ -679,8 +699,8 @@
       const session = annotating;
       const image = await annotateTools.annotatedImage(session, state, { stageFile, confirmFiles: editorRef.confirmFiles });
       if (disposed || !image) return;
-      if (!editorRef.replaceChipImage(session.item.el, image)) throw new Error("the chip is gone");
-      closeAnnotator();
+      await editAsset(session.item, image, tr("Editar imagen #{n}", { n: session.item.n }));
+      if (!disposed) closeAnnotator();
     } catch {
       notice(tr("No se pudieron aplicar las anotaciones"));
     } finally {
@@ -719,7 +739,29 @@
 
   function toggleHistory() {
     showAttachments = false;
+    historyAsset = null;
     showHistory = !showHistory;
+  }
+
+  function showAssetHistory(item) {
+    if (!item) return;
+    showAttachments = false;
+    historyAsset = item;
+    showHistory = true;
+  }
+
+  async function restoreAsset(commitId) {
+    showHistory = false;
+    try {
+      const version = await readAssetVersion(host.history, commitId, historyAsset.id);
+      const item = editorRef?.listAttachments().find(({ id }) => id === historyAsset.id);
+      if (disposed) return;
+      if (!version || !item) return notice(tr("Esa versión de la imagen no está disponible"));
+      for (const { stagedName, name, sizeBytes } of version.staged) assetStore.addStaged({ stagedName, assetName: name, sizeBytes });
+      await editAsset(item, version.image, tr("Restaurar imagen #{n}", { n: item.n }));
+    } catch (err) {
+      notice(tr("historial: {error}", { error: err?.message ?? String(err) }));
+    }
   }
 
   async function jump(id) {
@@ -788,7 +830,8 @@
     if (!editorRef || !limits) throw new Error(tr("la nota no está lista para guardar"));
     saving = true;
     try {
-      clearTimeout(changeTimer);
+      // The saved bundle includes the last edits, even when saving beats the checkpoint delay.
+      await flush();
       const doc = currentDoc();
       const { payload, bytes: assetData } = await payloadFor(doc);
       const input = packInputOf(payload, clock());
@@ -1082,13 +1125,14 @@
     }}
     onCopyImage={canCopyImage() ? () => copyImage(editorRef?.selectedChip()) : null}
     onAnnotate={() => annotate(editorRef?.selectedChip())}
+    onChipHistory={assetHistoryAvailable ? () => showAssetHistory(editorRef?.selectedChip()) : null}
     onRemoveChip={() => editorRef?.removeChip()}
     onTableOp={(op) => editorRef?.tableOp(op)}
     onToggleTableWrap={() => editorRef?.toggleTableWrap()}
   />
 
   {#if showHistory && historyAvailable}
-    <HistoryPanel history={historyStatus} error={historyError} t={tr} lang={hostLang} onJump={jump} />
+    <HistoryPanel history={historyStatus} error={historyError} t={tr} lang={hostLang} onJump={jump} asset={historyAsset} onRestoreAsset={restoreAsset} onShowAll={() => { historyAsset = null; }} />
   {/if}
 
   {#if showAttachments}

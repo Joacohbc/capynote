@@ -737,6 +737,58 @@ fn resolve_commit_id(repo: &Repository, id: &str) -> Result<ObjectId, String> {
     }
 }
 
+/// Resolves a checkpoint reachable from the tip and validates its tree.
+fn checkpoint_parts(repo: &mut Repository, id: &str) -> Result<(ObjectId, TreeParts), String> {
+    let target = resolve_commit_id(repo, id)?;
+    let tip = repo
+        .tip
+        .or(repo.main)
+        .ok_or_else(|| "el historial no tiene main".to_string())?;
+    if !is_ancestor(&repo.objects, &target, &tip) {
+        return Err("el checkpoint no está en el historial".to_string());
+    }
+    let commit_object = parse_commit_object(&repo.objects, &target)?;
+    validate_tree_shape(&repo.objects, &commit_object.tree, &mut repo.caches)?;
+    let parts = read_tree_parts(&repo.objects, &commit_object.tree)?;
+    Ok((target, parts))
+}
+
+/// `doc.json` of a checkpoint without moving `main`; `None` when it is not UTF-8.
+pub fn read_checkpoint_doc(repo: &mut Repository, id: &str) -> Result<Option<String>, String> {
+    let (_, parts) = checkpoint_parts(repo, id)?;
+    let bytes = blob_bytes(&repo.objects, &parts.doc_oid, "doc.json")?;
+    Ok(std::str::from_utf8(bytes).ok().map(str::to_string))
+}
+
+/// The named assets of a checkpoint without moving `main`. `prepare` receives their total size
+/// before any byte is cloned, so the host can check its resources.
+pub fn read_checkpoint_assets<P>(
+    repo: &mut Repository,
+    id: &str,
+    names: &[String],
+    prepare: P,
+) -> Result<Vec<CheckpointAsset>, String>
+where
+    P: FnOnce(u64) -> Result<(), String>,
+{
+    let (_, parts) = checkpoint_parts(repo, id)?;
+    let mut found = Vec::with_capacity(names.len());
+    for name in names {
+        let path = format!("assets/{name}");
+        let (_, oid) = parts
+            .assets
+            .iter()
+            .find(|(candidate, _)| candidate == name)
+            .ok_or_else(|| format!("el checkpoint no contiene {path}"))?;
+        found.push((name, blob_bytes(&repo.objects, oid, &path)?));
+    }
+    prepare(found.iter().map(|(_, bytes)| bytes.len() as u64).sum())?;
+    Ok(found
+        .into_iter()
+        .map(|(name, bytes)| CheckpointAsset { name: name.clone(), bytes: bytes.to_vec() })
+        .collect())
+}
+
 pub fn jump(repo: &mut Repository, id: &str) -> Result<JumpedFiles, String> {
     jump_with(repo, id, |_| Ok(()), |_| Ok(()))
 }
@@ -754,17 +806,7 @@ where
     P: FnOnce(&JumpedSummary) -> Result<(), String>,
     C: FnOnce(&JumpedFiles) -> Result<(), String>,
 {
-    let target = resolve_commit_id(repo, id)?;
-    let tip = repo
-        .tip
-        .or(repo.main)
-        .ok_or_else(|| "el historial no tiene main".to_string())?;
-    if !is_ancestor(&repo.objects, &target, &tip) {
-        return Err("el checkpoint no está en el historial".to_string());
-    }
-    let commit_object = parse_commit_object(&repo.objects, &target)?;
-    validate_tree_shape(&repo.objects, &commit_object.tree, &mut repo.caches)?;
-    let parts = read_tree_parts(&repo.objects, &commit_object.tree)?;
+    let (target, parts) = checkpoint_parts(repo, id)?;
     let summary = summarize_tree_parts(&repo.objects, &parts)?;
     prepare(&summary)?;
     let files = load_files_from_parts(&repo.objects, &parts)?;

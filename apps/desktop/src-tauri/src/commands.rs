@@ -7,7 +7,7 @@ use crate::codecs::{self, CodecTable};
 use crate::locale::{self, Locale};
 use crate::state::{
     AppState, CheckpointAssetInput, CheckpointInput, CloseGuard, JumpedDocument, NewDocument,
-    OpenedDocument, PreparedSave, SavedDocument, StagedAsset,
+    OpenedDocument, PreparedSave, SavedDocument, StagedAsset, StagedAssetRef,
 };
 use capynote_history::{Status, Trailer};
 use serde::Serialize;
@@ -428,6 +428,27 @@ pub async fn history_checkpoint(
         )
     })
     .await
+}
+
+#[tauri::command]
+pub async fn history_read_doc(
+    state: SharedState<'_>,
+    token: String,
+    id: String,
+) -> Result<Option<String>, String> {
+    let state = state.inner().clone();
+    blocking(move || state.history_read_doc(&token, &id)).await
+}
+
+#[tauri::command]
+pub async fn history_stage_assets(
+    state: SharedState<'_>,
+    token: String,
+    id: String,
+    names: Vec<String>,
+) -> Result<Vec<StagedAssetRef>, String> {
+    let state = state.inner().clone();
+    blocking(move || state.history_stage_assets(&token, &id, &names)).await
 }
 
 #[tauri::command]

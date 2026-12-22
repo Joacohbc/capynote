@@ -17,6 +17,7 @@
     onOpenChip = () => {},
     onCopyImage = null,
     onAnnotate = () => {},
+    onChipHistory = null,
     onRemoveChip = () => {},
     onTableOp = () => {},
     onToggleTableWrap = () => {},
@@ -55,6 +56,7 @@
     <button onclick={onOpenChip}>{chipBar.media === "image" ? t("Abrir") : t("Reproducir")}</button>
     {#if onCopyImage && chipBar.media === "image"}<button onclick={onCopyImage}>{t("Copiar imagen")}</button>{/if}
     {#if chipBar.media === "image"}<button disabled={readOnly} onclick={onAnnotate}>{t("Anotar")}</button>{/if}
+    {#if onChipHistory && chipBar.media === "image"}<button onclick={onChipHistory} title={t("Versiones de esta imagen")}>{t("Historial")}</button>{/if}
     <button disabled={readOnly} onclick={onRemoveChip}>{t("Quitar")}</button>
   </div>
 {:else if tableActive}

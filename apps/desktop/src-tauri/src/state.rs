@@ -897,6 +897,65 @@ impl AppState {
         jumped.ok_or_else(|| "el checkpoint no está en el historial".to_string())
     }
 
+    fn with_history<T>(
+        &self,
+        token: &str,
+        run: impl FnOnce(&mut Repository) -> Result<T, String>,
+    ) -> Result<T, String> {
+        validate_token(token)?;
+        let mut sessions = self
+            .sessions
+            .lock()
+            .map_err(|_| "estado de la aplicación bloqueado".to_string())?;
+        let session = sessions
+            .get_mut(token)
+            .ok_or_else(|| "la nota no está abierta".to_string())?;
+        if let Some(error) = &session.history_error {
+            return Err(error.clone());
+        }
+        let repo = session
+            .repo
+            .as_mut()
+            .ok_or_else(|| "el historial no está disponible".to_string())?;
+        run(repo)
+    }
+
+    /// `doc.json` of a checkpoint; the note stays where it is.
+    pub fn history_read_doc(&self, token: &str, id: &str) -> Result<Option<String>, String> {
+        self.with_history(token, |repo| history::read_checkpoint_doc(repo, id))
+    }
+
+    /// Stages the named assets of a checkpoint under fresh names; the note stays where it is.
+    pub fn history_stage_assets(
+        &self,
+        token: &str,
+        id: &str,
+        names: &[String],
+    ) -> Result<Vec<StagedAssetRef>, String> {
+        for name in names {
+            validate_archive_asset_name(name)?;
+        }
+        let session_dir = session_dir(&self.root, token)?;
+        let assets = self.with_history(token, |repo| {
+            history::read_checkpoint_assets(repo, id, names, |total| {
+                self.ensure_memory(total)?;
+                self.ensure_space(&session_dir, total)?;
+                self.ensure_inodes(&session_dir, names.len() as u64)
+            })
+        })?;
+        assets
+            .into_iter()
+            .map(|asset| {
+                let staged = self.stage_asset(token, &safe_staged_component(&asset.name), &asset.bytes)?;
+                Ok(StagedAssetRef {
+                    name: asset.name,
+                    staged_name: staged.staged_name,
+                    size_bytes: staged.size_bytes,
+                })
+            })
+            .collect()
+    }
+
     pub fn history_export(&self, token: &str) -> Result<Vec<u8>, String> {
         let sessions = self
             .sessions
@@ -1167,6 +1226,17 @@ mod tests {
             )
             .unwrap();
         assert_eq!(second.total, 2);
+        let old_doc = state.history_read_doc(&doc.token, &first).unwrap().unwrap();
+        assert!(old_doc.contains("Uno"));
+        let old = state
+            .history_stage_assets(&doc.token, &first, &["01-foto.png".into()])
+            .unwrap();
+        assert_ne!(old[0].staged_name, staged.staged_name);
+        assert_eq!(state.read_staged_asset(&doc.token, &old[0].staged_name).unwrap(), b"png-bytes");
+        assert!(state
+            .history_stage_assets(&doc.token, &first, &["../fuera.png".into()])
+            .is_err());
+        assert_eq!(state.history_status(&doc.token).unwrap().current, second.current);
         let jumped = state.history_jump(&doc.token, &first).unwrap();
         assert_eq!(jumped.markdown, "# Uno\n");
         assert_eq!(jumped.title, "Uno");

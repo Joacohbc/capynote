@@ -19,11 +19,7 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: N3b; después se publica v1 y capy la adopta (K1). Después de v1: N5 → N4a → N4b; P0 → N10, N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
-
-### Funciones nuevas (v1)
-
-- **N3b — Historial por adjunto.** Editar un adjunto crea su propio checkpoint («Editar imagen #3») con trailer `Asset: <chip id>` (el id, no `assets/NN-…`, que cambia al reordenar). Filtrar por adjunto y restaurar solo esa versión con un commit nuevo, sin mover el texto. Incluye el contrato en `packages/editor/src/host.js` y `apps/desktop/ui/desktopHost.js` y la UI.
+Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: N5 → N4a → N4b; P0 → N10, N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy (después de v1)
 
