@@ -66,12 +66,13 @@ Vienen dentro de `@excalidraw/excalidraw`. Las que usa un dibujo quedan incrusta
 | --- | --- | --- |
 | Excalifont | OFL-1.1, según [su página](https://plus.excalidraw.com/excalifont); el archivo no la declara | © 2024 Excalidraw |
 | Virgil | OFL-1.1 | © 2011 Your Own Font Foundry |
-| Xiaolai SC (solo en el sitio y en escritorio) | OFL-1.1, según [su repositorio](https://github.com/lxgw/kose-font) | © 2020 LXGW |
 | Nunito | OFL-1.1 | © 2014 The Nunito Project Authors |
 | Lilita One | OFL-1.1 | © 2011 Juan Montoreano |
 | Assistant | OFL-1.1 | © 2020 The Assistant Project Authors; © 2010 The Source Sans Pro Authors |
 | Cascadia Code | OFL-1.1 | © Microsoft |
 | Comic Shanns | MIT | © 2018 Shannon Miwa y colaboradores |
+
+**Xiaolai SC no se distribuye:** pesa 12,7 MB; el texto chino, japonés y coreano usa la fuente del sistema ([D31](architecture.md#6-decisiones)). Un test del build lo comprueba.
 
 **Liberation Sans no se distribuye:** el paquete trae la versión 1.05, anterior al paso a OFL (GPL-2.0 con excepciones), y Excalidraw solo la usa en sus servidores. Un test del build lo comprueba.
 

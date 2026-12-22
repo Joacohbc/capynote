@@ -15,6 +15,8 @@ const SUBSET_SHARED = /\/@excalidraw\/excalidraw\/dist\/prod\/subset-shared\.chu
 const SUBSET_WORKER = /\/@excalidraw\/excalidraw\/dist\/prod\/subset-worker\.chunk\.js$/;
 const LOCALE = /\/dist\/prod\/locales\/([\w-]+)\.js$/;
 const KEEP_LOCALES = /^(en|es-ES|percentages)-/;
+// Xiaolai draws Chinese, Japanese and Korean by hand and takes 12.7 MB: that text uses the font of the system.
+const UNUSED_FONT = /\/(Liberation|Xiaolai)\//;
 const FONT_LITERAL = /"(\.\/fonts\/[^"]+\.woff2)"/g;
 const CSS_FONT = /url\((["']?)(\.\/fonts\/[^"')]+\.woff2)\1\)/g;
 const FALLBACK_PUSH = /r\.push\(new URL\(n,jn\.ASSETS_FALLBACK_URL\)\),r/;
@@ -109,7 +111,7 @@ export function excalidrawOffline({ inlineFonts = false } = {}) {
       let fontIndex = 0;
       next = next.replace(FONT_LITERAL, (_match, path) => {
         counts.fonts += 1;
-        if (path.includes("/Liberation/") || (inlineFonts && path.includes("Xiaolai"))) return '"local:"';
+        if (UNUSED_FONT.test(path)) return '"local:"';
         const name = `__excalidrawFont${fontIndex++}`;
         imports.push(`import ${name} from ${JSON.stringify(`${path}${inlineFonts ? "?inline" : "?url&no-inline"}`)};`);
         return name;

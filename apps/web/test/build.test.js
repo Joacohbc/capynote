@@ -151,8 +151,8 @@ describe("static web build output", () => {
     expect(sw).not.toMatch(/https?:\/\//i);
     const shell = JSON.parse(/const SHELL = (\[[\s\S]*?\]);/.exec(sw)?.[1] ?? "null");
     expect(Array.isArray(shell)).toBe(true);
-    expect(shell.filter((name) => name.toLowerCase().includes("xiaolai"))).toEqual([]);
-    expect(readdirSync(join(distDir, "assets")).some((name) => name.includes("Xiaolai"))).toBe(true);
+    // Chinese, Japanese and Korean text uses the font of the system.
+    expect(readdirSync(join(distDir, "assets")).filter((name) => name.toLowerCase().includes("xiaolai"))).toEqual([]);
   });
 
   it("reports the sizes of the built artifacts", () => {
