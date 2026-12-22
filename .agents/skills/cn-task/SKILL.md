@@ -1,12 +1,12 @@
 ---
 name: cn-task
-description: Work a capynote task end to end in four phases - plan (read-only context, acceptance criteria, tests first, format rules, Dn decisions), approve (branch, implement, green tests via test-runner), review (code-reviewer + format/security/perf subagents in clean context, fix blockers/majors, re-verify), and finish (doc-editor, roadmap pruning, systemic retrospective, atomic commits and PR). Roadmap points use cn-orchestrate, which wraps these phases.
+description: Work a capynote task end to end in four phases - plan (read-only context, acceptance criteria, tests first, format rules, Dn decisions), approve (branch, implement, green tests via test-runner), review (code-reviewer + format/security/perf subagents in clean context, fix blockers/majors, re-verify), and finish (doc-editor, roadmap pruning, systemic retrospective, atomic commits and PR).
 argument-hint: "plan|approve|review|finish [task or roadmap point]"
 ---
 
 # Task workflow
 
-Run the phase named in `$ARGUMENTS`. Never skip a phase silently. For a roadmap point, `/cn-orchestrate` runs these phases with DeepSeek as implementer.
+Run the phase named in `$ARGUMENTS`. Never skip a phase silently.
 
 ## plan (read-only — no branch, no edits)
 1. Find the item in `.docs/roadmap.md`; stop and ask if an open decision under "Decisiones abiertas" blocks it.

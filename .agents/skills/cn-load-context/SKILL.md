@@ -29,7 +29,7 @@ Goal: before writing code, know the format rules, architectural boundaries and o
 | Untrusted input, CSP, offline, file writes | `.docs/security.md`; agent `security-auditor` |
 | Keystroke latency, load time, bundle size | `.docs/architecture.md` §4, `.docs/testing.md` §1 (Rendimiento); agent `perf-gate` |
 | Tests | `.docs/testing.md` |
-| Roadmap points and orchestration | `.docs/roadmap.md`, `.docs/architecture.md` D11; skill `cn-orchestrate` |
+| Roadmap points | `.docs/roadmap.md`; skill `cn-task` |
 
 The same table tells `code-reviewer` and `doc-editor` which documents a change can make stale.
 

@@ -2,7 +2,7 @@
 
 Única lista de trabajo pendiente. Lo terminado se borra en el mismo commit que lo cierra y lo que pasa a ser verdad se documenta en el `.docs/` que le corresponde.
 
-Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([skill `cn-orchestrate`](../.agents/skills/cn-orchestrate/SKILL.md)).
+Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.md).
 
 ## Decisiones abiertas
 

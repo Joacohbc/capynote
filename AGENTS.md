@@ -82,7 +82,6 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 - **Third-party:** anything copied, bundled or adapted (including from capy) is recorded in `.docs/third-party.md` with its license.
 - **Tests:** every bug fix ships with a test that reproduces it; new logic goes where it can be unit-tested.
 - **Docs:** update the affected `.docs/` file and `.docs/context.md` in the same change, record new structural decisions as a `Dn` row in `.docs/architecture.md`, and delete finished items from `.docs/roadmap.md`.
-- **Orchestration:** each roadmap point is orchestrated by Claude Opus 5.5 and implemented by DeepSeek V4.1 Flash through `opencode`. Skill `cn-orchestrate`.
 
 ## NEVER
 
@@ -109,7 +108,6 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 | Skill | Use when |
 | --- | --- |
 | `cn-load-context` | Starting any task: maps the area you touch to the docs and skill to read |
-| `cn-orchestrate` | Running a roadmap point: Opus prepares, launches DeepSeek, audits, corrects and delivers |
 | `cn-task` | `plan` / `approve` / `review` / `finish` workflow for any feature, fix or refactor |
 | `cn-fix` | Small, localized surgical fix; escalates to `/cn-task plan` if larger |
 | `cn-explain` | Read-only explanation of a flow, module or diff with Mermaid diagrams |
@@ -135,8 +133,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 
 ## Workflow
 
-- Roadmap point: `/cn-orchestrate <point>` (wraps `/cn-task` phases with DeepSeek as implementer)
-- Standard task: `/cn-task plan` → `/cn-task approve` → `/cn-task review` → `/cn-task finish`
+- Roadmap point or standard task: `/cn-task plan` → `/cn-task approve` → `/cn-task review` → `/cn-task finish`
 - Small surgical fix: `/cn-fix`
 - Multi-step / parallel initiative: `/cn-big-plan`
 - Discovery & comprehension: `/cn-validate-idea`, `/cn-explain`
