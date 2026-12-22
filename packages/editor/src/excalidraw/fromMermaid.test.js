@@ -89,6 +89,69 @@ describe("flowcharts", () => {
   });
 });
 
+describe("mind maps", () => {
+  it("puts each text inside its box and binds a line from every parent to its child", async () => {
+    const items = await convert("mindmap\n root((Raiz))\n  Hijo\n   Nieto\n  Otra");
+    expect(items.map(({ type }) => type).sort()).toEqual(["arrow", "arrow", "arrow", "ellipse", "rectangle", "rectangle", "rectangle"]);
+    const nameOf = new Map(items.filter(({ label }) => label).map(({ id, label }) => [id, label.text]));
+    const lines = items.filter(({ type }) => type === "arrow");
+    expect(lines.map(({ start, end }) => `${nameOf.get(start.id)}>${nameOf.get(end.id)}`).sort()).toEqual(["Hijo>Nieto", "Raiz>Hijo", "Raiz>Otra"]);
+    for (const line of lines) {
+      expect(line).toMatchObject({ startArrowhead: null, endArrowhead: null });
+      // Two points: moving a box does not leave a bend behind.
+      expect(line.points).toHaveLength(2);
+      expect(line.strokeColor).not.toBe("transparent");
+    }
+    expect(new Set(items.map(({ id }) => id)).size).toBe(items.length);
+    // The lines are drawn behind the boxes.
+    expect(items.findLastIndex(({ type }) => type === "arrow")).toBeLessThan(items.findIndex(({ label }) => label));
+  });
+
+  it("tells apart the boxes with the same text", async () => {
+    const items = await convert("mindmap\n Raiz\n  Uno\n   Igual\n  Dos\n   Igual");
+    const boxes = new Map(items.filter(({ label }) => label).map((box) => [box.id, box]));
+    expect(boxes.size).toBe(5);
+    const lines = items.filter(({ type }) => type === "arrow");
+    expect(lines).toHaveLength(4);
+    const equal = lines.filter(({ end }) => boxes.get(end.id).label.text === "Igual");
+    expect(new Set(equal.map(({ end }) => end.id)).size).toBe(2);
+    expect(equal.map(({ start }) => boxes.get(start.id).label.text).sort()).toEqual(["Dos", "Uno"]);
+  });
+});
+
+describe("pieces that move together", () => {
+  const groupOf = (item) => item.groupIds?.at(-1);
+  const byText = (items, text) => items.find((item) => item.text === text);
+  const partners = (items, text) => items.filter((item) => groupOf(item) && groupOf(item) === groupOf(byText(items, text)));
+
+  it("groups a slice with its percentage and a color with its name", async () => {
+    const items = await convert('pie title Gastos\n "perros" : 3\n "gatos" : 1');
+    expect(partners(items, "75%").map(({ type }) => type).sort()).toEqual(["line", "text"]);
+    expect(partners(items, "perros").map(({ type }) => type).sort()).toEqual(["rectangle", "text"]);
+    expect(groupOf(byText(items, "75%"))).not.toBe(groupOf(byText(items, "25%")));
+    expect(groupOf(byText(items, "perros"))).not.toBe(groupOf(byText(items, "75%")));
+    expect(groupOf(byText(items, "Gastos"))).toBeUndefined();
+  });
+
+  it("groups a commit with its name and a branch with its label", async () => {
+    const items = await convert('gitGraph\n commit id: "uno"\n branch dev\n commit id: "dos"');
+    expect(partners(items, "uno").map(({ type }) => type)).toEqual(expect.arrayContaining(["ellipse", "text"]));
+    expect(partners(items, "dev").map(({ type }) => type)).toEqual(expect.arrayContaining(["rectangle", "text"]));
+    expect(new Set(["uno", "dos", "main", "dev"].map((text) => groupOf(byText(items, text)))).size).toBe(4);
+  });
+
+  it("groups a task with its people, a face with its features and a section with its name", async () => {
+    const items = await convert("journey\n title Compra\n section Casa\n  Comer: 5: yo\n  Dormir: 1: yo");
+    expect(partners(items, "Comer").map(({ type }) => type).sort()).toEqual(["ellipse", "rectangle", "text"]);
+    expect(partners(items, "Casa").map(({ type }) => type).sort()).toEqual(["rectangle", "text"]);
+    const named = new Set(items.filter(({ type }) => type === "text").map(groupOf));
+    const faces = Map.groupBy(items.filter((item) => groupOf(item) && !named.has(groupOf(item))), groupOf);
+    // The face, two eyes and the mouth.
+    expect([...faces.values()].map((face) => face.length)).toEqual([4, 4]);
+    expect(groupOf(byText(items, "Compra"))).toBeUndefined();
+  });
+});
+
 describe("other diagrams", () => {
   const CODES = {
     sequence: "sequenceDiagram\n Ana->>Luis: Hola\n Note over Ana,Luis: nota\n loop cada día\n Luis-->>Ana: Chau\n end",
@@ -97,7 +160,6 @@ describe("other diagrams", () => {
     er: "erDiagram\n CLIENTE ||--o{ PEDIDO : hace\n CLIENTE { int id }",
     gantt: "gantt\n dateFormat YYYY-MM-DD\n section Uno\n Tarea :a, 2026-01-01, 3d",
     pie: "pie\n \"perros\" : 3\n \"gatos\" : 5",
-    mindmap: "mindmap\n raiz\n  hijo\n  otra",
     timeline: "timeline\n 2020 : algo\n 2021 : cosa",
     gitgraph: "gitGraph\n commit id: \"uno\"\n branch dev\n commit id: \"dos\"\n checkout main\n merge dev",
     journey: "journey\n section Casa\n  Comer: 3: yo",

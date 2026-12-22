@@ -338,12 +338,72 @@ function drawnElements(group: Element): Element[] {
   });
 }
 
-function looseShapes(root: Element, props: Map<string, string>): Skeleton[] {
+interface GroupRule {
+  only?: string;
+  exclude?: string;
+  within: string;
+  key?: string;
+  prefix: string;
+}
+
+// Selectors per diagram type: the first rule that fits a drawn element owns its group.
+const GROUP_RULES: Record<string, GroupRule[]> = {
+  pie: [
+    { within: "path.pieCircle, text.slice", key: "data-id", prefix: "pie-slice:" },
+    { within: "g.legend", prefix: "pie-legend:" },
+  ],
+  gitGraph: [
+    { within: "g.commit-bullet[data-id], g.commit-labels > g[data-id]", key: "data-id", prefix: "git-commit:" },
+    { within: "g.branch-lane[data-id]", exclude: "line", prefix: "git-branch:" },
+  ],
+  journey: [
+    { only: ".face, .eye, .mouth", within: "g.task[data-id]", prefix: "journey-face:" },
+    { exclude: ".face, .eye, .mouth, line.task-line", within: "g.task[data-id]", prefix: "journey-task:" },
+    { within: "g.journey-section[data-id]", prefix: "journey-section:" },
+    { within: "g.legend-entry[data-id]", prefix: "journey-legend:" },
+  ],
+};
+
+/** Gives a drawn element its group id, or null to leave it loose. */
+function grouper(rules: GroupRule[]): (element: Element) => string | null {
+  const owned = new Map<GroupRule, Map<Element, string>>();
+  let serial = 0;
+  return (element) => {
+    for (const rule of rules) {
+      if (rule.only && !element.matches(rule.only)) continue;
+      if (rule.exclude && element.matches(rule.exclude)) continue;
+      const container = element.closest(rule.within);
+      if (!container) continue;
+      if (rule.key) {
+        const key = container.getAttribute(rule.key);
+        if (key) return `${rule.prefix}${key}`;
+        continue;
+      }
+      const byContainer = owned.get(rule) ?? new Map<Element, string>();
+      owned.set(rule, byContainer);
+      const existing = byContainer.get(container);
+      if (existing) return existing;
+      const id = `${rule.prefix}${serial++}`;
+      byContainer.set(container, id);
+      return id;
+    }
+    return null;
+  };
+}
+
+function looseShapes(root: Element, props: Map<string, string>, rules: GroupRule[] = []): Skeleton[] {
+  const groupOf = grouper(rules);
   const [first] = root.children;
   return drawnElements(root)
     // The first rectangle is the background of the page.
     .filter((element) => element !== first || element.localName !== "rect")
-    .flatMap((element) => (element.localName === "text" ? textSkeleton(element, props) ?? [] : shapeSkeletons(element, props)));
+    .flatMap((element) => {
+      const skeletons = element.localName === "text"
+        ? [textSkeleton(element, props)].filter((skeleton): skeleton is Skeleton => skeleton !== null)
+        : shapeSkeletons(element, props);
+      const group = groupOf(element);
+      return group ? skeletons.map((skeleton) => ({ ...skeleton, groupIds: [group] })) : skeletons;
+    });
 }
 
 function isRhombus(points: Point[]): boolean {
@@ -384,6 +444,9 @@ function container(group: Element, id: string, props: Map<string, string>, verti
 }
 
 const distance = ([x1, y1]: Point, [x2, y2]: Point): number => Math.hypot(x2 - x1, y2 - y1);
+
+const boxDistance = ([x, y]: Point, { x: left, y: top, width, height }: Box): number =>
+  Math.hypot(Math.max(left - x, 0, x - left - width), Math.max(top - y, 0, y - top - height));
 
 /** Kind of arrowhead that a marker draws and the point where it ends. */
 function arrowheadOf(marker: Element, from: Point): Arrowhead | null {
@@ -473,13 +536,51 @@ function flowchart(root: Element, props: Map<string, string>): Skeleton[] {
   return [...containers, ...arrows.map((item, i) => ({ ...item, id: `e:${i}` }))];
 }
 
+function mindmap(root: Element, props: Map<string, string>): Skeleton[] {
+  const nodes = [...root.querySelectorAll("g.mindmap-node")].flatMap((element, index) => {
+    const skeleton = container(element, element.getAttribute("data-id") ?? `n:${index}`, props, "middle");
+    return skeleton ? [skeleton] : [];
+  });
+  const byId = new Map(nodes.map((skeleton): [string, ContainerSkeleton] => [skeleton.id, skeleton]));
+  const arrows = [...root.querySelectorAll("g.mindmap-edges path")].flatMap((path, index): Skeleton[] => {
+    const child = byId.get((path.getAttribute("data-id") ?? "").replace(/^edge:/, ""));
+    const [outline] = pathPoints(path.getAttribute("d"));
+    const style = styleOf(path, props);
+    if (!child || !outline || !style) return [];
+    const matrix = matrixOf(path);
+    const start = place(matrix, outline[0]);
+    const end = place(matrix, outline.at(-1) as Point);
+    // The edge starts on its parent's box; the child is named by its data-id.
+    const parent = nodes
+      .filter((skeleton) => skeleton !== child)
+      .reduce<ContainerSkeleton | null>((nearest, node) => (
+        !nearest || boxDistance(start, node) < boxDistance(start, nearest) ? node : nearest
+      ), null);
+    return [{
+      type: "arrow",
+      id: path.getAttribute("data-id") ?? `e:${index}`,
+      ...lineFrom([start, end]),
+      ...style,
+      backgroundColor: TRANSPARENT,
+      startArrowhead: null,
+      endArrowhead: null,
+      ...(parent ? { start: { id: parent.id } } : {}),
+      end: { id: child.id },
+    }];
+  });
+  return [...arrows, ...nodes];
+}
+
 /** Skeletons of the diagram. Throws when the SVG cannot be read or draws nothing. */
 export function mermaidSkeletons(svg: string): Skeleton[] {
   const document = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = document.querySelector("svg");
   if (!root || document.querySelector("parsererror")) throw new Error("the diagram is not a readable SVG");
   const props = customProperties(root);
-  const skeletons = root.getAttribute("aria-roledescription") === "flowchart" ? flowchart(root, props) : looseShapes(root, props);
+  const kind = root.getAttribute("aria-roledescription") ?? "";
+  const skeletons = kind === "flowchart" ? flowchart(root, props)
+    : kind === "mindmap" ? mindmap(root, props)
+    : looseShapes(root, props, GROUP_RULES[kind] ?? []);
   if (!skeletons.length) throw new Error("the diagram draws nothing");
   return skeletons;
 }

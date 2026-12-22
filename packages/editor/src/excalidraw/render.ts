@@ -97,10 +97,17 @@ async function exportScene(api: ExcalidrawImperativeAPI | null, look: LookId): P
   return exportParts(elements, appState, files, look);
 }
 
-/** Scene with the shapes of a Mermaid diagram. */
-export async function sceneFromMermaid(drawing: MermaidDrawing): Promise<ParsedScene> {
+/** Elements of a Mermaid diagram, in groups of their own: the converters name them alike in every diagram. */
+async function mermaidElements(drawing: MermaidDrawing): Promise<OrderedExcalidrawElement[]> {
   await loadTextFonts(drawing.svg);
   const elements = convertToExcalidrawElements(await mermaidShapes(drawing));
+  const suffix = Math.random().toString(36).slice(2);
+  return elements.map((element) => ({ ...element, groupIds: element.groupIds.map((id) => `${id}:${suffix}`) }));
+}
+
+/** Scene with the shapes of a Mermaid diagram. */
+export async function sceneFromMermaid(drawing: MermaidDrawing): Promise<ParsedScene> {
+  const elements = await mermaidElements(drawing);
   return { type: "excalidraw", version: 2, source: "capynote", elements, appState: {}, files: {} };
 }
 
@@ -119,8 +126,7 @@ async function loadTextFonts(text: string): Promise<void> {
 
 /** Adds the shapes of a Mermaid diagram on the right of the drawing, selected and as one undo step. */
 async function insertMermaid(api: ExcalidrawImperativeAPI, drawing: MermaidDrawing): Promise<void> {
-  await loadTextFonts(drawing.svg);
-  const added = convertToExcalidrawElements(await mermaidShapes(drawing));
+  const added = await mermaidElements(drawing);
   const visible = api.getSceneElements();
   let placed = added;
   if (visible.length) {
