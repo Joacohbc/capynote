@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ICONS } from "@/icons.js";
+import { ICONS } from "@/icons.ts";
 
 const sources = import.meta.glob(["/src/**/*.svelte", "/src/**/*.{js,ts}", "!/src/**/*.test.*"], { query: "?raw", import: "default", eager: true });
 const markup = Object.entries(sources).filter(([path]) => path.endsWith(".svelte"));

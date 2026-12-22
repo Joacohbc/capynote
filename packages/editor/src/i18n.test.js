@@ -2,8 +2,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import en from "@/locales/en.js";
-import { LANGUAGES, createTranslator, getLang, resolveLang, setLang, t, tn } from "@/i18n.js";
+import en from "@/locales/en.ts";
+import { LANGUAGES, createTranslator, getLang, resolveLang, setLang, t, tn } from "@/i18n.ts";
 
 const SRC = import.meta.dirname;
 
@@ -11,7 +11,7 @@ function sources(dir) {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return sources(path);
-    return /\.(svelte|js)$/.test(name) && !name.includes(".test.") ? [path] : [];
+    return /\.(svelte|js|ts)$/.test(name) && !name.includes(".test.") ? [path] : [];
   });
 }
 

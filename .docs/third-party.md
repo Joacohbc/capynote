@@ -9,15 +9,15 @@ capy es el proyecto del mismo autor y la implementación de referencia del forma
 | Origen en capy | Destino en capynote | Cuándo | Licencia |
 | --- | --- | --- | --- |
 | `crates/capy-note` (`archive.rs`, `history.rs`, `lib.rs`) | `crates/capynote-core` (archivo y límites) y `crates/capynote-history` (semántica del historial, commit, meta y trailers) | S1 y S2 | MIT (relicenciado por el mismo autor) |
-| `app/src/notes/doc.js` (commit `17da574`) | `packages/editor/src/doc.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/notes/doc.js` (commit `17da574`) | `packages/editor/src/doc.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/dom.js` (commit `17da574`) | `packages/editor/src/dom.js` | S4 | MIT (relicenciado por el mismo autor) |
-| `app/src/notes/editing.js` (commit `17da574`) | `packages/editor/src/editing.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/notes/editing.js` (commit `17da574`) | `packages/editor/src/editing.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/NotePanel.svelte` (commit `17da574`) | `packages/editor/src/NoteEditor.svelte` y componentes `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel`, `WarningsDialog`; controladores `editor/*.js` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/notes.test.js` (commit `17da574`) | `packages/editor/src/notes.test.js` (adaptado a límites del core y a `@/`) | S4 | MIT (relicenciado por el mismo autor) |
-| `app/src/viewers/tableWidths.js` y `tableWidths.test.js` | `packages/editor/src/tableWidths.js` y `tableWidths.test.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/viewers/tableWidths.js` y `tableWidths.test.js` | `packages/editor/src/tableWidths.ts` y `tableWidths.test.js` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/viewers/tableDom.js` y `tableDom.test.js` | `packages/editor/src/tableDom.js` y `tableDom.test.js` | S4 | MIT (relicenciado por el mismo autor) |
-| `app/src/lib/i18n.js` y las claves de notas de `app/src/lib/locales/en.js` | `packages/editor/src/i18n.js` y `locales/en.js` | S4 | MIT (relicenciado por el mismo autor) |
-| `app/src/lib/Icon.svelte` (geometría Lucide-style de los íconos usados) | `packages/editor/src/Icon.svelte` e `icons.js` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/lib/i18n.js` y las claves de notas de `app/src/lib/locales/en.js` | `packages/editor/src/i18n.ts` y `locales/en.ts` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/lib/Icon.svelte` (geometría Lucide-style de los íconos usados) | `packages/editor/src/Icon.svelte` e `icons.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/theme.css` (tokens de color, tipografía y forma) | `packages/editor/src/theme.css` con prefijo `--cn-*` | S4 | MIT (relicenciado por el mismo autor) |
 
 Desde el PR #22 de capy (2026-12-21) capy consume `crates/capynote-core`, `crates/capynote-history` y `packages/editor` de este repo por ruta relativa a un checkout hermano, con la revisión fijada por SHA en su `.capynote-rev`; el editor duplicado de `app/src/notes` se eliminó y los bugs se arreglan solo en `packages/editor`.
@@ -26,7 +26,7 @@ Desde el PR #22 de capy (2026-12-21) capy consume `crates/capynote-core`, `crate
 
 S4 no agrega dependencias externas: `packages/editor` depende del paquete del workspace `capynote-core-wasm` y usa las versiones de Svelte, Vite, Vitest y happy-dom ya registradas en §2. S5 tampoco agrega dependencias externas: `apps/web` usa esos mismos paquetes y los del workspace `capynote-editor` y `capynote-core-wasm`; el service worker, el manifiesto y los iconos son propios.
 
-Los iconos de `packages/editor/src/icons.js` adaptan la geometría de Lucide, salvo los heredados de capy (tabla de arriba) y los propios `number`, `expand`, `pixelate`, `rowAdd`, `rowRemove`, `columnAdd` y `columnRemove` (licencia ISC, © Lucide Contributors; `pencil` deriva de Feather, MIT, © Cole Bemis).
+Los iconos de `packages/editor/src/icons.ts` adaptan la geometría de Lucide, salvo los heredados de capy (tabla de arriba) y los propios `number`, `expand`, `pixelate`, `rowAdd`, `rowRemove`, `columnAdd` y `columnRemove` (licencia ISC, © Lucide Contributors; `pencil` deriva de Feather, MIT, © Cole Bemis).
 
 ## 1.2 Dependencias agregadas en N5
 

@@ -1,8 +1,8 @@
 // doc.json v3 ↔ the editor's DOM (.docs/notes.md). The editor is a contenteditable whose children are
 // one element per block; `blocksFromDom` also reads foreign HTML (pastes), flattening lists.
 
-import { CHIP_CHAR, chipExtraFields, isChip, makeBlockId, makeImageChip, normalizeLinkTarget, normalizeRuns, fitImageDimensions } from "@/doc.js";
-import { normalizeColumnWidths } from "@/tableWidths.js";
+import { CHIP_CHAR, chipExtraFields, isChip, makeBlockId, makeImageChip, normalizeLinkTarget, normalizeRuns, fitImageDimensions } from "@/doc.ts";
+import { normalizeColumnWidths } from "@/tableWidths.ts";
 import { applyTableColumnWidths, applyTableCellWrap } from "@/tableDom.js";
 
 export const LIST_TYPES = ["bullet", "numbered", "check"];

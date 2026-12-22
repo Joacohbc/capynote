@@ -1,5 +1,5 @@
 // In-memory NoteHost for component and host-boundary tests. It only moves bytes and records calls.
-import { getLang, t as packageT } from "@/i18n.js";
+import { getLang, t as packageT } from "@/i18n.ts";
 
 export function createFakeHistory(initial = {}) {
   const state = {

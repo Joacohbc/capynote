@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { LOOKS, darkColor, darkenSvg, lookFields, sceneLook } from "@/excalidraw/look.js";
+import { LOOKS, darkColor, darkenSvg, lookFields, sceneLook } from "@/excalidraw/look.ts";
 
 describe("look of a drawing", () => {
   it("is stored in the fields of the scene", () => {

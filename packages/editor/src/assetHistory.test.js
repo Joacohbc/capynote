@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { assetCommits, assetTrailers, readAssetVersion } from "@/assetHistory.js";
-import { initCore } from "@/core.js";
+import { assetCommits, assetTrailers, readAssetVersion } from "@/assetHistory.ts";
+import { initCore } from "@/core.ts";
 
 beforeAll(() => initCore(readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"))));
 

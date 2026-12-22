@@ -1,9 +1,9 @@
 <script>
   import { onMount } from "svelte";
-  import { isDarkBackground } from "@/editor/theme.js";
-  import { DEFAULT_LOOK, LOOKS, sceneLook } from "@/excalidraw/look.js";
-  import { mountScene } from "@/excalidraw/render.js";
-  import { createShortcuts } from "@/shortcuts.js";
+  import { isDarkBackground } from "@/editor/theme.ts";
+  import { DEFAULT_LOOK, LOOKS, sceneLook } from "@/excalidraw/look.ts";
+  import { mountScene } from "@/excalidraw/render.ts";
+  import { createShortcuts } from "@/shortcuts.ts";
 
   let { t, lang, scene = null, isApplied = true, busy = false, shortcuts = null, preferences = null, loadMermaid = null, confirmDiscard = async () => true, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
 

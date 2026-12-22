@@ -1,6 +1,6 @@
 <script>
-  import { assetCommits } from "@/assetHistory.js";
-  import { formatHistoryTime, normalizeHistoryStatus } from "@/history.js";
+  import { assetCommits } from "@/assetHistory.ts";
+  import { formatHistoryTime, normalizeHistoryStatus } from "@/history.ts";
 
   let { history = null, error = "", t, lang = "es", onJump = () => {}, asset = null, onRestoreAsset = () => {}, onShowAll = () => {} } = $props();
 

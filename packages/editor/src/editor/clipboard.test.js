@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { initCore, limits } from "@/core.js";
+import { initCore, limits } from "@/core.ts";
 import { createEditorController } from "@/editor/controller.js";
 import { splitPlainLines } from "@/editor/clipboard.js";
 

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getLang, setLang } from "@/i18n.js";
+import { getLang, setLang } from "@/i18n.ts";
 import PreferencesDialog from "@/PreferencesDialog.svelte";
-import { createPreferences, followLanguage } from "@/preferences.js";
+import { createPreferences, followLanguage } from "@/preferences.ts";
 
 function storage(text = null) {
   const file = { text, writes: 0, fails: false };

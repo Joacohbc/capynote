@@ -15,8 +15,8 @@ import {
   renderBlock,
   runsOf,
 } from "@/dom.js";
-import { createTableBlock } from "@/doc.js";
-import { detectInlineAutoformat, isEmptyAutoPair } from "@/editing.js";
+import { createTableBlock } from "@/doc.ts";
+import { detectInlineAutoformat, isEmptyAutoPair } from "@/editing.ts";
 import {
   atBlockStart,
   caretBlock,

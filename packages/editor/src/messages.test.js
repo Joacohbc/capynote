@@ -2,8 +2,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import en from "@/locales/en.js";
-import { setLang, translateMessage } from "@/i18n.js";
+import en from "@/locales/en.ts";
+import { setLang, translateMessage } from "@/i18n.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");
 const SPANISH = /[áéíóúñ¿¡]|\b(el|la|los|las|un|una|de|del|que|se|con|sin|falta|ya|es)\b/i;
@@ -64,7 +64,7 @@ describe("messages in English", () => {
 
   it("translates every text of the web and desktop hosts", () => {
     const wrong = [];
-    for (const path of [...files(join(ROOT, "apps/web/src"), /\.(js|svelte)$/), ...files(join(ROOT, "apps/desktop/ui"), /\.js$/)]) {
+    for (const path of [...files(join(ROOT, "apps/web/src"), /\.(js|ts|svelte)$/), ...files(join(ROOT, "apps/desktop/ui"), /\.(js|ts)$/)]) {
       const code = readFileSync(path, "utf8").replace(/^\s*\/\/.*$/gm, "");
       for (const [, text] of code.matchAll(/\b(?:t|tr|translate)\(\s*"((?:[^"\\]|\\.)*)"/g)) {
         if (!(text in en)) wrong.push(`${relative(ROOT, path)}: ${text}`);

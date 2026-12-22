@@ -9,13 +9,13 @@
   import Subbar from "@/Subbar.svelte";
   import Toolbar from "@/Toolbar.svelte";
   import WarningsDialog from "@/WarningsDialog.svelte";
-  import { assetTrailers, readAssetVersion } from "@/assetHistory.js";
-  import { createAssetStore } from "@/assetStore.js";
-  import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.js";
-  import { importScene } from "@/excalidraw/importScene.js";
-  import { mermaidCode } from "@/mermaid/source.js";
+  import { assetTrailers, readAssetVersion } from "@/assetHistory.ts";
+  import { createAssetStore } from "@/assetStore.ts";
+  import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.ts";
+  import { importScene } from "@/excalidraw/importScene.ts";
+  import { mermaidCode } from "@/mermaid/source.ts";
   import { createEditorToken } from "@/dom.js";
-  import { defaultCore, initCore } from "@/core.js";
+  import { defaultCore, initCore } from "@/core.ts";
   import {
     hydrateDocJson,
     isReadOnlyVersion,
@@ -28,20 +28,20 @@
     readImageDimensionsFromBytes,
     serializeDocJson,
     slugifyTitle,
-  } from "@/doc.js";
-  import { emptyHistoryStatus, normalizeHistoryStatus } from "@/history.js";
-  import { mediaExtensions } from "@/doc.js";
-  import { extensionOf, formatBytes, mimeFor } from "@/media.js";
-  import { toPngBlob } from "@/imageCopy.js";
+  } from "@/doc.ts";
+  import { emptyHistoryStatus, normalizeHistoryStatus } from "@/history.ts";
+  import { mediaExtensions } from "@/doc.ts";
+  import { extensionOf, formatBytes, mimeFor } from "@/media.ts";
+  import { toPngBlob } from "@/imageCopy.ts";
   import {
     buildPayload,
     checkpointRequestOf,
     collectPayloadAssets,
     packInputOf,
-  } from "@/payload.js";
-  import { inspectRequest, thresholdRequest } from "@/warnings.js";
-  import { getLang, t as packageT } from "@/i18n.js";
-  import { createShortcuts } from "@/shortcuts.js";
+  } from "@/payload.ts";
+  import { inspectRequest, thresholdRequest } from "@/warnings.ts";
+  import { getLang, t as packageT } from "@/i18n.ts";
+  import { createShortcuts } from "@/shortcuts.ts";
 
   let { host, core = defaultCore, clock = () => Date.now(), onDirtyChange = () => {} } = $props();
 
@@ -659,7 +659,7 @@
     try {
       // Pending changes get their checkpoint first, so the replacement warning knows about it.
       await flush();
-      annotateTools ??= await import("@/annotate/index.js");
+      annotateTools ??= await import("@/annotate/index.ts");
       const session = await annotateTools.openAnnotation(item, (stagedName) => assetStore.bytesOf(stagedName));
       if (disposed) return;
       if (!session) {
@@ -727,7 +727,7 @@
   }
 
   async function loadMermaid() {
-    mermaidTools ??= await import("@/mermaid/index.js");
+    mermaidTools ??= await import("@/mermaid/index.ts");
     return mermaidTools;
   }
 
@@ -847,7 +847,7 @@
   }
 
   async function loadExcalidraw() {
-    excalidrawTools ??= await import("@/excalidraw/index.js");
+    excalidrawTools ??= await import("@/excalidraw/index.ts");
     return excalidrawTools;
   }
 

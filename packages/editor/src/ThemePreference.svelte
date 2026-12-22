@@ -1,8 +1,8 @@
 <script>
   import Icon from "@/Icon.svelte";
-  import { hexColor } from "@/annotate/color.js";
-  import { t } from "@/i18n.js";
-  import { THEME_COLORS, activeTheme, customColors, isReadable, themeColors, watchSystemTheme, withColor } from "@/themes.js";
+  import { hexColor } from "@/annotate/color.ts";
+  import { t } from "@/i18n.ts";
+  import { THEME_COLORS, activeTheme, customColors, isReadable, themeColors, watchSystemTheme, withColor } from "@/themes.ts";
 
   let { preferences, onChange } = $props();
 

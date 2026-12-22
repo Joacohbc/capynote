@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { expect, it } from "vitest";
-import en from "@/locales/en.js";
+import en from "@/locales/en.ts";
 
 const REPO = join(import.meta.dirname, "../../..");
 const ROOTS = ["packages/editor/src", "apps/web/src", "apps/desktop/ui"].map((root) => join(REPO, root));

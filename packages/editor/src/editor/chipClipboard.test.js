@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { initCore, limits } from "@/core.js";
-import { makeImageChip } from "@/doc.js";
+import { initCore, limits } from "@/core.ts";
+import { makeImageChip } from "@/doc.ts";
 import { createEditorToken } from "@/dom.js";
 import { createEditorController } from "@/editor/controller.js";
 

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { renderDiagram } from "@/mermaid/render.js";
+import { renderDiagram } from "@/mermaid/render.ts";
 
 it.each([
   "flowchart TD\n A --> B", "graph LR\n A --> B", "sequenceDiagram\n A->>B: x", "classDiagram\n A <|-- B", "stateDiagram-v2\n [*] --> A",

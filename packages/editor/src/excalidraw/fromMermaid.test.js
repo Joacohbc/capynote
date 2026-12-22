@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { mermaidSkeletons } from "@/excalidraw/fromMermaid.js";
-import { renderDiagram } from "@/mermaid/render.js";
+import { mermaidSkeletons } from "@/excalidraw/fromMermaid.ts";
+import { renderDiagram } from "@/mermaid/render.ts";
 
 const convert = async (code) => mermaidSkeletons((await renderDiagram(code)).svg);
 const byLabel = (items, text) => items.find((item) => item.label?.text === text);

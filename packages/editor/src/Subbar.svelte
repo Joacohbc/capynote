@@ -1,6 +1,6 @@
 <script>
   import IconButton from "@/IconButton.svelte";
-  import { mediaLabel } from "@/media.js";
+  import { mediaLabel } from "@/media.ts";
 
   let {
     t,

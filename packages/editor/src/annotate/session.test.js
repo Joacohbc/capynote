@@ -2,10 +2,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { annotatedImage, openAnnotation } from "@/annotate/session.js";
-import { initCore } from "@/core.js";
-import { hydrateDocJson, listImageChips, makeImageChip, serializeDocJson } from "@/doc.js";
-import { collectPayloadAssets } from "@/payload.js";
+import { annotatedImage, openAnnotation } from "@/annotate/session.ts";
+import { initCore } from "@/core.ts";
+import { hydrateDocJson, listImageChips, makeImageChip, serializeDocJson } from "@/doc.ts";
+import { collectPayloadAssets } from "@/payload.ts";
 
 const layer = { type: "rect", x: 1, y: 1, w: 9, h: 9, color: "#ff0000", width: 2 };
 const plain = { staged: "s1", name: "foto.jpg", size: 3, imageWidth: 40, imageHeight: 30, files: [], extra: { future: 1 } };

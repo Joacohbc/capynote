@@ -1,6 +1,6 @@
 // Image/chip staging helpers: blob URLs, load images into chips, validate and stage picked or
 // pasted files, and confirm threshold warnings before inserting chips.
-import { fitImageDimensions, isAllowedMediaExt, makeImageChip, mediaOf, sanitizeAssetName } from "@/doc.js";
+import { fitImageDimensions, isAllowedMediaExt, makeImageChip, mediaOf, sanitizeAssetName } from "@/doc.ts";
 import { chipElement } from "@/dom.js";
 
 export function createImageTools({

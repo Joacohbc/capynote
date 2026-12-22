@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fencedMermaid, mermaidCandidate, mermaidCode } from "@/mermaid/source.js";
+import { fencedMermaid, mermaidCandidate, mermaidCode } from "@/mermaid/source.ts";
 
 describe("mermaidCandidate", () => {
   it.each([

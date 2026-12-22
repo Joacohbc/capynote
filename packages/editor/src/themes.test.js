@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setLang } from "@/i18n.js";
+import { setLang } from "@/i18n.ts";
 import PreferencesDialog from "@/PreferencesDialog.svelte";
-import { createPreferences } from "@/preferences.js";
-import { DEFAULT_COLORS, customColors, followTheme, isReadable, themeColors, themeVariables, withColor } from "@/themes.js";
+import { createPreferences } from "@/preferences.ts";
+import { DEFAULT_COLORS, customColors, followTheme, isReadable, themeColors, themeVariables, withColor } from "@/themes.ts";
 
 const root = document.documentElement;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

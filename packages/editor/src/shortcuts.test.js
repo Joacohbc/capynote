@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import { setLang } from "@/i18n.js";
+import { setLang } from "@/i18n.ts";
 import PreferencesDialog from "@/PreferencesDialog.svelte";
-import { createPreferences } from "@/preferences.js";
-import { SHORTCUTS, bindingOf, checkBinding, menuAccelerators, resolveShortcuts, shortcutLabel } from "@/shortcuts.js";
+import { createPreferences } from "@/preferences.ts";
+import { SHORTCUTS, bindingOf, checkBinding, menuAccelerators, resolveShortcuts, shortcutLabel } from "@/shortcuts.ts";
 
 const KEYS = { "\\": ["\\", "Backslash"], "[": ["[", "BracketLeft"], "]": ["]", "BracketRight"] };
 

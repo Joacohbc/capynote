@@ -2,12 +2,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { initCore, limits as coreLimits } from "@/core.js";
+import { initCore, limits as coreLimits } from "@/core.ts";
 import {
   computeAssetPlan, hydrateDocJson, isReadOnlyVersion, listImageChips, makeImageChip, mediaLimitBytes, mediaOf, parseMetaJson, serializeDocJson, serializeToMarkdown, thresholdWarnings,
-} from "@/doc.js";
+} from "@/doc.ts";
 import { adjacentChip, blocksFromDom, removeChipNode, renderBlocks } from "@/dom.js";
-import { planPaste } from "@/editing.js";
+import { planPaste } from "@/editing.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
 await initCore(wasmBytes);

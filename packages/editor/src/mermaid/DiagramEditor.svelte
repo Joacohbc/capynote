@@ -1,8 +1,8 @@
 <script>
   import { onMount } from "svelte";
-  import { diagramTheme, renderDiagram } from "@/mermaid/render.js";
-  import { MAX_CODE_CHARS } from "@/mermaid/source.js";
-  import { createShortcuts } from "@/shortcuts.js";
+  import { diagramTheme, renderDiagram } from "@/mermaid/render.ts";
+  import { MAX_CODE_CHARS } from "@/mermaid/source.ts";
+  import { createShortcuts } from "@/shortcuts.ts";
 
   let { code, t, shortcuts = null, busy = false, label = t("Editar diagrama"), action = t("Aplicar"), failure = "", onDirty = () => {}, onApply, onCancel } = $props();
 
