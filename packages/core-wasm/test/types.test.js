@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from "vitest";
 import { init, inspect, limits, open } from "../index.ts";
 
 const packageDir = join(import.meta.dirname, "..");
-const types = readFileSync(join(packageDir, "types.ts"), "utf8");
+const types = readFileSync(join(packageDir, "types.ts"), "utf8").replaceAll("\r\n", "\n");
 const archive = readFileSync(join(packageDir, "../../crates/capynote-core/tests/fixtures/v3-images/expected.capynote"));
 
 beforeAll(() => init(readFileSync(join(packageDir, "pkg/capynote_core_wasm_bg.wasm"))));
