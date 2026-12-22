@@ -15,6 +15,7 @@ export async function printableNote(content: HTMLElement, { title, urlFor }: Pri
   for (const handle of copy.querySelectorAll(".col-resize, .table-measure-clone")) handle.remove();
   for (const table of copy.querySelectorAll(".cells-truncate")) table.classList.replace("cells-truncate", "cells-wrap");
   for (const text of copy.querySelectorAll<HTMLElement>("pre[data-paste-label]")) text.dataset.open = "true";
+  for (const link of copy.querySelectorAll(".linkchip.selected")) link.classList.remove("selected");
   await Promise.all([...copy.querySelectorAll<HTMLElement>(".nchip")].map(async (chip) => {
     chip.classList.remove("selected", "flash");
     chip.dataset.caption ||= chip.dataset.asset ?? "";

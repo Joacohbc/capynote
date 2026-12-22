@@ -15,6 +15,7 @@ Vocabulario propio de capynote. Cada término tiene un único significado y el c
 | Versión de una imagen | commits con trailer `Asset: <chip id>` | Estado de una imagen en un checkpoint; se restaura sola, sin mover el texto. |
 | Run | `children[]` | Tramo de texto con formato, o un chip. |
 | Chip | `{ type: "chip" }` | Referencia a un adjunto dentro del texto: imagen (también anotada o de un diagrama), video o audio. |
+| Chip de URL | `linkChip` en un run con `link` | Enlace que se muestra como una etiqueta con el icono del sitio y su título. No es un adjunto: sigue siendo texto con enlace ([format.md §4](format.md#4-reglas-de-compatibilidad)). |
 | Archivo asociado | `chip.files` | Archivo que depende de un chip sin ser su imagen visible (original de una anotación, `.excalidraw`, `.md` de Mermaid). Se conserva aunque el chip no se entienda. |
 | Versión | `version` en `doc.json` y `meta.json` | v3 (texto e imágenes), v4 (video o audio), v5 (reservada). Una versión mayor que la soportada abre en solo lectura. |
 | Límites | `limits()` | Umbrales de aviso de bloques, caracteres, adjuntos, tablas y tamaño; no bloquean. Solo bloquean las comprobaciones de seguridad del dispositivo. Su único dueño es el core. |

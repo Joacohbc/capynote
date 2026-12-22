@@ -7,7 +7,7 @@ import {
   codeText,
   ensureCaretSlot,
   isEmptyBlock,
-  isChipNode,
+  isAtom,
   LIST_TYPES,
   rawCode,
   rawCodeText,
@@ -15,7 +15,7 @@ import {
   renderBlock,
   runsOf,
 } from "@/dom.ts";
-import { createTableBlock } from "@/doc.ts";
+import { createTableBlock, isChip } from "@/doc.ts";
 import { detectInlineAutoformat, isEmptyAutoPair } from "@/editing.ts";
 import type { TextBlockType } from "@/model.ts";
 import type { EditorServices } from "@/editor/types.ts";
@@ -84,7 +84,7 @@ export function createBlockTools({
     const next = blockElement(doc, type, opts);
     if (el.dataset.id) next.dataset.id = el.dataset.id;
     if (el.dataset.extra) next.dataset.extra = el.dataset.extra;
-    if (type === "codeblock") next.textContent = runsOf(el).map((r) => r.text ?? "").join("");
+    if (type === "codeblock") next.textContent = runsOf(el).map((r) => (!isChip(r) && r.linkChip && r.link) || (r.text ?? "")).join("");
     else if (el.tagName === "PRE") appendRuns(next, [{ type: "text", text: codeText(el) }], token);
     else next.append(...el.childNodes);
     ensureCaretSlot(next);
@@ -120,7 +120,9 @@ export function createBlockTools({
     range.setStart(block, 0);
     range.setEnd(...pointAt(block, units));
     const before = range.cloneContents();
-    return units - before.querySelectorAll(".nchip").length - ((before.textContent as string).match(/\u200b/g)?.length ?? 0);
+    // Code has no links, so a link chip leaves its address instead of its title.
+    const addresses = [...before.querySelectorAll(".linkchip")].reduce((total, el) => total + (el.getAttribute("href") ?? "").length - 1, 0);
+    return units + addresses - before.querySelectorAll(".nchip").length - ((before.textContent as string).match(/\u200b/g)?.length ?? 0);
   }
 
   function setBlockType(type: TextBlockType, level = 1, toggle = false): void {
@@ -314,7 +316,7 @@ export function createBlockTools({
   function deleteRangeWithChip(e: KeyboardEvent, block: Element, sel: Selection): boolean {
     const range = sel.getRangeAt(0);
     if (topOf(root, range.startContainer) !== block || topOf(root, range.endContainer) !== block) return false;
-    if (!range.cloneContents().querySelector?.(".nchip")) return false;
+    if (!range.cloneContents().querySelector?.(".nchip, .linkchip")) return false;
     e.preventDefault();
     record("delete");
     range.deleteContents();
@@ -333,10 +335,10 @@ export function createBlockTools({
       ? start.childNodes?.[range.startOffset]
       : null;
     const slot = (start.nodeType === 1 ? start as Element : start.parentElement as Element).closest("td") ?? (block as Element);
-    if (block && isChipNode(chip)) {
+    if (block && isAtom(chip)) {
       const caret = removeChipNode(chip, slot);
       placeCaretRoot(caret.node, caret.offset);
-    } else if (block && block === topOf(root, range.endContainer) && range.cloneContents().querySelector(".nchip")) {
+    } else if (block && block === topOf(root, range.endContainer) && range.cloneContents().querySelector(".nchip, .linkchip")) {
       collapseSelection(sel);
       ensureCaretSlot(slot);
     } else if (!execCommand("delete")) {

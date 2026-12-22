@@ -5,7 +5,7 @@ import type { Limits, ThresholdSnapshot } from "capynote-core-wasm";
 import { limits as coreLimits, thresholdWarnings as coreThresholdWarnings } from "@/core.ts";
 import { fencedMermaid, mermaidCode } from "@/mermaid/source.ts";
 import type {
-  AssetLookup, AssociatedFile, Block, Chip, ChipImage, ColumnWidths, Fields, MarkKey, Marks, NoteDoc, Run, RunInput, RunList, TableBlock, TextBlock,
+  AssetLookup, AssociatedFile, Block, Chip, ChipImage, ColumnWidths, Fields, LinkChip, MarkKey, Marks, NoteDoc, Run, RunInput, RunList, TableBlock, TextBlock,
   TextBlockType, TextRun,
 } from "@/model.ts";
 import { normalizeColumnWidths } from "@/tableWidths.ts";
@@ -257,14 +257,21 @@ function cloneChip(node: Chip, freshId = false): Chip {
 
 export function normalizeMarks(marks: Partial<Marks> | null | undefined): Marks {
   const link = normalizeLinkTarget(marks?.link);
+  const linkChip = link ? asLinkChip(marks?.linkChip) : null;
   return {
     bold: Boolean(marks?.bold),
     italic: Boolean(marks?.italic),
     underline: Boolean(marks?.underline),
     strike: Boolean(marks?.strike),
-    code: Boolean(marks?.code),
+    // Code in Markdown has no address, which a chip must keep.
+    code: Boolean(marks?.code) && !linkChip,
     link,
+    ...(linkChip ? { linkChip } : {}),
   };
+}
+
+function asLinkChip(value: unknown): LinkChip | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as LinkChip : null;
 }
 
 export function marksEqual(a: Partial<Marks> | null | undefined, b: Partial<Marks> | null | undefined) {
@@ -292,11 +299,12 @@ export function normalizeRuns(runs: RunList): Run[] {
       continue;
     }
     if (typeof raw.text !== "string") continue;
-    const clean = stripChipChars(raw.text);
-    if (!clean.length) continue;
     const m = normalizeMarks(raw);
+    const text = stripChipChars(raw.text);
+    const clean = m.linkChip ? text.replace(/\s+/g, " ") : text;
+    if (!clean.length) continue;
     const prev = out[out.length - 1];
-    if (prev && !isChip(prev) && marksEqual(prev, m)) {
+    if (prev && !isChip(prev) && !prev.linkChip && !m.linkChip && marksEqual(prev, m)) {
       prev.text += clean;
     } else {
       out.push({ type: "text", text: clean, ...m });
@@ -362,7 +370,10 @@ export function sliceRuns(runs: RunList, start: number, end: number): Run[] {
     if (rEnd > s && pos < e) {
       const a = Math.max(0, s - pos);
       const b = Math.min(len, e - pos);
-      if (b > a) out.push({ type: "text", text: r.text.slice(a, b), ...normalizeMarks(r) });
+      if (b > a) {
+        const { linkChip, ...marks } = normalizeMarks(r);
+        out.push({ type: "text", text: r.text.slice(a, b), ...marks, ...(linkChip && b - a === len ? { linkChip } : {}) });
+      }
     }
     pos = rEnd;
   }
@@ -760,7 +771,8 @@ export function serializeRunsToMarkdown(runs: RunList, { assetMap = null, imageP
     if (r.code) {
       chunk = `\`${chunk.replace(/`/g, "\\`")}\``;
     } else {
-      if (r.link) chunk = `[${chunk}](${r.link})`;
+      if (r.linkChip) chunk = `[${escapeMdAlt(chunk)}](${(r.link ?? "").replace(/\(/g, "%28").replace(/\)/g, "%29")})`;
+      else if (r.link) chunk = `[${chunk}](${r.link})`;
       if (r.underline) chunk = `<u>${chunk}</u>`;
       if (r.strike) chunk = `~~${chunk}~~`;
       if (r.italic) chunk = `*${chunk}*`;
@@ -838,9 +850,9 @@ export function parseInlineMarkdownToRuns(mdLine: Name, assetLookup: AssetLookup
       }
     }
     if (src[i] === "[") {
-      const m = /^\[([^\]]+)\]\(([^)]+)\)/.exec(src.slice(i));
+      const m = /^\[((?:\\[\[\]]|[^\]])+)\]\(([^)]+)\)/.exec(src.slice(i));
       if (m) {
-        pushPlain(m[1], { ...EMPTY_MARKS, link: m[2].trim() });
+        pushPlain(m[1].replace(/\\([\[\]])/g, "$1"), { ...EMPTY_MARKS, link: m[2].trim() });
         i += m[0].length;
         continue;
       }

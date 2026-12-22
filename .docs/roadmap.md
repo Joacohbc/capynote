@@ -10,7 +10,6 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 | --- | --- |
 | Convertir imágenes a WebP/AVIF al insertarlas (opcional): lo que más achica una nota. | — |
 | Firmar los builds de macOS y Windows después de v1. | — |
-| ¿Se puede pedir a internet el icono de un sitio desconocido? Hoy la app no hace ninguna petición de red después de cargar, y pedirlo revela al sitio que se guardó su enlace. Además, en la web el navegador suele impedirlo (CORS). Opciones: no pedirlo nunca (icono genérico o elegido a mano), o pedirlo solo en escritorio y cuando la persona lo solicite. | N20 (solo el icono de sitios desconocidos) |
 
 ## Visión
 
@@ -26,11 +25,6 @@ Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de 
 - **K1 — capy adopta v1.** Actualizar `.capynote-rev` al commit del tag y adoptar `writeImage` y los trailers del checkpoint en `CapyHost` / `crates/capy-note`. Añadir `excalidrawOffline()` (`capynote-editor/vite`) a su configuración de Vite: sin él, Excalidraw pide fuentes a un CDN.
 
 ### Funciones nuevas (después de v1)
-
-#### Próximas mejoras
-
-
-- **N20 — Chips de URL.** Mostrar un enlace como un chip con el logo del sitio y su título, en vez de la dirección completa. Los sitios conocidos (YouTube, GitHub, Wikipedia, documentación técnica, etc.) usan logos incluidos en la app, que se reconocen por el dominio y funcionan sin conexión; su licencia va a `third-party.md`. Para los demás, probar a traer el icono del sitio en un entorno aislado, si se aprueba la decisión abierta; si no se puede, un icono genérico. El chip se edita ahí mismo: título, dirección e icono, y volver a enlace normal. Solo admite `http:`, `https:` y `mailto:`, y `note.md` conserva el enlace normal. Cambia el formato: definir cómo lo leen capy y las versiones anteriores sin perder el enlace.
 
 #### Mejoras post-v1 no prioritarias
 

@@ -4,16 +4,17 @@ import {
   blockElement,
   blockTypeOf,
   blocksFromDom,
+  isAtom,
   isEmptyBlock,
-  isChipNode,
   renderBlock,
 } from "@/dom.ts";
-import { isChip, makeBlockId, makeNodeId, parseMarkdownToBlocks, serializeToMarkdown } from "@/doc.ts";
+import { isChip, makeBlockId, makeNodeId, normalizeLinkTarget, parseMarkdownToBlocks, serializeToMarkdown } from "@/doc.ts";
 import { collectPayloadAssets } from "@/payload.ts";
 import { planPaste } from "@/editing.ts";
 import { clearResizeFocus, keepLeadingNewlines } from "@/tableDom.ts";
 import { caretBlock, topOf } from "@/editor/selection.ts";
 import { mermaidCandidate } from "@/mermaid/source.ts";
+import { linkTitle } from "@/sites.ts";
 import type { ClipboardImage } from "@/host.ts";
 import type { ThresholdFile, ThresholdWarning } from "capynote-core-wasm";
 import type { Block, RunInput, TableBlock, TextBlock } from "@/model.ts";
@@ -93,11 +94,11 @@ export function createClipboardTools({
     const lastNode = frag.lastChild;
     r.insertNode(frag);
     if (!lastNode) return;
-    if (isChipNode(firstNode)) {
+    if (isAtom(firstNode)) {
       const prev = firstNode.previousSibling;
-      if (!prev || isChipNode(prev)) (firstNode.parentNode as Node).insertBefore(root.ownerDocument.createTextNode("\u200b"), firstNode);
+      if (!prev || isAtom(prev)) (firstNode.parentNode as Node).insertBefore(root.ownerDocument.createTextNode("\u200b"), firstNode);
     }
-    if (isChipNode(lastNode)) {
+    if (isAtom(lastNode)) {
       const next = lastNode.nextSibling;
       const slot = next?.nodeType === 3 ? next as Text : (lastNode.parentNode as Node).insertBefore(root.ownerDocument.createTextNode("\u200b"), next) as Text;
       if (!slot.data.startsWith("\u200b")) slot.insertData(0, "\u200b");
@@ -273,6 +274,16 @@ export function createClipboardTools({
     return true;
   }
 
+  /** A pasted address with nothing else becomes a chip, named as the copied link if it had a text. */
+  function pastedLink(plain: string, html: string): RunInput | null {
+    const address = plain.trim();
+    const link = /\s/.test(address) || address.length >= PASTE_COLLAPSE_CHARS ? null : normalizeLinkTarget(address);
+    if (!link) return null;
+    const runs = html ? runsIn(inertHtmlBlocks(html)) : [];
+    const copied = runs.length === 1 && !isChip(runs[0]) && runs[0].link ? runs[0].text.trim() : "";
+    return { type: "text", text: copied && copied !== link ? copied : linkTitle(link), link, linkChip: {} };
+  }
+
   async function onPaste(e: ClipboardEvent): Promise<void> {
     if (isReadOnly()) return;
     pasteSeen = true;
@@ -313,6 +324,7 @@ export function createClipboardTools({
     if (copied && !copied.blocks.length) return;
     const diagram = copied || inCode() ? null : mermaidCandidate(plain);
     if (diagram && (await pasteDiagram(diagram))) return;
+    const link = copied || inCode() ? null : pastedLink(plain, html);
     const beforeChars = totalTextChars();
     const addedChars = copied
       ? runsIn(copied.blocks).reduce((total, run) => total + (isChip(run) ? 0 : run.text.length), 0)
@@ -323,6 +335,8 @@ export function createClipboardTools({
     let collapsedPaste = false;
     if (copied) {
       pendingBlocks = copied.blocks;
+    } else if (link) {
+      pendingBlocks = [{ id: makeBlockId(), type: "paragraph", children: [link] }];
     } else if (!inCode() && (lines >= PASTE_COLLAPSE_LINES || plain.length >= PASTE_COLLAPSE_CHARS)) {
       collapsedPaste = true;
       pendingBlocks = [{
