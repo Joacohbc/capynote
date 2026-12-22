@@ -18,7 +18,7 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 
 ## Backlog
 
-Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1, N9, N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy (después de v1)
 
@@ -28,10 +28,9 @@ Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de 
 
 #### Mejoras post-v1 no prioritarias
 
-N6–N9 y N12 son mejoras para después de v1, no prioritarias ahora.
+N6, N7, N9 y N12 son mejoras para después de v1, no prioritarias ahora.
 
 - **N6 — Animaciones de escritura.** Mejorar las animaciones al escribir (caret suave, micro-transiciones al crear y reordenar bloques) para que la experiencia resulte más satisfactoria, respetando `prefers-reduced-motion` y sin degradar el presupuesto de latencia de teclado.
 - **N7 — Ventana propia en escritorio (sin decoración nativa).** Reemplazar la barra de título nativa del sistema operativo por una barra propia integrada al tema de la app (arrastre de ventana, controles de minimizar, maximizar y cerrar, y título/estado del documento) en Linux, macOS y Windows.
-- **N8 — Selección de tipografía.** Permitir al usuario elegir la tipografía del editor (cuerpo y código) desde preferencias, con vista previa y persistencia local.
 - **N9 — Remapping de keybindings.** Permitir reasignar los atajos de teclado del editor y de la app (guardar, abrir, nuevo, formato, historial, etc.) desde configuración, detectando conflictos y permitiendo restaurar los valores por defecto.
 - **N12 — Notas de ejemplo (`.capynote`).** Incluir notas de ejemplo listas para abrir (en el repositorio, la versión web y/o desde la pantalla inicial) que muestren bloques, formato, tablas redimensionables, enlaces, código, chips de imágenes/archivos/pegados y capacidades del formato para descubrir qué se puede hacer con capynote.

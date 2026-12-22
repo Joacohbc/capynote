@@ -2,11 +2,20 @@
   import { onMount } from "svelte";
   import { keepFocusInside } from "@/focus.js";
   import { LANGUAGES, t } from "@/i18n.js";
+  import FontPreference from "@/FontPreference.svelte";
+
+  const CODE_SAMPLE = 'if (a !== 0) return ["O0", "l1I"];';
 
   let { preferences, onClose = () => {} } = $props();
 
   // svelte-ignore state_referenced_locally
   let language = $state(preferences.get("language"));
+  // svelte-ignore state_referenced_locally
+  let bodyFont = $state(preferences.get("bodyFont"));
+  // svelte-ignore state_referenced_locally
+  let codeFont = $state(preferences.get("codeFont"));
+  let bodyRow = $state();
+  let codeRow = $state();
   let saveFailed = $state(false);
   let dialog = $state();
   let opener = null;
@@ -26,6 +35,8 @@
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     unsubscribe = preferences.subscribe(() => {
       language = preferences.get("language");
+      bodyFont = preferences.get("bodyFont");
+      codeFont = preferences.get("codeFont");
     });
     dialog?.addEventListener("keydown", onKeyDown);
     dialog?.focus();
@@ -36,15 +47,17 @@
     };
   });
 
-  async function update(setting) {
+  async function update(key, setting) {
     try {
-      saveFailed = !(await preferences.set("language", setting));
+      saveFailed = !(await preferences.set(key, setting));
     } catch {
       saveFailed = true;
     }
   }
 
   async function restore() {
+    bodyRow.clear();
+    codeRow.clear();
     try {
       saveFailed = !(await preferences.reset());
     } catch {
@@ -70,7 +83,7 @@
         <select
           id="cn-pref-language"
           value={language ?? ""}
-          onchange={(event) => { void update(event.currentTarget.value === "" ? null : event.currentTarget.value); }}
+          onchange={(event) => { void update("language", event.currentTarget.value === "" ? null : event.currentTarget.value); }}
         >
           <option value="">{t("Idioma del sistema")}</option>
           {#each LANGUAGES as option (option.id)}
@@ -78,6 +91,24 @@
           {/each}
         </select>
       </div>
+      <FontPreference
+        bind:this={bodyRow}
+        preference="bodyFont"
+        value={bodyFont}
+        label={t("Tipografía del texto")}
+        nameLabel={t("Nombre de la tipografía del texto")}
+        sample={t("El pingüino comió kiwi en Ñandubay. 0123456789")}
+        onChange={(value) => { void update("bodyFont", value); }}
+      />
+      <FontPreference
+        bind:this={codeRow}
+        preference="codeFont"
+        value={codeFont}
+        label={t("Tipografía del código")}
+        nameLabel={t("Nombre de la tipografía del código")}
+        sample={CODE_SAMPLE}
+        onChange={(value) => { void update("codeFont", value); }}
+      />
     </div>
     {#if saveFailed}
       <p class="alert" role="alert">{t("No se pudieron guardar las preferencias. El cambio dura hasta cerrar capynote.")}</p>
@@ -119,7 +150,7 @@
     min-height: 0;
     overflow: auto;
   }
-  .row {
+  .body :global(.row) {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -127,7 +158,7 @@
     font-size: 12px;
   }
   label { color: var(--cn-fg-muted); }
-  select {
+  .body :global(select) {
     min-width: 160px;
     padding: 4px 24px 4px 8px;
     font: inherit;
@@ -143,7 +174,7 @@
     border: 1px solid var(--cn-line);
     border-radius: var(--cn-radius-ctl);
   }
-  select:focus-visible { border-color: var(--cn-accent); outline: none; }
+  .body :global(select:focus-visible) { border-color: var(--cn-accent); outline: none; }
   .alert { margin: 10px 0 0; color: var(--cn-danger); font-size: 12px; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   button {
