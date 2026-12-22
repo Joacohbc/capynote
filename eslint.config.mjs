@@ -28,9 +28,8 @@ export default [
   ...svelte.configs["flat/base"],
   {
     files: [
-      "packages/editor/src/**/*.{js,svelte}",
-      "apps/web/src/**/*.{js,svelte}",
-      "apps/desktop/ui/**/*.js",
+      "packages/editor/src/**/*.svelte",
+      "apps/web/src/**/*.svelte",
     ],
     languageOptions: {
       ecmaVersion: "latest",
@@ -52,7 +51,7 @@ export default [
     files: ["**/*.svelte"],
     languageOptions: { parserOptions: { parser: ts.parser } },
     plugins: { "@typescript-eslint": ts.plugin },
-    // Unknown names stay checked here: the compiler skips the components without `lang="ts"`.
+    // The compiler skips a component without `lang="ts"`, so unknown names stay checked here.
     rules: { ...TS_RULES, "no-undef": "error" },
   },
   {
