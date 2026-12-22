@@ -782,14 +782,18 @@
     editorRef?.focusRoot();
   }
 
-  async function cancelDiagram() {
-    const discard = !annotationDirty || (await askConfirm({
+  function confirmDiscardDiagram() {
+    return askConfirm({
       kind: "discardDiagram",
       message: tr("¿Descartar los cambios del diagrama?"),
       action: tr("Descartar"),
       cancel: tr("Seguir editando"),
       danger: true,
-    }));
+    });
+  }
+
+  async function cancelDiagram() {
+    const discard = !annotationDirty || (await confirmDiscardDiagram());
     if (discard) closeDiagram();
   }
 
@@ -835,7 +839,13 @@
 
   function closeScene() {
     sceneSession = null;
+    setAnnotationDirty(false);
     editorRef?.focusRoot();
+  }
+
+  async function cancelScene() {
+    const discard = !annotationDirty || (await confirmDiscardDiagram());
+    if (discard) closeScene();
   }
 
   async function applyScene(exported) {
@@ -1415,7 +1425,7 @@
   {/if}
 
   {#if sceneSession}
-    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} busy={sceneBusy} onApply={applyScene} onCancel={closeScene} />
+    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} />
   {/if}
 
   <WarningsDialog

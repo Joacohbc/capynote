@@ -48,6 +48,35 @@ async function exportScene(api) {
   };
 }
 
+const VOLATILE_ELEMENT_FIELDS = new Set(["version", "versionNonce", "updated"]);
+const elementStates = new WeakMap();
+
+function elementState(element) {
+  const cached = elementStates.get(element);
+  if (cached && cached.version === element.version && cached.versionNonce === element.versionNonce) {
+    return cached.state;
+  }
+  const fields = {};
+  for (const key of Object.keys(element).sort()) {
+    if (VOLATILE_ELEMENT_FIELDS.has(key)) continue;
+    if (element.type === "text" && (key === "width" || key === "height")) continue;
+    fields[key] = element[key];
+  }
+  const state = JSON.stringify(fields);
+  elementStates.set(element, { version: element.version, versionNonce: element.versionNonce, state });
+  return state;
+}
+
+function sceneState(elements, appState) {
+  const visible = elements.filter((element) => !element.isDeleted);
+  const fileIds = [...new Set(visible.map((element) => element.fileId).filter(Boolean))].sort();
+  return JSON.stringify({
+    background: appState?.viewBackgroundColor,
+    elements: visible.map(elementState),
+    fileIds,
+  });
+}
+
 function initialData(scene) {
   if (!scene) return null;
   const restored = restore(scene, null, null);
@@ -60,9 +89,22 @@ function initialData(scene) {
   };
 }
 
-export async function mountScene(element, { theme, lang, scene = null }) {
+export async function mountScene(element, { theme, lang, scene = null, onDirty = () => {} }) {
   window.EXCALIDRAW_ASSET_PATH = new URL("./", document.baseURI).href;
   let api = null;
+  let baseline = null;
+  let dirty = false;
+  const handleChange = (elements, appState) => {
+    const current = sceneState(elements, appState);
+    if (baseline === null) {
+      baseline = current;
+      return;
+    }
+    const next = current !== baseline;
+    if (next === dirty) return;
+    dirty = next;
+    onDirty(dirty);
+  };
   const root = createRoot(element);
   root.render(createElement(Excalidraw, {
     excalidrawAPI: (instance) => { api = instance; },
@@ -71,7 +113,9 @@ export async function mountScene(element, { theme, lang, scene = null }) {
     aiEnabled: false,
     validateEmbeddable: false,
     renderEmbeddable: () => null,
+    autoFocus: true,
     initialData: initialData(scene),
+    onChange: handleChange,
     UIOptions: { canvasActions: CANVAS_ACTIONS },
   }, menu()));
   return {

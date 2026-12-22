@@ -3,11 +3,12 @@
   import { isDarkBackground } from "@/editor/theme.js";
   import { mountScene } from "@/excalidraw/render.js";
 
-  let { t, lang, scene = null, busy = false, onApply = () => {}, onCancel = () => {} } = $props();
+  let { t, lang, scene = null, busy = false, onDirty = () => {}, onApply = () => {}, onCancel = () => {} } = $props();
 
   let dialog = $state();
   let stage = $state();
   let ready = $state(false);
+  let dirty = $state(false);
   let exporting = $state(false);
   let error = $state("");
   let instance = null;
@@ -15,7 +16,15 @@
 
   onMount(() => {
     const theme = isDarkBackground(dialog) ? "dark" : "light";
-    mountScene(stage, { theme, lang, scene }).then((mounted) => {
+    mountScene(stage, {
+      theme,
+      lang,
+      scene,
+      onDirty: (value) => {
+        dirty = value;
+        onDirty(value);
+      },
+    }).then((mounted) => {
       if (disposed) {
         mounted.destroy();
         return;
@@ -34,6 +43,7 @@
 
   async function apply() {
     if (busy || exporting || !instance) return;
+    if (scene !== null && !dirty) return onCancel();
     if (!instance.hasElements()) return onApply(null);
     exporting = true;
     error = "";
@@ -50,20 +60,21 @@
   function onKeyDown(event) {
     event.stopPropagation();
     const ctrl = event.ctrlKey || event.metaKey;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onCancel();
-      return;
-    }
-    if (ctrl && (event.key === "Enter" || event.key.toLowerCase() === "s")) {
+    if (ctrl && event.key.toLowerCase() === "s") {
       event.preventDefault();
       void apply();
     }
   }
+
+  // Native listener so keys stop at the dialog before delegated listeners on the host.
+  function guardKeys(node) {
+    node.addEventListener("keydown", onKeyDown);
+    return { destroy: () => node.removeEventListener("keydown", onKeyDown) };
+  }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="scene" role="dialog" aria-modal="true" aria-label={t("Diagrama")} tabindex="-1" bind:this={dialog} onkeydown={onKeyDown}>
+<div class="scene" role="dialog" aria-modal="true" aria-label={t("Diagrama")} tabindex="-1" bind:this={dialog} use:guardKeys>
   <div class="tools">
     <span>{t("Diagrama")}</span>
     <div class="finish">
