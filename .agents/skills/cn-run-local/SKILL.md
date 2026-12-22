@@ -25,7 +25,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Frontend lint | `pnpm lint` |
 | Frontend build | `pnpm build` |
 | Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core`) |
-| Rust clippy | `cargo clippy --workspace -- -D warnings` |
+| Rust clippy | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Core WASM check | `cargo check -p capynote-core --target wasm32-unknown-unknown` |
 | Full build | `pnpm build && cargo build --workspace` |
 

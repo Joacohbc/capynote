@@ -1,17 +1,14 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { excalidrawOffline } from "capynote-editor/vite";
+import { excalidrawOffline, packageAlias } from "capynote-editor/vite";
 
-const editorSrc = fileURLToPath(new URL("../../packages/editor/src", import.meta.url));
+const appSrc = fileURLToPath(new URL("./ui/", import.meta.url));
 
 export default defineConfig({
   root: "ui",
-  plugins: [excalidrawOffline({ inlineFonts: false }), svelte()],
+  plugins: [packageAlias(appSrc), excalidrawOffline({ inlineFonts: false }), svelte()],
   resolve: {
-    alias: {
-      "@": editorSrc,
-    },
     conditions: ["browser"],
   },
   clearScreen: false,

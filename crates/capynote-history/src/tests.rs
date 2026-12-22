@@ -281,7 +281,7 @@ fn trim_keeps_the_newest_commits_and_caps_at_eighty() {
     let oldest_kept = &state.commits[MAX_COMMITS - 1];
     assert_eq!(oldest_kept.message, "edit 3");
     let oldest_oid = super::objects::parse_hex_oid(&oldest_kept.id).unwrap();
-    let old_commit = parse_commit(&repo.object(&oldest_oid).unwrap().1).unwrap();
+    let old_commit = parse_commit(repo.object(&oldest_oid).unwrap().1).unwrap();
     assert!(old_commit.parents.is_empty(), "trimmed root must have no parent");
     assert!(trim(&mut repo, 0).unwrap_err().contains("al menos"));
 }

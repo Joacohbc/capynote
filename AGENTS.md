@@ -37,7 +37,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | --- | --- |
 | Frontend deps | `pnpm install` (root) |
 | Frontend tests | `pnpm test` (one file: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`) |
-| Frontend lint | `pnpm lint` (ESLint `no-undef` over editor, web and desktop UI JS + imports test) |
+| Frontend lint | `pnpm lint` (ESLint `no-undef` and `no-unused-vars` over editor, web and desktop UI JS and Svelte + imports test) |
 | Frontend build | `pnpm build` (includes `apps/web`: static PWA in `apps/web/dist/` and `apps/web/dist/capynote.html`; reports raw/gzip sizes) |
 | Web app dev | `pnpm --filter capynote-web dev` (forward port 5173 with `devcontainer-cli access forward 5173`) |
 | Web app build | `pnpm --filter capynote-web build` |
@@ -51,7 +51,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Desktop Linux bundle | `cd apps/desktop && pnpm tauri build --bundles appimage` (inside the devcontainer) |
 | wasm-bindgen CLI (container only) | `cargo install wasm-bindgen-cli --version 0.2.130 --locked` |
 | Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core`, `cargo test -p capynote-history`, `cargo test -p capynote-wasm` or `cargo test -p capynote-desktop`; history git-CLI tests skip with a message if git is missing) |
-| Rust clippy | `cargo clippy --workspace -- -D warnings` |
+| Rust clippy | `cargo clippy --workspace --all-targets -- -D warnings` (format: `cargo fmt --all --check`) |
 | Core WASM check | `cargo check -p capynote-core --target wasm32-unknown-unknown` |
 | WASM dependency check | `cargo tree -p capynote-wasm --target wasm32-unknown-unknown` (must not contain `gix-*`) |
 | Full build | `pnpm build && cargo build --workspace` |
@@ -78,7 +78,8 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 - **Host boundary:** the editor never imports Tauri, capy or browser file APIs directly; a new capability goes through `NoteHost` in every host. Skill `cn-add-host-capability`. DesktopHost methods and raw binary IPC are documented in `.docs/architecture.md` §3; desktop writes are atomic with expected-version checks, dialogs/clipboard go through Rust-only plugins and the Tauri capability stays minimal (`core:event:default`).
 - **Untrusted input:** zips, bundles, SVG, `.excalidraw` and pasted content follow `.docs/security.md`; SVG is always shown as `<img>` from a blob. Pasted HTML is parsed in an inert document (`DOMParser`/`createHTMLDocument`), never assigned to a live-document element, and link targets only allow `http:`, `https:` and `mailto:` (unsafe schemes drop the link and keep the text).
 - **Offline:** CSP allows no external origin; Excalidraw fonts/assets are served from the build (`EXCALIDRAW_ASSET_PATH`).
-- **i18n:** every visible string goes through `t("Spanish literal")` with its English entry in the same change. `HistoryPanel` uses the host `t`/`lang` (no separate `getLang`), the default filename comes from `host.system.defaultFilename` or `t("sin-titulo.capynote")`, and the web/desktop entries follow the language preference (or the system locale) with `followLanguage`. Every message returned by Rust also needs its entry in `locales/messages.en.js`.
+- **Imports:** JS and Svelte files of the editor, the web and the desktop UI import with `@/absolute/path.js` (each package resolves `@/` to its own sources through `packageAlias`), never `./` or `../`; `imports.test.js` checks it. Only files that Node runs without a bundler (`packages/core-wasm`, `packages/editor/vite`, `apps/web/e2e`, `bench`, configs) use relative paths.
+- **i18n:** every visible string goes through `t("Spanish literal")` with its English entry in the same change. Translations live only in `packages/editor/src/locales/` (`apps/desktop/src-tauri/src/locale.rs` for the native menu and dialogs), never inside the code that uses them; `translations.test.js` fails on missing or unused entries. `HistoryPanel` uses the host `t`/`lang` (no separate `getLang`), the default filename comes from `host.system.defaultFilename` or `t("sin-titulo.capynote")`, and the web/desktop entries follow the language preference (or the system locale) with `followLanguage`. Every message returned by Rust also needs its entry in `locales/messages.en.js`.
 - **Design:** styles use `--cn-*` variables with defaults; no hardcoded colors.
 - **Third-party:** anything copied, bundled or adapted (including from capy) is recorded in `.docs/third-party.md` with its license.
 - **Tests:** every bug fix ships with a test that reproduces it; new logic goes where it can be unit-tested.

@@ -6,7 +6,7 @@
   "main": "./src/index.js",
   "exports": {
     ".": "./src/index.js",
-    "./vite": "./vite/excalidraw.js"
+    "./vite": "./vite/index.js"
   },
   "scripts": {
     "build": "vite build",

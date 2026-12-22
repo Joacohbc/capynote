@@ -260,5 +260,6 @@ Versiones fijadas en `package.json` de la raíz y `pnpm-lock.yaml`; sus transiti
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |
-| `eslint` | 10.17.0 | MIT | Guardia de `no-undef` sobre el JS del editor, la web y la UI de escritorio |
+| `eslint` | 10.17.0 | MIT | Guardia de `no-undef` y `no-unused-vars` sobre el JS y los `.svelte` del editor, la web y la UI de escritorio |
+| `eslint-plugin-svelte` | 3.24.1 | MIT | Lint de los `.svelte` |
 | `globals` | 17.15.0 | MIT | Listas de globales (`browser`, `es2022`) para la config plana de ESLint |

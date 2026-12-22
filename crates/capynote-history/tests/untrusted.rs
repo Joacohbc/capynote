@@ -262,7 +262,9 @@ fn huge_declared_size_and_memory_budget_are_rejected_before_materializing() {
     assert!(error.contains("tamaño") || error.contains("memoria"), "{error}");
 }
 
-fn commit_with_tree(tree_entries: Vec<(&str, ObjectId)>, extra_blobs: Vec<(&str, Vec<u8>)>) -> (Vec<u8>, Vec<(ObjectKind, Vec<u8>)>, ObjectId) {
+type TestCommit = (Vec<u8>, Vec<(ObjectKind, Vec<u8>)>, ObjectId);
+
+fn commit_with_tree(tree_entries: Vec<(&str, ObjectId)>, extra_blobs: Vec<(&str, Vec<u8>)>) -> TestCommit {
     let tree = tree_bytes(&tree_entries);
     let tree_oid = object_id(ObjectKind::Tree, &tree);
     let commit = commit_bytes(&tree_oid, None, "history");

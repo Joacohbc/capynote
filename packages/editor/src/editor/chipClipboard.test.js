@@ -195,6 +195,23 @@ describe("copy, cut and paste chips", () => {
     expect(host.controller.getState().canUndo).toBe(false);
   });
 
+  it.each(["onPaste", "onDrop"])("adds nothing when the note becomes read-only while it asks (%s)", async (action) => {
+    let answer;
+    const host = mountController([block("p", "paragraph", [text("hola")])], {
+      thresholds: () => ["Texto"],
+      confirm: () => new Promise((resolve) => { answer = resolve; }),
+    });
+    caretAtEnd(host.root.firstChild);
+    const event = clipboardEvent({ "text/plain": "nuevo" });
+    host.controller[action]({ ...event, preventDefault() {}, dataTransfer: event.clipboardData });
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    host.controller.setReadOnly(true);
+    answer(true);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(host.root.textContent).toBe("hola");
+    expect(host.changes).toEqual([]);
+  });
+
   it("only copies when cutting in read-only mode", () => {
     const host = mountController([block("p", "paragraph", [chip("c1")])], { readOnly: true });
     selectNode(chipEl(host, "c1"));

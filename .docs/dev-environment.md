@@ -43,7 +43,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | --- | --- | --- |
 | Dependencias del frontend | `pnpm install` | Desde la raíz del repo; actualiza `pnpm-lock.yaml` si cambian las versiones. |
 | Tests del frontend | `pnpm test` | Corre los tests de todos los paquetes del workspace (`packages/core-wasm`, `packages/editor`, `apps/web` y `apps/desktop`). Un archivo: `pnpm --filter capynote-editor exec vitest run src/imports.test.js` o `pnpm --filter capynote-desktop test`. El test de build de `apps/web` requiere `pnpm -r build` antes. |
-| Lint del frontend | `pnpm lint` | Corre ESLint (`no-undef` con `globals` sobre el JS no-test del editor, la web y la UI de escritorio), el control de imports y lo que agreguen los paquetes. |
+| Lint del frontend | `pnpm lint` | Corre ESLint (`no-undef` y `no-unused-vars` con `globals` sobre el JS no-test y los `.svelte` del editor, la web y la UI de escritorio), el control de imports y lo que agreguen los paquetes. |
 | Build del frontend | `pnpm build` | Compila cada paquete; `packages/core-wasm` genera `pkg/`, `packages/editor` deja `dist/`, `apps/web` deja el sitio estático y `capynote.html` en `apps/web/dist/` con el informe de tamaños y `apps/desktop` deja la UI Vite en `apps/desktop/dist/`. |
 | Dev de la app web | `pnpm --filter capynote-web dev` | Servidor Vite en `127.0.0.1:5173` dentro del contenedor; para abrirlo desde el host, reenviar el puerto con `devcontainer-cli access forward 5173`. |
 | Build de la app web | `pnpm --filter capynote-web build` | Genera `apps/web/dist/index.html` (PWA con manifiesto y `sw.js`) y `apps/web/dist/capynote.html` autocontenido; imprime el tamaño crudo y gzip de cada archivo. |
@@ -57,7 +57,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Tests de bindings WASM | `pnpm --filter capynote-core-wasm test` | Vitest en Node sobre el WASM ya construido; requiere el build anterior. |
 | Bench de rendimiento | `pnpm bench` | Requiere `pnpm -r build` antes; corre los scripts de `bench/` en Node con `happy-dom` y el WASM real y falla si supera los umbrales de [releases.md §4](releases.md#4-bench). |
 | Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p capynote-core`, `cargo test -p capynote-history`, `cargo test -p capynote-wasm` o `cargo test -p capynote-desktop`; los tests de historial que usan el CLI `git` se saltan con aviso si falta. |
-| Lint de Rust | `cargo clippy --workspace -- -D warnings` | También `cargo fmt --all --check`. |
+| Lint de Rust | `cargo clippy --workspace --all-targets -- -D warnings` | También `cargo fmt --all --check`. |
 | Core en WASM | `cargo check -p capynote-core --target wasm32-unknown-unknown` | Comprueba que el core no usa nada incompatible con WASM. |
 | Árbol WASM sin historial | `cargo tree -e normal --prefix none -p capynote-wasm --target wasm32-unknown-unknown` y `cargo tree -e normal --prefix none -p capynote-core` | Ninguno de los dos debe incluir `gix` ni ningún crate `gix-*` (`grep -E '^gix(-[a-z0-9-]+)? v'`); el historial vive solo en `capynote-history` nativo. |
 

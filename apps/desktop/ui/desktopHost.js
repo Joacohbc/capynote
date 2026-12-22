@@ -10,34 +10,6 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import { createPreferences, t, translateError, translateMessage } from "capynote-editor";
 
-const STRINGS = {
-  "video": "video",
-  "audio": "audio",
-  "Este video no se puede reproducir en {webview}.": "This video cannot be played in {webview}.",
-  "Este audio no se puede reproducir en {webview}.": "This audio cannot be played in {webview}.",
-  "Este video puede fallar en {webview} porque faltan códecs en el sistema.":
-    "This video may fail in {webview} because system codecs are missing.",
-  "Este audio puede fallar en {webview} porque faltan códecs en el sistema.":
-    "This audio may fail in {webview} because system codecs are missing.",
-  "Nueva versión {version} disponible": "New version {version} available",
-  "Actualizar": "Update",
-  "Instalando actualización…": "Installing update…",
-  "Versión {version} instalada": "Version {version} installed",
-  "Reiniciar": "Restart",
-  "Descargar": "Download",
-  "Cerrar aviso": "Dismiss notice",
-};
-
-function interpolate(text, params) {
-  if (!params) return text;
-  return text.replace(/\{(\w+)\}/g, (match, key) => (key in params ? String(params[key]) : match));
-}
-
-/** Default `t` used when the editor does not provide its own translator. */
-export function defaultTranslate(text, params) {
-  return interpolate(STRINGS[text] ?? text, params);
-}
-
 function detectPlatform(nav = globalThis.navigator) {
   const text = `${nav?.platform ?? ""} ${nav?.userAgent ?? ""}`;
   if (/mac/i.test(text)) return "macos";
@@ -156,20 +128,16 @@ export function mediaSupport(name, table) {
  * Returns the Spanish notice key rendered through `translate` when a media attachment is not
  * expected to play on the current webview, or null when it is fine or not media.
  */
-export function mediaNotice(name, table, translate = defaultTranslate) {
+export function mediaNotice(name, table, translate = t) {
   const ext = extensionOf(name);
   const support = mediaSupport(name, table);
   if (!support || support === "supported") return null;
   const kind = table.video && ext in table.video ? "video" : "audio";
   const webview = table.webview || "WebView";
-  const translatedKind = translate(kind);
   if (support === "unsupported") {
-    return translate(`Este ${kind} no se puede reproducir en {webview}.`, { webview, kind: translatedKind });
+    return translate(`Este ${kind} no se puede reproducir en {webview}.`, { webview });
   }
-  return translate(`Este ${kind} puede fallar en {webview} porque faltan códecs en el sistema.`, {
-    webview,
-    kind: translatedKind,
-  });
+  return translate(`Este ${kind} puede fallar en {webview} porque faltan códecs en el sistema.`, { webview });
 }
 
 /**
@@ -178,13 +146,13 @@ export function mediaNotice(name, table, translate = defaultTranslate) {
  * @param {object} [options]
  * @param {Function} [options.invoke] `invoke(cmd, args, options?)`; defaults to Tauri's invoke.
  * @param {Function} [options.listen] `listen(event, handler)`; defaults to Tauri's listen.
- * @param {Function} [options.translate] i18n function; defaults to the built-in dictionary.
+ * @param {Function} [options.translate] i18n function; defaults to the `t` of the editor.
  * @param {"macos"|"windows"|"linux"|"unknown"} [options.platform] override platform detection (tests).
  */
 export function createDesktopHost({
   invoke: invokeCommand = tauriInvoke,
   listen = tauriListen,
-  translate = defaultTranslate,
+  translate = t,
   platform = detectPlatform(),
   lang = "es",
 } = {}) {
