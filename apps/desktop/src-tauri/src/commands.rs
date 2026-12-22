@@ -176,6 +176,7 @@ pub async fn file_pick_media(
     media.extend(capynote_core::IMAGE_EXTS);
     media.extend(capynote_core::VIDEO_EXTS);
     media.extend(capynote_core::AUDIO_EXTS);
+    media.push("excalidraw");
     let (sender, receiver) = std::sync::mpsc::channel();
     if multiple.unwrap_or(true) {
         app.dialog()

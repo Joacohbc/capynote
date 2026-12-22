@@ -264,10 +264,20 @@ export function createClipboardTools({
     pasteSeen = true;
     e.preventDefault();
     const data = e.clipboardData;
-    const isMedia = (type) => /^(image|video|audio)\//.test(type);
-    const fromItems = [...(data?.items ?? [])].filter((i) => i.kind === "file" && isMedia(i.type)).map((i) => i.getAsFile()).filter(Boolean);
-    const files = fromItems.length ? fromItems : [...(data?.files ?? [])].filter((f) => isMedia(f.type));
+    const isMedia = (type) => /^(image|video|audio)\//.test(type ?? "");
+    const isExcalidrawFile = (file) => /\.excalidraw$/i.test(String(file?.name || file?.path || ""));
+    const acceptedFile = (file, type = file?.type) => Boolean(file) && (isMedia(type) || isExcalidrawFile(file));
+    const fromItems = [...(data?.items ?? [])]
+      .filter((i) => i.kind === "file")
+      .map((i) => ({ file: i.getAsFile(), type: i.type }))
+      .filter(({ file, type }) => acceptedFile(file, type))
+      .map(({ file }) => file);
+    const files = fromItems.length ? fromItems : [...(data?.files ?? [])].filter((f) => acceptedFile(f));
     if (files.length) {
+      if (files.some(isExcalidrawFile)) {
+        await images.stageFiles(files);
+        return;
+      }
       const warnings = images.stagedFileWarnings(files.map((f) => ({ name: f.name || "clipboard.png", bytes: f.size })));
       if (!(await confirmThresholds(warnings))) return;
       const staged = [];

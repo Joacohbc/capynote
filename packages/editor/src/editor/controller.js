@@ -50,6 +50,7 @@ export function createEditorController({
   readClipboardImage,
   readText,
   diagramFrom,
+  importExcalidraw = null,
   onDiagramOpen = () => {},
   onChange = () => {},
   onNotice = () => {},
@@ -225,6 +226,8 @@ export function createEditorController({
     decorate,
     saveRange,
     restoreRange,
+    importExcalidraw,
+    contentGeneration: () => contentGeneration,
   });
 
   const blockTools = createBlockTools({

@@ -32,7 +32,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
 }));
 
 import { Excalidraw } from "@excalidraw/excalidraw";
-import { mountScene } from "@/excalidraw/render.js";
+import { exportStoredScene, mountScene } from "@/excalidraw/render.js";
 
 describe("mountScene", () => {
   beforeEach(() => {
@@ -228,6 +228,63 @@ describe("mountScene", () => {
     change([rect], background, {});
     expect(onDirty).toHaveBeenLastCalledWith(false);
     expect(onDirty).toHaveBeenCalledTimes(2);
+  });
+
+  it("exports a stored scene without mounting React, on a light white canvas", async () => {
+    const active = { id: "a1", type: "text", isDeleted: false, text: "hola" };
+    const deleted = { id: "d1", type: "rectangle", isDeleted: true };
+    const files = { f1: { id: "f1" } };
+    const scene = {
+      type: "excalidraw",
+      version: 2,
+      elements: [active, deleted],
+      appState: { viewBackgroundColor: "#123456", theme: "dark", custom: 1 },
+      files,
+    };
+    mocks.restore.mockReturnValue({
+      elements: [active, deleted],
+      appState: { viewBackgroundColor: "#123456", theme: "dark", custom: 1 },
+      files,
+    });
+    mocks.serializeAsJSON.mockImplementation((elements, state, sceneFiles, type) => JSON.stringify({
+      type: "excalidraw",
+      version: 2,
+      source: "http://localhost/app/",
+      elements,
+      appState: state,
+      files: sceneFiles,
+      exportedAs: type,
+    }, null, 2));
+    mocks.exportToSvg.mockImplementation(async ({ elements }) => {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("width", String(40 * elements.length));
+      svg.setAttribute("height", "30");
+      return svg;
+    });
+
+    const exported = await exportStoredScene(scene);
+
+    expect(mocks.rendered).toBeNull();
+    expect(mocks.restore).toHaveBeenCalledWith(scene, null, null);
+    const [options] = mocks.exportToSvg.mock.calls[0];
+    expect(mocks.exportToSvg.mock.calls[0]).toHaveLength(1);
+    expect(options.elements).toEqual([active]);
+    expect(options.files).toBe(files);
+    expect(options.appState).toMatchObject({
+      theme: "light",
+      viewBackgroundColor: "#ffffff",
+      custom: 1,
+      exportBackground: true,
+      exportWithDarkMode: false,
+      exportEmbedScene: false,
+    });
+    expect(exported.width).toBe(40);
+    expect(exported.height).toBe(30);
+    expect(JSON.parse(exported.scene)).toMatchObject({
+      source: "capynote",
+      elements: [active],
+      appState: { theme: "light", viewBackgroundColor: "#ffffff" },
+    });
   });
 
   it("prevents the default and opens links through the host", async () => {

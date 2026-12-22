@@ -1,5 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { initCore } from "@/core.js";
 import { sceneImage } from "@/excalidraw/image.js";
+
+const wasmBytes = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+
+beforeAll(async () => {
+  await initCore(wasmBytes);
+});
 
 const EXPORTED = {
   svg: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"></svg>',
@@ -51,6 +60,29 @@ describe("sceneImage", () => {
       { name: "diagrama.svg", type: "image/svg+xml", text: EXPORTED.svg },
       { name: "diagrama.excalidraw", type: "application/json", text: EXPORTED.scene },
     ]);
+  });
+
+  it("names the SVG and scene after an optional base name", async () => {
+    const staged = [];
+    const stageFile = vi.fn(async ({ name, blob }) => {
+      staged.push(name);
+      return { stagedName: `staged-${staged.length}-${name}`, sizeBytes: blob.size };
+    });
+    const confirmFiles = vi.fn(async () => true);
+
+    const result = await sceneImage(EXPORTED, {
+      baseName: "plano.excalidraw",
+      stageFile,
+      confirmFiles,
+    });
+
+    expect(result.assetName).toBe("plano.svg");
+    expect(result.files[0]).toMatchObject({
+      archivePath: "assets/plano.excalidraw",
+      assetName: "plano.excalidraw",
+      role: "source",
+    });
+    expect(staged).toEqual(["plano.svg", "plano.excalidraw"]);
   });
 
   it("returns null without staging when the user declines the size warning", async () => {

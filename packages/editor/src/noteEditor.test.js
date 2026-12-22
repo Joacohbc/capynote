@@ -10,8 +10,8 @@ import { setLang, t } from "@/i18n.js";
 import NoteEditor from "@/NoteEditor.svelte";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.js";
 
-const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn() }));
-vi.mock("@/excalidraw/render.js", () => ({ mountScene: excalidrawRender.mountScene }));
+const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn(), exportStoredScene: vi.fn() }));
+vi.mock("@/excalidraw/render.js", () => excalidrawRender);
 
 const packageDir = join(import.meta.dirname, "..");
 const fixturesDir = join(packageDir, "../../crates/capynote-core/tests/fixtures");
@@ -810,6 +810,97 @@ describe("NoteEditor with a memory NoteHost", () => {
         expect(event.defaultPrevented).toBe(true);
       }
       expect(host.calls.opened.slice(2)).toEqual(["https://example.com/b", "https://example.com/c"]);
+    });
+
+    describe("importing a file", () => {
+      const STORED = JSON.stringify({ type: "excalidraw", version: 2, elements: [{ id: "a", type: "rectangle", link: "javascript:alert(1)" }], appState: {}, files: {} });
+      const fileOf = (name, body, type = "") => new File([body], name, { type });
+      const png = () => fileOf("foto.png", Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), "image/png");
+      const assets = (root) => [...root.querySelectorAll(".nchip")].map((chip) => chip.dataset.asset);
+
+      beforeEach(() => {
+        excalidrawRender.exportStoredScene.mockReset();
+        excalidrawRender.exportStoredScene.mockImplementation(async (scene) => ({ ...EXPORTED, scene: JSON.stringify(scene) }));
+      });
+
+      it("inserts it as an editable diagram next to images, in order and in one undo step", async () => {
+        const { host, target, root, component } = await openEditor();
+        const before = root.innerHTML;
+        await component.insertFiles([png(), fileOf("plano.excalidraw", STORED), png()]);
+        await waitFor(() => root.querySelectorAll(".nchip").length === 3, "chips");
+        expect(assets(root)).toEqual(["foto.png", "plano.svg", "foto.png"]);
+        const chip = root.querySelectorAll(".nchip")[1];
+        expect(JSON.parse(chip.dataset.extra).diagram).toEqual({ kind: "excalidraw", version: 1 });
+        expect(JSON.parse(chip.dataset.files)).toMatchObject([{ assetName: "plano.excalidraw", role: "source" }]);
+        expect(excalidrawRender.exportStoredScene.mock.calls[0][0].elements[0].link).toBeNull();
+        expect(excalidrawRender.mountScene).not.toHaveBeenCalled();
+
+        await component.saveNow();
+        const saved = await coreOpen(host.calls.saves.at(-1).bytes);
+        const { index } = saved.assets.find(({ name }) => name.endsWith("plano.excalidraw"));
+        expect(JSON.parse(new TextDecoder().decode(await assetBytes(host.calls.saves.at(-1).bytes, index))).elements[0].link).toBeNull();
+
+        fakeScene();
+        click(root.querySelectorAll(".nchip")[1]);
+        const dialog = await openedScene(target);
+        expect(excalidrawRender.mountScene.mock.calls[0][1].scene.elements[0].id).toBe("a");
+        button(dialog, "Cancelar").click();
+        await tick();
+        target.querySelector('button[title^="Deshacer"]').click();
+        await tick();
+        expect(root.innerHTML).toBe(before);
+      });
+
+      it("reports a file it cannot read and still inserts the others", async () => {
+        const { host, root, component } = await openEditor();
+        await component.insertFiles([fileOf("roto.excalidraw", "{no"), png()]);
+        await waitFor(() => root.querySelectorAll(".nchip").length === 1, "image chip");
+        expect(assets(root)).toEqual(["foto.png"]);
+        expect(host.calls.notices).toContain("roto.excalidraw: no es un dibujo de Excalidraw que se pueda abrir");
+        expect(excalidrawRender.exportStoredScene).not.toHaveBeenCalled();
+      });
+
+      it("reports a scene Excalidraw cannot draw and inserts nothing", async () => {
+        excalidrawRender.exportStoredScene.mockRejectedValue(new Error("boom"));
+        const { host, root, component } = await openEditor();
+        await component.insertFiles([fileOf("plano.excalidraw", STORED)]);
+        await waitFor(() => host.calls.notices.length === 1, "notice");
+        expect(host.calls.notices).toEqual(["plano.excalidraw: no es un dibujo de Excalidraw que se pueda abrir"]);
+        expect(root.querySelector(".nchip")).toBeNull();
+        expect(component.isDirty()).toBe(false);
+      });
+
+      it("takes it when pasted or dropped, although the browser gives it no type", async () => {
+        const { root } = await openEditor();
+        const files = [fileOf("plano.excalidraw", STORED)];
+        const paste = new Event("paste", { bubbles: true, cancelable: true });
+        paste.clipboardData = { items: [{ kind: "file", type: "", getAsFile: () => files[0] }], files, getData: () => "" };
+        root.dispatchEvent(paste);
+        await waitFor(() => root.querySelectorAll(".nchip").length === 1, "pasted chip");
+        const drop = new Event("drop", { bubbles: true, cancelable: true });
+        drop.dataTransfer = { files, getData: () => "" };
+        root.dispatchEvent(drop);
+        await waitFor(() => root.querySelectorAll(".nchip").length === 2, "dropped chip");
+        expect(assets(root)).toEqual(["plano.svg", "plano.svg"]);
+      });
+
+      it("offers it in the file picker and warns once about its size", async () => {
+        const { host, target, root } = await openEditor({ features: { nativeConfirm: true }, confirmResult: false });
+        const filters = [];
+        host.bytes.pickFile = async (options) => {
+          filters.push(...options.filters);
+          return [{ name: "grande.excalidraw", blob: fileOf("grande.excalidraw", STORED) }];
+        };
+        excalidrawRender.exportStoredScene.mockImplementation(async (scene) => ({ ...EXPORTED, svg: EXPORTED.svg + " ".repeat(11 * 1024 * 1024), scene: JSON.stringify(scene) }));
+        const confirms = host.calls.confirms.length;
+        [...target.querySelectorAll(".toolbar button")].find((b) => b.textContent.trim() === "Imagen").click();
+        await waitFor(() => host.calls.confirms.length > confirms, "size warning");
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(host.calls.confirms.length).toBe(confirms + 1);
+        expect(filters[0].extensions).toContain("excalidraw");
+        expect(filters.find(({ name }) => name === "Dibujos de Excalidraw").extensions).toEqual(["excalidraw"]);
+        expect(root.querySelector(".nchip")).toBeNull();
+      });
     });
 
     describe("closing without applying", () => {

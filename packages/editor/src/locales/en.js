@@ -91,6 +91,8 @@ export default {
   "Insertar imágenes, video o audio": "Insert images, video or audio",
   "Imágenes, video y audio": "Images, video and audio",
   "Imágenes": "Images",
+  "Dibujos de Excalidraw": "Excalidraw drawings",
+  "{name}: no es un dibujo de Excalidraw que se pueda abrir": "{name}: not an Excalidraw drawing that can be opened",
   "historial: {error}": "history: {error}",
   "No se pudo actualizar el historial": "Could not update history",
   "Guardar sin historial": "Save without history",

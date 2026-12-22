@@ -10,6 +10,7 @@
   import { assetTrailers, readAssetVersion } from "@/assetHistory.js";
   import { createAssetStore } from "@/assetStore.js";
   import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.js";
+  import { importScene } from "@/excalidraw/importScene.js";
   import { mermaidCode } from "@/mermaid/source.js";
   import { createEditorToken } from "@/dom.js";
   import { defaultCore, initCore } from "@/core.js";
@@ -603,10 +604,11 @@
       kind: "media",
       title: tr("Insertar imágenes, video o audio"),
       filters: [
-        { name: tr("Imágenes, video y audio"), extensions: ext.all },
+        { name: tr("Imágenes, video y audio"), extensions: [...ext.all, "excalidraw"] },
         { name: tr("Imágenes"), extensions: ext.image },
         { name: tr("Video"), extensions: ext.video },
         { name: tr("Audio"), extensions: ext.audio },
+        { name: tr("Dibujos de Excalidraw"), extensions: ["excalidraw"] },
       ],
     });
     if (!picked) return [];
@@ -817,6 +819,15 @@
   async function loadExcalidraw() {
     excalidrawTools ??= await import("@/excalidraw/index.js");
     return excalidrawTools;
+  }
+
+  async function importExcalidraw(text, baseName, confirmFiles) {
+    const scene = importScene(text);
+    if (!scene) return null;
+    const tools = await loadExcalidraw();
+    const exported = await tools.exportStoredScene(scene);
+    if (!exported) return null;
+    return tools.sceneImage(exported, { baseName, stageFile, confirmFiles });
   }
 
   async function drawDiagram() {
@@ -1378,6 +1389,7 @@
       {readClipboardImage}
       {readText}
       {diagramFrom}
+      {importExcalidraw}
       onDiagramOpen={editDiagram}
       onChange={onEdit}
       onNotice={notice}
