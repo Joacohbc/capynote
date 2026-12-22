@@ -45,6 +45,17 @@ describe("flowcharts", () => {
     }
   });
 
+  it("makes room for the text of a small circle and keeps its arrow outside", async () => {
+    const items = await convert("flowchart LR\n A[Uno] --> C((Tres))");
+    const circle = byLabel(items, "Tres");
+    // Excalidraw wraps the text at the square inside the ellipse, minus 5 px on each side.
+    expect(circle.width / Math.SQRT2 - 10).toBeGreaterThan(28);
+    expect(circle.height).toBe(circle.width);
+    const { x, points } = items.find(({ type }) => type === "arrow");
+    expect(x + points.at(-1)[0]).toBeLessThanOrEqual(circle.x + 1);
+    expect(x + points.at(-1)[0]).toBeGreaterThan(circle.x - 8);
+  });
+
   it("draws a subgraph behind its boxes, with its title on top, and lets arrows reach it", async () => {
     const items = await convert("flowchart TD\n subgraph S [Grupo]\n A\n end\n B --> S\n A --> A");
     const group = byLabel(items, "Grupo");
