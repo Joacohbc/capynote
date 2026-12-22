@@ -4,6 +4,7 @@
 import initWasm, {
   assetBytes as wasmAssetBytes,
   bundleBytes as wasmBundleBytes,
+  exportZip as wasmExportZip,
   inspect as wasmInspect,
   limits as wasmLimits,
   open as wasmOpen,
@@ -70,4 +71,10 @@ export function pack(input: PackInput, assets: Uint8Array[] = [], bundle?: Uint8
     wasmLimits(),
   );
   return wasmPack(markdown, docJson, meta, metadataJson, assets, bundle);
+}
+
+/** Plain zip with `nota.md` and `assets/`; `names` has the file name of each entry of `assets`. */
+export function exportZip(markdown: string, names: string[], assets: Uint8Array[]): Uint8Array {
+  checkPackInputs({ markdown, docJson: "", meta: "", metadataJson: "", assets }, wasmLimits());
+  return wasmExportZip(markdown, names, assets);
 }

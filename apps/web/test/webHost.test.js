@@ -340,4 +340,16 @@ describe("WebHost", () => {
     expect(image.name).toBe("clipboard.png");
     expect(image.blob.size).toBe(3);
   });
+
+  it("downloads an exported zip without touching the open note and prints", async () => {
+    let printed = 0;
+    const { env, clicks } = fakeEnv({ print: () => { printed += 1; } });
+    const host = createWebHost({ env });
+    const saved = await host.system.saveExport({ name: "nota.zip", type: "application/zip", bytes: new Uint8Array([1]) });
+    expect(saved).toEqual({ path: "nota.zip" });
+    expect(clicks.map(({ download }) => download)).toEqual(["nota.zip"]);
+    expect(host.getCurrentFile().path).toBeNull();
+    host.system.print();
+    expect(printed).toBe(1);
+  });
 });

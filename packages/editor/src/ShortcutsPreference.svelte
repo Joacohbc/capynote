@@ -77,6 +77,9 @@
       case "redo": return t("Rehacer");
       case "pastePlain": return t("Pegar sin formato");
       case "link": return t("Link");
+      case "copyExport": return t("Copiar como exportación");
+      case "exportPdf": return t("Exportar como PDF");
+      case "exportZip": return t("Exportar como ZIP");
       case "attachments": return t("Adjuntos");
       case "history": return t("Historial");
       case "bold": return t("Negrita");

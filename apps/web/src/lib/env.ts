@@ -58,6 +58,7 @@ export interface WebEnv {
   Blob?: typeof Blob;
   URL?: typeof URL;
   setTimeout?: typeof setTimeout;
+  print?: () => void;
   confirm?: (message?: string) => boolean;
   open?: (url?: string | URL, target?: string, features?: string) => Window | null;
   window?: WebEnv;

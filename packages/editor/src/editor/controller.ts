@@ -270,6 +270,16 @@ export function createEditorController({
     return blocksFromDom(root, { token, assignIds: true });
   }
 
+  /** The selected content, or the whole note when nothing is selected. */
+  function getExportDoc(title: string, fallbackTitle: string): NoteDoc {
+    const sel = selection();
+    const doc = getDoc(title, fallbackTitle);
+    if (!sel?.rangeCount || sel.isCollapsed) return doc;
+    const holder = root.ownerDocument.createElement("div");
+    holder.append(sel.getRangeAt(0).cloneContents());
+    return { title: doc.title, blocks: blocksFromDom(holder, { token }) };
+  }
+
   function getDoc(title: string, fallbackTitle = "Untitled Note"): NoteDoc {
     return { title: title.trim() || fallbackTitle || "Untitled Note", blocks: blocks() };
   }
@@ -1155,6 +1165,7 @@ export function createEditorController({
   return {
     load,
     getDoc,
+    getExportDoc,
     blocks,
     focus: () => root.focus(),
     focusFirstBlock,

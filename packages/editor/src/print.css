@@ -1,0 +1,30 @@
+/* Printable copy of a note (print.ts): hidden on screen, the only content on paper. */
+.cn-print { display: none; }
+
+@media print {
+  @page { margin: 16mm; }
+  :root.cn-printing { color-scheme: light !important; }
+  :root.cn-printing,
+  :root.cn-printing body { height: auto; overflow: visible; background: none; }
+  :root.cn-printing body > :not(.cn-print) { display: none !important; }
+  :root.cn-printing .cn-print {
+    display: block;
+    color: var(--cn-fg);
+    font-family: var(--cn-font-ui);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* The editor leaves space below the text, which would print an empty page. */
+  :root.cn-printing .cn-print .doc { max-width: none; padding: 0; margin: 0; }
+  .cn-print .print-title { margin: 0 0 14px; font-size: 24px; line-height: 1.25; }
+  .cn-print .print-image {
+    counter-increment: chip;
+    max-width: 100%;
+    max-height: 85vh;
+    object-fit: contain;
+    vertical-align: middle;
+    break-inside: avoid;
+  }
+  .cn-print h1, .cn-print h2, .cn-print h3 { break-after: avoid; }
+  .cn-print tr { break-inside: avoid; }
+}

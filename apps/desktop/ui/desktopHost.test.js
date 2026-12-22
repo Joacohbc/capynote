@@ -361,6 +361,28 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("open_url", { url: "https://example.com" });
   });
 
+  it("exports a new note that was never saved", async () => {
+    const { host, invoke } = makeHost();
+    await host.newFile();
+    const assets = [{ stagedName: "00000001-foto.png", exportName: "01-foto.png" }];
+    await host.system.copyAsExport({ title: "Plan", markdown: "![a](x/01-foto.png)", assetPrefix: "x/", assets });
+    expect(invoke).toHaveBeenLastCalledWith("note_copy_export", {
+      token: "doc-1",
+      request: { name: expect.stringMatching(/^Plan \d{8}-\d{6}$/), markdown: "![a](x/01-foto.png)", assetPrefix: "x/", assets },
+    });
+  });
+
+  it("saves an exported file through the Rust dialog and prints", async () => {
+    const { host, invoke } = makeHost();
+    const bytes = new Uint8Array([1, 2]);
+    await host.system.saveExport({ name: "reunión.zip", type: "application/zip", bytes });
+    const [command, body, options] = invoke.mock.lastCall;
+    expect([command, [...new Uint8Array(body)]]).toEqual(["note_save_export", [1, 2]]);
+    expect(options.headers).toEqual({ name: "reuni%C3%B3n.zip", locale: "es" });
+    await host.system.print();
+    expect(invoke.mock.lastCall[0]).toBe("note_print");
+  });
+
   it("lists the fonts of the computer", async () => {
     const { host, invoke } = makeHost();
     await host.system.listFonts();

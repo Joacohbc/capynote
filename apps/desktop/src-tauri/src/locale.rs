@@ -34,6 +34,13 @@ impl Locale {
         }
     }
 
+    pub fn zip_filter(self) -> &'static str {
+        match self {
+            Locale::Es => "Archivos ZIP",
+            Locale::En => "ZIP archives",
+        }
+    }
+
     pub fn media_filter(self) -> &'static str {
         match self {
             Locale::Es => "Imágenes, video y audio",

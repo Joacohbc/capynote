@@ -3,7 +3,8 @@
 // caller through core-wasm/NoteHost and never cross JSON.
 import type { Limits, PackInput } from "capynote-core-wasm";
 import { MEDIA_DOC_VERSION, computeAssetPlan, hasMedia, listImageChips, serializeDocJson, serializeToMarkdown } from "@/doc.ts";
-import type { Fields, NoteDoc } from "@/model.ts";
+import type { NoteExportRequest } from "@/host.ts";
+import type { AssociatedFile, Fields, NoteDoc } from "@/model.ts";
 
 interface PayloadAsset {
   stagedName: string;
@@ -51,7 +52,7 @@ interface CheckpointPayload {
 }
 
 /** Deduplicated assets in document order, keeping a chip and its associated files together. */
-export function collectPayloadAssets(doc: Partial<NoteDoc> | null | undefined): PayloadAsset[] {
+export function collectPayloadAssets(doc: Partial<NoteDoc> | null | undefined, keepFile: (file: AssociatedFile) => boolean = () => true): PayloadAsset[] {
   const plan = computeAssetPlan(doc?.blocks ?? []);
   const seen = new Set<string>();
   const seenStaged = new Set<string>();
@@ -66,6 +67,7 @@ export function collectPayloadAssets(doc: Partial<NoteDoc> | null | undefined): 
     const chipPlan = plan.get(chip.id);
     addAsset(chip.image.stagedName, chipPlan?.main);
     for (const [index, file] of (chip.image.files ?? []).entries()) {
+      if (!keepFile(file)) continue;
       addAsset(file.stagedName, chipPlan?.files?.[index]?.exportName);
     }
   }
@@ -88,6 +90,24 @@ export function buildPayload(doc: Partial<NoteDoc> | null | undefined, { meta = 
     sourceVersion,
     assets,
   };
+}
+
+/**
+ * Content to copy as an export. The original of an edited image stays out: the export shows what
+ * the note shows, and the original can hold what was pixelated or cropped.
+ */
+export function exportRequestOf(doc: NoteDoc, assetPrefix: string): NoteExportRequest {
+  return {
+    title: doc.title,
+    markdown: serializeToMarkdown(doc, { imagePathPrefix: assetPrefix }).trimEnd(),
+    assetPrefix,
+    assets: collectPayloadAssets(doc, (file) => file.role !== "original"),
+  };
+}
+
+/** Content of the zip export: only the final version of each attachment, without sources or originals. */
+export function zipExportOf(doc: NoteDoc): { markdown: string; assets: PayloadAsset[] } {
+  return { markdown: serializeToMarkdown(doc), assets: collectPayloadAssets(doc, () => false) };
 }
 
 /** Input for core.pack: small metadata plus export names in the same order as the asset bytes. */

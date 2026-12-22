@@ -1,5 +1,6 @@
 // Public entry point of the reusable note editor package.
 import "@/theme.css";
+import "@/print.css";
 
 export { default as NoteEditor } from "@/NoteEditor.svelte";
 export { default as Icon } from "@/Icon.svelte";

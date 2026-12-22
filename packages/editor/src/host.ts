@@ -166,6 +166,15 @@ export interface ConfirmRequest {
   danger?: boolean;
 }
 
+export interface NoteExportRequest {
+  title: string;
+  /** Each attachment appears as `assetPrefix` followed by its `exportName`. */
+  markdown: string;
+  /** Unique to the request, so it never matches text of the note. */
+  assetPrefix: string;
+  assets: { stagedName: string; exportName: string }[];
+}
+
 export interface NoteHostSystem {
   clipboard?: NoteHostClipboard;
   /** Translates Spanish source strings (hosts may override). */
@@ -192,6 +201,15 @@ export interface NoteHostSystem {
   defaultFilename?: string | ((title: string, translate: Translate) => string);
   /** Rewrites the markdown copied from a selection (for example capy asset paths). */
   exportSelection?(markdown: string, assets: { name?: string; stagedName: string; exportName: string }[]): string;
+  /**
+   * Writes the note and its files to a folder of the app and copies the markdown with the paths to
+   * them. The editor hides the action when the host cannot do it.
+   */
+  copyAsExport?(request: NoteExportRequest): Promise<{ folder: string }>;
+  /** Saves an exported file where the user chooses, or downloads it. */
+  saveExport?(file: { name: string; type: string; bytes: Uint8Array }): Promise<{ path?: string; cancelled?: boolean }>;
+  /** Opens the system print dialog, which can save as PDF, for the page that the editor prepared. */
+  print?(): Awaitable<void>;
   /** Older name of `drafts`. */
   draft?: { save?(snapshot: string | null): Awaitable<void>; load?(): Promise<string | null> };
 }

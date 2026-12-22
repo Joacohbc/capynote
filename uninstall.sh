@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/uninstall.sh | sh -s -- [options]
 #
 # Removes capynote, the menu entry, the icons, the MIME type and the cache. Drafts and staging
-# (~/.local/share/capynote/drafts and staging) and settings (~/.config/capynote) stay unless
+# (~/.local/share/capynote/drafts and staging) and settings and exports (~/.config/capynote) stay unless
 # --purge. A running capynote is only stopped with --stop.
 #
 # Environment: CAPYNOTE_BIN_DIR (default ~/.local/bin), the XDG_* base directories.
