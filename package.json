@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "scripts": {
     "test": "pnpm -r --if-present test",
-    "lint": "pnpm -r --if-present lint && eslint packages/editor/src apps/web/src apps/desktop/ui",
+    "lint": "pnpm -r --if-present lint && eslint packages/editor/src apps/web/src apps/desktop/ui apps/web/e2e",
     "build": "pnpm -r --if-present build",
     "bench": "node bench/wasm-size.mjs && node bench/keypress.mjs && node bench/open-save.mjs && node bench/capynote-html.mjs"
   },

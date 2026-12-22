@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "node scripts/build.mjs",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:offline": "node e2e/offline.mjs"
   },
   "dependencies": {
     "capynote-core-wasm": "workspace:*",
