@@ -9,7 +9,7 @@ Vocabulario propio de capynote. Cada término tiene un único significado y el c
 | Imagen anotada | `doc.json` → chip con `annotation` | Chip cuya imagen es el PNG aplanado; conserva el original como archivo asociado (`role: "original"`) y las capas en coordenadas del original ([format.md §4](format.md#4-reglas-de-compatibilidad)). |
 | Diagrama Mermaid | `doc.json` → chip con `diagram` | Chip cuya imagen es el SVG dibujado a partir de un código Mermaid, que se conserva en el chip y en un `.md` asociado (`role: "source"`). |
 | Diagrama Excalidraw | `doc.json` → chip con `diagram` | Chip cuya imagen es el SVG exportado de una escena de Excalidraw, que viaja en un `.excalidraw` asociado (`role: "source"`). |
-| Escena | archivo `.excalidraw` | JSON estándar de Excalidraw con los elementos dibujados. Es la fuente al editar; el SVG se regenera. |
+| Escena | archivo `.excalidraw` | JSON estándar de Excalidraw con los elementos dibujados. Se dibuja en la nota, se importa o sale de convertir un diagrama Mermaid. Es la fuente al editar; el SVG se regenera. |
 | Capa | `annotation.layers[]` | Flecha, rectángulo, trazo de lápiz o texto sobre el original, con color y grosor o tamaño. |
 | Versión de una imagen | commits con trailer `Asset: <chip id>` | Estado de una imagen en un checkpoint; se restaura sola, sin mover el texto. |
 | Run | `children[]` | Tramo de texto con formato, o un chip. |
