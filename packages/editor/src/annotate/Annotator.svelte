@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick } from "svelte";
   import Icon from "@/Icon.svelte";
+  import { keepFocusInside } from "@/focus.js";
   import { hexColor } from "@/annotate/color.js";
   import { areaFromDrag, blockSize, cropLayers, editedBase } from "@/annotate/edits.js";
   import {
@@ -359,15 +360,6 @@
     if (!busy) onApply(history.state, history.dirty);
   }
 
-  function keepFocusInside(event) {
-    const focusables = [...dialog.querySelectorAll("button:not(:disabled), input:not(:disabled)")];
-    const [edge, target] = event.shiftKey ? [focusables[0], focusables.at(-1)] : [focusables.at(-1), focusables[0]];
-    const focused = dialog.ownerDocument.activeElement;
-    if (focused !== edge && !(event.shiftKey && focused === dialog)) return;
-    event.preventDefault();
-    target?.focus();
-  }
-
   function onKeyDown(event) {
     // The note behind must not react to shortcuts while its image is being edited.
     event.stopPropagation();
@@ -377,7 +369,7 @@
       event.preventDefault();
       if (!busy) action();
     };
-    if (key === "tab") return keepFocusInside(event);
+    if (key === "tab") return keepFocusInside(dialog, event);
     if (key === "escape") {
       if (drag) return run(onPointerCancel);
       if (tool === "pick") return run(() => { tool = previousTool; });

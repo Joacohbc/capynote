@@ -1,6 +1,7 @@
 <script>
   import { onDestroy, onMount } from "svelte";
   import { createEditorController } from "@/editor/controller.js";
+  import { getLang } from "@/i18n.js";
 
   let {
     doc,
@@ -78,6 +79,11 @@
 
   $effect(() => {
     controller?.setReadOnly(readOnly);
+  });
+
+  $effect(() => {
+    getLang();
+    controller?.refreshLabels();
   });
 
   onDestroy(() => {

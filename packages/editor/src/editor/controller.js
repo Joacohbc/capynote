@@ -322,6 +322,11 @@ export function createEditorController({
     decorate();
   }
 
+  /** Redraws translated labels without touching the document or its undo history. */
+  function refreshLabels() {
+    if (root) decorate();
+  }
+
   // ---- selection and caret ----
 
   function saveSelRoot() {
@@ -1041,6 +1046,7 @@ export function createEditorController({
     togglePasteItem,
     revealItem,
     focusRoot,
+    refreshLabels,
     onBeforeInput,
     onInput,
     onKeyDown,

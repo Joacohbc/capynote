@@ -155,6 +155,14 @@ pub fn default_data_root() -> Result<PathBuf, String> {
     Ok(base.join("capynote"))
 }
 
+/// Base directory for stored preferences: AppData on Windows, Application Support on macOS and
+/// XDG_CONFIG_HOME (or ~/.config) on Linux, joined with the app name.
+pub fn default_config_root() -> Result<PathBuf, String> {
+    let base = dirs::config_dir()
+        .ok_or_else(|| "no se pudo determinar la carpeta de configuración de la aplicación".to_string())?;
+    Ok(base.join("capynote"))
+}
+
 pub fn staging_root(root: &Path) -> PathBuf {
     root.join("staging")
 }

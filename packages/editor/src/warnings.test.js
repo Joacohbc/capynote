@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { t } from "@/i18n.js";
+import { setLang, t } from "@/i18n.js";
 import { inspectDetail, inspectRequest, thresholdDetail, thresholdRequest } from "@/warnings.js";
 
 describe("warnings", () => {
@@ -47,5 +47,20 @@ describe("warnings", () => {
     const inspect = inspectRequest({ entries: 1, compressedBytes: 1, uncompressedBytes: 1, warnings: ["x"] }, t);
     expect(inspect.message).toBe("La nota supera umbrales de aviso");
     expect(inspect.action).toBe("Abrir igual");
+  });
+
+  it("translates core warnings in inspectDetail when the language is English", () => {
+    setLang("en");
+    try {
+      const detail = inspectDetail({
+        entries: 1,
+        compressedBytes: 1,
+        uncompressedBytes: 1,
+        warnings: ["La nota tiene una ratio de compresión superior a 100:1."],
+      }, t);
+      expect(detail).toContain("The note has a compression ratio above 100:1.");
+    } finally {
+      setLang("es");
+    }
   });
 });

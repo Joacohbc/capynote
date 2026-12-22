@@ -8,6 +8,7 @@
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
+import { createPreferences, t, translateError, translateMessage } from "capynote-editor";
 
 const STRINGS = {
   "video": "video",
@@ -45,7 +46,7 @@ function detectPlatform(nav = globalThis.navigator) {
   return "unknown";
 }
 
-function toBytes(value, errorText = "se esperaban bytes del host") {
+function toBytes(value, errorText = t("se esperaban bytes del host")) {
   if (value instanceof Uint8Array) return value;
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
   if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
@@ -61,7 +62,7 @@ async function bytesOf(value) {
 function toBody(value) {
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
   if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  throw new Error("los binarios deben enviarse como Uint8Array o ArrayBuffer");
+  throw new Error(t("los binarios deben enviarse como Uint8Array o ArrayBuffer"));
 }
 
 const RGBA_HEADER_BYTES = 8;
@@ -73,7 +74,7 @@ export async function rgbaToPng(body, doc = globalThis.document) {
   const width = valid ? header.getUint32(0, true) : 0;
   const height = valid ? header.getUint32(4, true) : 0;
   if (!width || !height || width * height * 4 !== body.byteLength - RGBA_HEADER_BYTES) {
-    throw new Error("la imagen del portapapeles no es válida");
+    throw new Error(t("la imagen del portapapeles no es válida"));
   }
   const canvas = doc.createElement("canvas");
   canvas.width = width;
@@ -83,7 +84,7 @@ export async function rgbaToPng(body, doc = globalThis.document) {
   pixels.data.set(body.subarray(RGBA_HEADER_BYTES));
   context.putImageData(pixels, 0, 0);
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("no se pudo convertir la imagen del portapapeles");
+  if (!blob) throw new Error(t("no se pudo convertir la imagen del portapapeles"));
   return blob;
 }
 
@@ -181,7 +182,7 @@ export function mediaNotice(name, table, translate = defaultTranslate) {
  * @param {"macos"|"windows"|"linux"|"unknown"} [options.platform] override platform detection (tests).
  */
 export function createDesktopHost({
-  invoke = tauriInvoke,
+  invoke: invokeCommand = tauriInvoke,
   listen = tauriListen,
   translate = defaultTranslate,
   platform = detectPlatform(),
@@ -191,6 +192,17 @@ export function createDesktopHost({
   let currentLang = lang;
   let cachedCodecs = null;
   let untitledSequence = 0;
+  const invoke = async (...args) => {
+    try {
+      return await invokeCommand(...args);
+    } catch (error) {
+      throw translateError(error);
+    }
+  };
+  const preferences = createPreferences({
+    read: () => invoke("preferences_read"),
+    write: (text) => invoke("preferences_write", { text }),
+  });
 
   function newSession({ token, path = null, version = null }) {
     const draftToken = path
@@ -241,7 +253,7 @@ export function createDesktopHost({
       sizeBytes: opened.sizeBytes,
       version: opened.version,
       bytes,
-      historyError: opened.historyError ?? null,
+      historyError: translateMessage(opened.historyError ?? null),
     };
   }
 
@@ -348,9 +360,9 @@ export function createDesktopHost({
         else unlisten = stop;
       })
       .catch(() => {});
-    const pending = takePendingOpen()
+    const pending = invoke("take_pending_open")
       .then((paths) => {
-        for (const path of paths) if (!disposed) handler(path);
+        for (const path of paths ?? []) if (!disposed) handler(path);
       })
       .catch(() => {});
     return () => {
@@ -572,6 +584,7 @@ export function createDesktopHost({
     setLocale,
     modKey: platform === "macos" ? "Meta" : "Control",
     features: { history: true, clipboardImage: true, clipboardImageWrite: true, drafts: true, codecTable: true },
+    preferences,
     supports: { history: true, clipboardImage: true, pickFile: true },
     actions: [],
     t: translate,

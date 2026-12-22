@@ -4,7 +4,7 @@
 // changes and shows host notices.
 
 import { flushSync, mount, unmount } from "svelte";
-import { NoteEditor, defaultCore, resolveLang, setLang } from "capynote-editor";
+import { NoteEditor, defaultCore, followLanguage, getLang, resolveLang, setLang, t } from "capynote-editor";
 import "./style.css";
 
 /** Sets the editor UI language from the system locale; exported so the entry point and tests share it. */
@@ -34,8 +34,8 @@ export function createDesktopApp({
   updateCheckDelayMs = 15_000,
   updateCheckIntervalMs = 6 * 60 * 60 * 1000,
 } = {}) {
-  if (!host) throw new Error("falta el host de escritorio");
-  if (!target) throw new Error("falta el contenedor de la aplicación");
+  if (!host) throw new Error(t("falta el host de escritorio"));
+  if (!target) throw new Error(t("falta el contenedor de la aplicación"));
 
   let editor = null;
   let dirty = false;
@@ -52,6 +52,8 @@ export function createDesktopApp({
   let updateTimeout = null;
   let updateInterval = null;
   let updateInstalling = false;
+  let stopLanguage = null;
+  const systemLang = host.lang ?? host.system?.lang ?? getLang();
 
   const tr = (text, params = null) => {
     const translate = host.system?.t ?? host.t;
@@ -145,10 +147,20 @@ export function createDesktopApp({
 
   function hostFor(prefetched, blank) {
     const baseBytes = host.bytes ?? {};
-    const system = { ...(host.system ?? {}), notice: notify };
+    const baseSystem = host.system ?? {};
+    const system = {
+      ...baseSystem,
+      notice: notify,
+      get lang() {
+        return host.system?.lang;
+      },
+    };
     return {
       ...host,
       notice: notify,
+      get lang() {
+        return host.lang;
+      },
       system,
       bytes: {
         ...baseBytes,
@@ -389,11 +401,22 @@ export function createDesktopApp({
     }, updateCheckDelayMs);
   }
 
-  async function start() {
+  async function onLanguage(lang) {
+    renderUpdate();
     try {
-      if (typeof host.setLocale === "function") await host.setLocale(host.lang ?? host.system?.lang);
+      await host.setLocale?.(lang);
     } catch (error) {
-      notify(error?.message ?? error);
+      if (!disposed) notify(error?.message ?? error);
+    }
+  }
+
+  async function start() {
+    if (host.preferences) {
+      await host.preferences.load();
+      if (disposed) return;
+      stopLanguage = followLanguage(host.preferences, { systemLang: () => systemLang, onLanguage });
+    } else {
+      await onLanguage(systemLang);
     }
     let pending = [];
     try {
@@ -417,6 +440,8 @@ export function createDesktopApp({
 
   function dispose() {
     disposed = true;
+    stopLanguage?.();
+    stopLanguage = null;
     if (updateTimeout != null) clearTimeout(updateTimeout);
     if (updateInterval != null) clearInterval(updateInterval);
     updateTimeout = null;

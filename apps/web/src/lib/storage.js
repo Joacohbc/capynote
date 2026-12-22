@@ -1,5 +1,6 @@
 // Staging and draft storage for the web host: OPFS when available, IndexedDB fallback, and an
 // in-memory adapter for file://, tests and browsers without persistent storage. Never network.
+import { t } from "capynote-editor";
 import { detectCapabilities } from "@/lib/capabilities.js";
 
 const OPFS_DIR = "capynote-staging";
@@ -71,7 +72,7 @@ export function createOpfsAdapter(dir) {
 function idbRequest(request) {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
+    request.onerror = () => reject(request.error ?? new Error(t("falló la consulta a IndexedDB")));
   });
 }
 
@@ -105,7 +106,7 @@ export function openIdbStorage(env) {
   return new Promise((resolve, reject) => {
     const factory = env.indexedDB;
     if (!factory) {
-      reject(new Error("IndexedDB no está disponible"));
+      reject(new Error(t("IndexedDB no está disponible")));
       return;
     }
     let request;
@@ -119,7 +120,7 @@ export function openIdbStorage(env) {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
     };
-    request.onerror = () => reject(request.error ?? new Error("no se pudo abrir IndexedDB"));
+    request.onerror = () => reject(request.error ?? new Error(t("no se pudo abrir IndexedDB")));
     request.onsuccess = () => resolve(createIdbAdapter(request.result, STORE_NAME));
   });
 }

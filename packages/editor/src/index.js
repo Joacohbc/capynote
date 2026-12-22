@@ -2,8 +2,10 @@
 import "@/theme.css";
 
 export { default as NoteEditor } from "@/NoteEditor.svelte";
+export { default as PreferencesDialog } from "@/PreferencesDialog.svelte";
 export { defaultCore, initCore, isCoreReady, limits, open, inspect, pack, assetBytes, bundleBytes, thresholdWarnings, checkArchiveSize } from "@/core.js";
-export { t, tn, setLang, getLang, resolveLang, createTranslator } from "@/i18n.js";
+export { t, tn, setLang, getLang, resolveLang, createTranslator, translateMessage, translateError, LANGUAGES } from "@/i18n.js";
+export { createPreferences, followLanguage } from "@/preferences.js";
 export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.js";
 export {
   hydrateDocJson,

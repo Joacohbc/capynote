@@ -4,6 +4,7 @@
   import Editor from "@/Editor.svelte";
   import HistoryPanel from "@/HistoryPanel.svelte";
   import Icon from "@/Icon.svelte";
+  import PreferencesDialog from "@/PreferencesDialog.svelte";
   import Subbar from "@/Subbar.svelte";
   import Toolbar from "@/Toolbar.svelte";
   import WarningsDialog from "@/WarningsDialog.svelte";
@@ -46,7 +47,10 @@
     const translate = host?.system?.t ?? host?.t;
     return typeof translate === "function" ? translate(text, params) : packageT(text, params);
   };
-  const hostLang = $derived(host?.lang ?? host?.system?.lang ?? getLang());
+  const hostLang = $derived.by(() => {
+    const fallback = getLang();
+    return host?.lang ?? host?.system?.lang ?? fallback;
+  });
 
   let limits = $state(null);
   let loading = $state(true);
@@ -68,6 +72,7 @@
   });
   let showAttachments = $state(false);
   let showHistory = $state(false);
+  let showPreferences = $state(false);
   let historyAsset = $state.raw(null);
   let historyStatus = $state(null);
   let historyError = $state("");
@@ -1299,6 +1304,9 @@
       <button onclick={() => runAction(action)} title={action.title ?? actionLabel(action)}>{actionLabel(action)}</button>
     {/each}
     <button onclick={() => saveNote()} disabled={saving || loading || readOnly || Boolean(error)} title={tr("Guardar (Ctrl+S)")}><Icon name="save" size={13} /><span class="lbl">{saving ? tr("guardando…") : tr("Guardar")}</span></button>
+    {#if host?.preferences}
+      <button class="glyph" onclick={() => { showPreferences = true; }} title={tr("Preferencias")} aria-label={tr("Preferencias")}><Icon name="settings" size={13} /></button>
+    {/if}
   </div>
 
   <Toolbar
@@ -1395,6 +1403,10 @@
   {#each codecNoticeList as codecNotice (codecNotice)}
     <p class="notice codec-notice">{tr(codecNotice)}</p>
   {/each}
+
+  {#if showPreferences && host?.preferences}
+    <PreferencesDialog preferences={host.preferences} onClose={() => { showPreferences = false; }} />
+  {/if}
 
   {#if documentDoc}
     <Editor

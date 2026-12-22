@@ -83,4 +83,5 @@
 // @property {{history: boolean, clipboardImage: boolean, clipboardImageWrite?: boolean, nativeConfirm?: boolean}} features Capabilities; `clipboardImage` means reading an image and `clipboardImageWrite` copying one; history UI renders only when features.history is true.
 // @property {NoteHostHistory} [history] Required only when features.history is true; never touched otherwise.
 // @property {NoteHostAction[]} [actions] Extra toolbar buttons supplied by the host.
+// @property {{load: () => Promise<void>, get: (key: string) => *, set: (key: string, value: *) => Promise<boolean>, reset: () => Promise<boolean>, subscribe: (listener: () => void) => () => void}} [preferences] Stored user preferences (see preferences.js): the editor shows its Preferences button and dialog only when the host provides this store. `get("language")` is null for the system language or a LANGUAGES id; `set` applies immediately, throws on unknown keys/values, resolves false when it could not be stored, and writes only known keys while keeping unknown stored keys.
 export {};
