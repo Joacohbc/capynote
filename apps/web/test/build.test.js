@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -112,6 +113,14 @@ describe("static web build output", () => {
       .filter((file) => /\.(?:js|css)$/.test(file))
       .filter((file) => /data:font\/woff2;base64,[A-Za-z0-9+/=]{8,}/.test(readFileSync(file, "utf8")));
     expect(fontData).toEqual([]);
+  });
+
+  it("leaves out Liberation Sans, whose bundled version is not under a permissive license", () => {
+    const names = allFiles(distDir).filter((file) => /liberation/i.test(file));
+    expect(names).toEqual([]);
+    const font = readFileSync(createRequire(join(appDir, "../../packages/editor/package.json"))
+      .resolve("@excalidraw/excalidraw").replace(/index\.js$/, "fonts/Liberation/LiberationSans-Regular.woff2"));
+    expect(readFileSync(singlePath, "utf8").includes(font.toString("base64").slice(0, 400))).toBe(false);
   });
 
   it("ships the PWA manifest, service worker and index with a no-external-origin CSP", () => {

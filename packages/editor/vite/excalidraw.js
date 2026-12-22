@@ -1,5 +1,6 @@
 // Vite plugin that keeps Excalidraw offline: local fonts, no CDN fallback, no Mermaid parser,
-// no glyph-subsetting WASM and no worker. Every rewrite fails loudly when a package upgrade
+// no glyph-subsetting WASM, no worker and no Liberation Sans (1.05 is GPL-2.0 and Excalidraw only
+// uses it on its servers). Every rewrite fails loudly when a package upgrade
 // changes the minified code it targets.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -100,7 +101,7 @@ export function excalidrawOffline({ inlineFonts = false } = {}) {
       let fontIndex = 0;
       next = next.replace(FONT_LITERAL, (_match, path) => {
         counts.fonts += 1;
-        if (inlineFonts && path.includes("Xiaolai")) return '"local:"';
+        if (path.includes("/Liberation/") || (inlineFonts && path.includes("Xiaolai"))) return '"local:"';
         const name = `__excalidrawFont${fontIndex++}`;
         imports.push(`import ${name} from ${JSON.stringify(`${path}${inlineFonts ? "?inline" : "?url&no-inline"}`)};`);
         return name;
