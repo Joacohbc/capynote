@@ -1,6 +1,32 @@
-<script>
+<script lang="ts">
   import IconButton from "@/IconButton.svelte";
   import { mediaLabel } from "@/media.ts";
+  import type { EditorChipBar, EditorLinkBar, EditorState } from "@/editor/controller.ts";
+  import type { Translate } from "@/host.ts";
+
+  interface Props {
+    t: Translate;
+    readOnly?: boolean;
+    linkBar?: EditorLinkBar | null;
+    chipBar?: EditorChipBar | null;
+    tableActive?: boolean;
+    tableWrap?: EditorState["tableWrap"];
+    onLinkUrl?: (url: string) => void;
+    onApplyLink?: () => void;
+    onRemoveLink?: () => void;
+    onCancelLink?: () => void;
+    onChipCaption?: (caption: string) => void;
+    onCommitCaption?: () => void;
+    onOpenChip?: () => void;
+    onCopyImage?: (() => void) | null;
+    onAnnotate?: () => void;
+    onEditDiagram?: (() => void) | null;
+    onConvertDiagram?: (() => void) | null;
+    onChipHistory?: (() => void) | null;
+    onRemoveChip?: () => void;
+    onTableOp?: (op: string) => void;
+    onToggleTableWrap?: () => void;
+  }
 
   let {
     t,
@@ -24,9 +50,9 @@
     onRemoveChip = () => {},
     onTableOp = () => {},
     onToggleTableWrap = () => {},
-  } = $props();
+  }: Props = $props();
 
-  const keepSelection = (event) => event.preventDefault();
+  const keepSelection = (event: MouseEvent) => event.preventDefault();
 </script>
 
 {#if linkBar}

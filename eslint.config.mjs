@@ -23,7 +23,6 @@ export default [
       "**/dist/**",
       "**/*.test.js",
       "**/pkg/**",
-      "packages/editor/src/testing/**",
     ],
   },
   ...svelte.configs["flat/base"],
@@ -48,6 +47,13 @@ export default [
     languageOptions: { parser: ts.parser },
     plugins: { "@typescript-eslint": ts.plugin },
     rules: TS_RULES,
+  },
+  {
+    files: ["**/*.svelte"],
+    languageOptions: { parserOptions: { parser: ts.parser } },
+    plugins: { "@typescript-eslint": ts.plugin },
+    // Unknown names stay checked here: the compiler skips the components without `lang="ts"`.
+    rules: { ...TS_RULES, "no-undef": "error" },
   },
   {
     files: ["apps/web/e2e/**/*.mjs"],

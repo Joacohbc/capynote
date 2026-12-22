@@ -11,7 +11,7 @@ export { createPreferences, followLanguage } from "@/preferences.ts";
 export { createShortcuts, menuAccelerators } from "@/shortcuts.ts";
 export { followFonts } from "@/fonts.ts";
 export { followTheme } from "@/themes.ts";
-export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.js";
+export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.ts";
 export {
   hydrateDocJson,
   serializeDocJson,
@@ -21,3 +21,12 @@ export {
   isReadOnlyVersion,
   thresholdWarnings as modelThresholdWarnings,
 } from "@/doc.ts";
+
+export type * from "@/host.ts";
+export type { Core } from "@/core.ts";
+export type { Shortcuts } from "@/shortcuts.ts";
+
+export type NoteEditorInstance = Pick<
+  ReturnType<typeof import("@/NoteEditor.svelte").default>,
+  "saveNow" | "save" | "saveAs" | "insertFiles" | "isDirty" | "isDisposed" | "discard"
+>;

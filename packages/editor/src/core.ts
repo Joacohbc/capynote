@@ -90,4 +90,5 @@ export const defaultCore = Object.freeze({
 });
 
 /** Note-format API that NoteEditor uses and tests can replace. */
-export type Core = typeof defaultCore;
+export type Core = Omit<typeof defaultCore, "init" | "checkArchiveSize">
+  & Partial<Pick<typeof defaultCore, "init" | "checkArchiveSize">>;

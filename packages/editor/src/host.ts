@@ -26,6 +26,8 @@ export interface SaveResult {
   version?: unknown;
   cancelled?: boolean;
   history?: HistoryStatus;
+  /** Older name of `history` still returned by some hosts. */
+  historyStatus?: HistoryStatus;
 }
 
 export interface PickedFile {
@@ -73,7 +75,7 @@ export interface CheckpointRequest {
   docJson: string;
   title: string;
   message: string;
-  clockMs: number;
+  clockMs: number | null;
   /** Descriptors only; the host reuses staged bytes already in its staging. */
   assets: { name: string; stagedName?: string; bytes?: Uint8Array }[];
   /** `Asset: <chip id>` marks the checkpoint of one attachment. */
@@ -86,6 +88,8 @@ export interface JumpedNote {
   meta: string;
   title: string;
   sourceVersion: number;
+  /** Why the note must stay read-only, when the host reports it. */
+  readOnlyReason?: string | null;
   assets: { name: string; stagedName?: string; bytes: Uint8Array }[];
 }
 
@@ -110,7 +114,7 @@ export interface NoteHostActionContext {
   host: NoteHost;
   getDoc(): unknown;
   getMarkdown(): string;
-  save(): Promise<void>;
+  save(): Promise<SaveResult | null>;
   notice(message: string): void;
 }
 
@@ -158,6 +162,8 @@ export interface ConfirmRequest {
   detail?: string;
   action?: string;
   cancel?: string;
+  /** Marks destructive confirmations. */
+  danger?: boolean;
 }
 
 export interface NoteHostSystem {
@@ -183,7 +189,7 @@ export interface NoteHostSystem {
   /** UI language for host-translated views such as the history panel timestamps. */
   lang?: Language;
   /** Overrides the suggested default `.capynote` filename; falls back to `t("sin-titulo.capynote")`. */
-  defaultFilename?(title: string): string;
+  defaultFilename?: string | ((title: string, translate: Translate) => string);
   /** Rewrites the markdown copied from a selection (for example capy asset paths). */
   exportSelection?(markdown: string, assets: { name?: string; stagedName: string; exportName: string }[]): string;
   /** Older name of `drafts`. */
@@ -235,7 +241,12 @@ export interface NoteHostPreferences {
   subscribe(listener: () => void): () => void;
 }
 
-export interface NoteHost {
+/** Older flat aliases of `system` members that hosts may still expose at the root. */
+export interface FlatNoteHost extends Partial<Pick<NoteHostSystem,
+  "notice" | "confirm" | "openUrl" | "openCancelled" | "exportSelection" | "defaultFilename"
+>> {}
+
+export interface NoteHost extends FlatNoteHost {
   bytes: NoteHostBytes;
   system: NoteHostSystem;
   drafts?: NoteHostDrafts;
@@ -248,4 +259,6 @@ export interface NoteHost {
   preferences?: NoteHostPreferences;
   lang?: Language;
   t?: Translate;
+  /** Media codec warning for an attachment name, or null when it is expected to play. */
+  codecNotice?(name: string): Awaitable<string | null>;
 }

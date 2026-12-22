@@ -36,6 +36,10 @@ export type ShortcutScope = "note" | "annotator";
 export type ShortcutId = string;
 export type ShortcutOverrides = Record<string, string>;
 
+export type ShortcutCheck =
+  | { ok: true }
+  | { ok: false; reason: "unknown" | "parse" | "reserved" | "single" | "modifier" | "taken"; by?: string };
+
 interface Shortcut {
   id: ShortcutId;
   group: string;
@@ -226,7 +230,7 @@ export function resolveShortcuts(overrides: unknown) {
   };
 }
 
-export function checkBinding(id: ShortcutId, binding: string, overrides: unknown = {}) {
+export function checkBinding(id: ShortcutId, binding: string, overrides: unknown = {}): ShortcutCheck {
   const shortcut = SHORTCUTS.find((entry) => entry.id === id);
   if (!shortcut) return { ok: false, reason: "unknown" };
   if (binding === "") return { ok: true };

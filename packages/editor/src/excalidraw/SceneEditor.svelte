@@ -1,38 +1,62 @@
-<script>
+<script lang="ts">
   import { onMount } from "svelte";
   import { isDarkBackground } from "@/editor/theme.ts";
   import { DEFAULT_LOOK, LOOKS, sceneLook } from "@/excalidraw/look.ts";
   import { mountScene } from "@/excalidraw/render.ts";
   import { createShortcuts } from "@/shortcuts.ts";
+  import type { LookId } from "@/excalidraw/look.ts";
+  import type { ExportedScene, SceneHandle } from "@/excalidraw/render.ts";
+  import type { ParsedScene } from "@/excalidraw/source.ts";
+  import type { Language, NoteHostPreferences, Translate } from "@/host.ts";
+  import type { Fields } from "@/model.ts";
+  import type { Shortcuts } from "@/shortcuts.ts";
 
-  let { t, lang, scene = null, isApplied = true, busy = false, shortcuts = null, preferences = null, loadMermaid = null, confirmDiscard = async () => true, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
+  type MermaidModule = typeof import("@/mermaid/index.ts");
+
+  interface Props {
+    t: Translate;
+    lang: Language;
+    scene?: ParsedScene | null;
+    isApplied?: boolean;
+    busy?: boolean;
+    shortcuts?: Shortcuts | null;
+    preferences?: NoteHostPreferences | null;
+    loadMermaid?: (() => Promise<MermaidModule>) | null;
+    confirmDiscard?: () => boolean | Promise<boolean>;
+    onDirty?: (dirty: boolean) => void;
+    onApply?: (scene: ExportedScene | null) => void;
+    onCancel?: () => void;
+    onOpenLink?: (url: string | null) => void;
+  }
+
+  let { t, lang, scene = null, isApplied = true, busy = false, shortcuts = null, preferences = null, loadMermaid = null, confirmDiscard = async () => true, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
 
-  let dialog = $state();
-  let stage = $state();
+  let dialog = $state() as HTMLDivElement;
+  let stage = $state() as HTMLDivElement;
   let ready = $state(false);
   let dirty = $state(false);
   // A drawing keeps its look; a new one starts with the last one chosen.
   // svelte-ignore state_referenced_locally
-  const savedLook = scene && isApplied
-    ? sceneLook(scene.appState) ?? DEFAULT_LOOK
+  const savedLook: LookId = scene && isApplied
+    ? sceneLook(scene.appState as Fields | null | undefined) ?? DEFAULT_LOOK
     : preferences?.get("drawingLook") ?? DEFAULT_LOOK;
-  let look = $state(savedLook);
+  let look = $state<LookId>(savedLook);
   let exporting = $state(false);
   let error = $state("");
-  let mermaid = $state.raw(null);
+  let mermaid = $state.raw<MermaidModule | null>(null);
   let mermaidDirty = false;
   let mermaidError = $state("");
   let inserting = $state(false);
-  let instance = null;
+  let instance: SceneHandle | null = null;
   let disposed = false;
 
   const LINK_EVENTS = ["click", "auxclick"];
 
-  function onLinkEvent(event) {
-    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+  function onLinkEvent(event: Event) {
+    const target = event.target instanceof Element ? event.target : (event.target as Node | null)?.parentElement;
     const link = target?.closest?.("a[href]");
     if (!link) return;
     event.preventDefault();
@@ -40,14 +64,14 @@
     onOpenLink(link.getAttribute("href") ?? "");
   }
 
-  function guardLinks(node) {
+  function guardLinks(node: Element) {
     for (const type of LINK_EVENTS) node.addEventListener(type, onLinkEvent, true);
     return () => {
       for (const type of LINK_EVENTS) node.removeEventListener(type, onLinkEvent, true);
     };
   }
 
-  function guardRemovedShortcuts(event) {
+  function guardRemovedShortcuts(event: KeyboardEvent) {
     if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
     const key = String(event.key ?? "").toLowerCase();
     if (key !== "/" && key !== "p") return;
@@ -56,11 +80,11 @@
   }
 
   onMount(() => {
-    const theme = preferences?.get("drawingTheme") ?? (isDarkBackground(dialog) ? "dark" : "light");
+    const theme: "light" | "dark" = preferences?.get("drawingTheme") ?? (isDarkBackground(dialog) ? "dark" : "light");
     window.addEventListener("keydown", guardRemovedShortcuts, true);
     const unbind = [guardLinks(stage)];
-    const guardedPortals = new WeakSet();
-    const guardPortal = (node) => {
+    const guardedPortals = new WeakSet<Element>();
+    const guardPortal = (node: Node) => {
       if (!(node instanceof Element)) return;
       if (node.matches(".excalidraw-modal-container") && !guardedPortals.has(node)) {
         guardedPortals.add(node);
@@ -114,25 +138,25 @@
   }
 
   /** Closing the window must also ask before losing the code being written. */
-  function setMermaidDirty(value) {
+  function setMermaidDirty(value: boolean) {
     mermaidDirty = value;
     reportDirty();
   }
 
   /** Only a convenience for the next drawing, so a failure is not worth a message. */
-  function remember(key, value) {
+  function remember(key: string, value: unknown) {
     Promise.resolve(preferences?.set(key, value)).catch(() => {});
   }
 
-  function lookName(id) {
+  function lookName(id: string) {
     if (id === "dark") return t("Fondo oscuro");
     if (id === "clear-ink") return t("Sin fondo, trazo oscuro");
     if (id === "clear-chalk") return t("Sin fondo, trazo claro");
     return t("Fondo claro");
   }
 
-  function chooseLook(id) {
-    look = id;
+  function chooseLook(id: string) {
+    look = id as LookId;
     remember("drawingLook", id);
     reportDirty();
   }
@@ -142,7 +166,7 @@
     inserting = true;
     error = "";
     try {
-      const tools = await loadMermaid();
+      const tools = await (loadMermaid as () => Promise<MermaidModule>)();
       if (disposed) return;
       mermaidError = "";
       mermaid = tools;
@@ -156,7 +180,7 @@
   function closeMermaid() {
     mermaid = null;
     setMermaidDirty(false);
-    dialog?.querySelector(".excalidraw")?.focus();
+    dialog?.querySelector<HTMLElement>(".excalidraw")?.focus();
   }
 
   async function cancelMermaid() {
@@ -165,14 +189,14 @@
     if (!disposed) closeMermaid();
   }
 
-  async function insertMermaid(code) {
+  async function insertMermaid(code: string) {
     inserting = true;
     mermaidError = "";
     try {
       // Without the colors of the note, as when a Mermaid diagram is converted.
-      const { svg } = await mermaid.renderDiagram(code);
+      const { svg } = await (mermaid as MermaidModule).renderDiagram(code);
       if (disposed) return;
-      await instance.insertMermaid(svg);
+      await (instance as SceneHandle).insertMermaid(svg);
       if (disposed) return;
       closeMermaid();
     } catch {
@@ -198,7 +222,7 @@
     }
   }
 
-  function onKeyDown(event) {
+  function onKeyDown(event: KeyboardEvent) {
     event.stopPropagation();
     if (activeShortcuts.actionFor(event) === "save") {
       event.preventDefault();
@@ -207,7 +231,7 @@
   }
 
   // Native listener so keys stop at the dialog before delegated listeners on the host.
-  function guardKeys(node) {
+  function guardKeys(node: HTMLElement) {
     node.addEventListener("keydown", onKeyDown);
     return { destroy: () => node.removeEventListener("keydown", onKeyDown) };
   }

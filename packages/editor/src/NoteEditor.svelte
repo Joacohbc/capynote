@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import ChipView from "@/ChipView.svelte";
   import Editor from "@/Editor.svelte";
@@ -42,13 +42,98 @@
   import { inspectRequest, thresholdRequest } from "@/warnings.ts";
   import { getLang, t as packageT } from "@/i18n.ts";
   import { createShortcuts } from "@/shortcuts.ts";
+  import type { Limits, ThresholdWarning } from "capynote-core-wasm";
+  import type { AnnotationSession, ConfirmFiles } from "@/annotate/session.ts";
+  import type { ImageEdit } from "@/annotate/edits.ts";
+  import type { Layer } from "@/annotate/layers.ts";
+  import type { AssetStore } from "@/assetStore.ts";
+  import type { Core } from "@/core.ts";
+  import type {
+    AttachmentItem,
+    EditorChipActivation,
+    EditorController,
+    EditorPreview,
+    EditorState,
+    ChipInsertion,
+  } from "@/editor/controller.ts";
+  import type { ImageDimensions, StageFileInput, StagedMediaFile } from "@/editor/types.ts";
+  import type { ExportedScene } from "@/excalidraw/render.ts";
+  import type { ParsedScene } from "@/excalidraw/source.ts";
+  import type {
+    ClipboardImage,
+    ConfirmRequest,
+    DraftAsset,
+    HistoryStatus,
+    NoteHost,
+    NoteHostAction,
+    NoteHostActionContext,
+    NoteHostDrafts,
+    NoteHostHistory,
+    NoteHostSystem,
+    NoteHostClipboard,
+    PickedFile,
+    SaveResult,
+    StagedAsset,
+    Trailer,
+    TranslateParams,
+  } from "@/host.ts";
+  import type { ChipImage, Fields, NoteDoc } from "@/model.ts";
+  import type { ChipInfo } from "@/media.ts";
 
-  let { host, core = defaultCore, clock = () => Date.now(), onDirtyChange = () => {} } = $props();
+  type AnnotateModule = typeof import("@/annotate/index.ts");
+  type MermaidModule = typeof import("@/mermaid/index.ts");
+  type ExcalidrawModule = typeof import("@/excalidraw/index.ts");
+  type EditorInstance = ReturnType<typeof Editor>;
+
+  interface AnnotationState {
+    layers: readonly Layer[];
+    edits: readonly ImageEdit[];
+  }
+
+  interface DiagramState {
+    item: ChipInfo;
+    code: string;
+  }
+
+  interface EditingSceneSession {
+    item: ChipInfo;
+    scene: ParsedScene | null;
+    isApplied?: boolean;
+  }
+
+  interface InsertingSceneSession {
+    item?: undefined;
+    insertion: ChipInsertion;
+    scene: null;
+    isApplied?: undefined;
+  }
+
+  type SceneSession = EditingSceneSession | InsertingSceneSession;
+
+  interface DraftPayload {
+    snapshot: string;
+    hostAssets: DraftAsset[];
+  }
+
+  interface DraftsHook {
+    write?: (snapshot: string | null, assets?: DraftAsset[]) => void | Promise<void> | undefined;
+    read?: () => Promise<string | null> | undefined;
+    restoreAsset?: NoteHostDrafts["restoreAsset"];
+  }
+
+  interface Props {
+    host: NoteHost;
+    core?: Core;
+    clock?: () => number;
+    onDirtyChange?: (dirty: boolean) => void;
+  }
+
+  let { host, core = defaultCore, clock = () => Date.now(), onDirtyChange = () => {} }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const shortcuts = createShortcuts(host?.preferences);
 
-  const tr = (text, params = null) => {
+  const tr = (text: string, params: TranslateParams = null): string => {
     const translate = host?.system?.t ?? host?.t;
     return typeof translate === "function" ? translate(text, params) : packageT(text, params);
   };
@@ -57,16 +142,16 @@
     return host?.lang ?? host?.system?.lang ?? fallback;
   });
 
-  let limits = $state(null);
+  let limits = $state<Limits | null>(null);
   let loading = $state(true);
   let error = $state("");
   let readOnly = $state(false);
   let title = $state("");
   let dirty = $state(false);
   let saving = $state(false);
-  let documentDoc = $state(null);
-  let filePath = $state(null);
-  let editorState = $state({
+  let documentDoc = $state<NoteDoc | null>(null);
+  let filePath = $state<string | null>(null);
+  let editorState = $state<EditorState>({
     active: { type: "paragraph", level: 0, bold: false, italic: false, underline: false, strike: false, code: false, link: false },
     canUndo: false,
     canRedo: false,
@@ -78,45 +163,46 @@
   let showAttachments = $state(false);
   let showHistory = $state(false);
   let showPreferences = $state(false);
-  let historyAsset = $state.raw(null);
-  let historyStatus = $state(null);
+  let historyAsset = $state.raw<ChipInfo | null>(null);
+  let historyStatus = $state<HistoryStatus | null>(null);
   let historyError = $state("");
-  let pendingConfirm = $state(null);
-  let preview = $state.raw(null);
-  let player = $state(null);
-  let attachmentItems = $state([]);
-  let attachmentUrls = $state({});
-  let codecNotices = $state({});
+  let pendingConfirm = $state<ConfirmRequest | null>(null);
+  let preview = $state.raw<EditorPreview | null>(null);
+  let player = $state<EditorChipActivation | null>(null);
+  let attachmentItems = $state<AttachmentItem[]>([]);
+  let attachmentUrls = $state<Record<string, string>>({});
+  let codecNotices = $state<Record<string, string>>({});
   let bigImages = $state(false);
-  let annotateTools = $state.raw(null);
-  let annotating = $state.raw(null);
+  // Typed as loaded: the markup uses the three modules as component names, where a cast is not possible.
+  let annotateTools = $state.raw<AnnotateModule | null>(null) as AnnotateModule;
+  let annotating = $state.raw<AnnotationSession | null>(null);
   let annotationBusy = $state(false);
-  let mermaidTools = $state.raw(null);
-  let diagram = $state.raw(null);
-  let excalidrawTools = $state.raw(null);
-  let sceneSession = $state.raw(null);
+  let mermaidTools = $state.raw<MermaidModule | null>(null) as MermaidModule;
+  let diagram = $state.raw<DiagramState | null>(null);
+  let excalidrawTools = $state.raw<ExcalidrawModule | null>(null) as ExcalidrawModule;
+  let sceneSession = $state.raw<SceneSession | null>(null);
   let sceneBusy = $state(false);
-  let noteRoot = $state();
+  let noteRoot = $state<HTMLElement>();
 
-  let editorRef = $state(null);
-  let pendingResolver = null;
-  let assetStore = null;
+  let editorRef = $state<EditorInstance | null>(null);
+  let pendingResolver: ((value: boolean) => void) | null = null;
+  let assetStore: AssetStore | null = null;
   const editorToken = createEditorToken();
-  let meta = {};
+  let meta: Fields = {};
   let sourceVersion = 3;
-  let fileVersion = null;
+  let fileVersion: unknown = null;
   let savedJson = "";
   let checkpointJson = "";
-  let bundle = null;
+  let bundle: Uint8Array | null = null;
   let lastAction = "Editar";
-  let assetCheckpoint = null;
-  let changeTimer = null;
-  let draftTimer = null;
+  let assetCheckpoint: { message: string; trailers: Trailer[] } | null = null;
+  let changeTimer: ReturnType<typeof setTimeout> | null = null;
+  let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let draftPending = false;
   let draftSeq = 0;
   let draftChain = Promise.resolve();
   let discarded = false;
-  let inFlightSave = null;
+  let inFlightSave: Promise<SaveResult> | null = null;
   let lastHistoryErrorNotice = "";
   let disposed = false;
   let annotationDirty = false;
@@ -124,20 +210,20 @@
 
   const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.capynote$/i, ""));
   const historyAvailable = $derived(host?.features?.history === true && Boolean(host?.history) && !readOnly);
-  const assetHistoryAvailable = $derived(historyAvailable && Boolean(host.history.readDoc && host.history.stageAssets));
+  const assetHistoryAvailable = $derived(historyAvailable && Boolean((host.history as NoteHostHistory).readDoc && (host.history as NoteHostHistory).stageAssets));
   const hostActions = $derived(Array.isArray(host?.actions) ? host.actions : []);
   const codecNoticeList = $derived([...new Set(Object.values(codecNotices).filter(Boolean))]);
   const playerNotice = $derived(player?.name && codecNotices[player.name] ? tr(codecNotices[player.name]) : "");
 
-  function notice(message) {
+  function notice(message: string): void {
     const notify = host?.notice ?? host?.system?.notice;
     Promise.resolve(notify?.(message)).catch(() => {});
   }
 
-  async function refreshCodecNotices(names = []) {
+  async function refreshCodecNotices(names: readonly string[] = []): Promise<void> {
     if (typeof host?.codecNotice !== "function") return;
     const unique = [...new Set((names ?? []).filter(Boolean))];
-    const entries = {};
+    const entries: Record<string, string> = {};
     for (const name of unique) {
       try {
         const message = await host.codecNotice(name);
@@ -147,7 +233,7 @@
     codecNotices = entries;
   }
 
-  async function noticeForMedia(name) {
+  async function noticeForMedia(name: string): Promise<void> {
     if (!name || typeof host?.codecNotice !== "function" || codecNotices[name]) return;
     try {
       const message = await host.codecNotice(name);
@@ -155,34 +241,34 @@
     } catch {}
   }
 
-  function askConfirm(request) {
+  function askConfirm(request: ConfirmRequest): Promise<boolean> {
     const confirm = host?.confirm ?? host?.system?.confirm;
     if (host?.features?.nativeConfirm && typeof confirm === "function") {
       return confirm(request);
     }
-    return new Promise((resolve) => {
+    return new Promise<boolean>((resolve) => {
       pendingResolver = resolve;
       pendingConfirm = request;
     });
   }
 
-  function resolveDialog(ok) {
+  function resolveDialog(ok: boolean): void {
     const resolve = pendingResolver;
     pendingResolver = null;
     pendingConfirm = null;
     resolve?.(ok);
   }
 
-  function confirmWarnings(warnings) {
+  function confirmWarnings(warnings: readonly ThresholdWarning[] | null | undefined): Promise<boolean> {
     if (!warnings?.length) return Promise.resolve(true);
     return askConfirm(thresholdRequest(warnings, tr));
   }
 
-  function confirmInspect(info) {
+  function confirmInspect(info: Parameters<typeof inspectRequest>[0]): Promise<boolean> {
     return askConfirm(inspectRequest(info, tr));
   }
 
-  function currentDoc() {
+  function currentDoc(): NoteDoc {
     const fallback = fileStem || tr("sin-titulo");
     return editorRef?.getDoc(title, fallback) ?? {
       title: title.trim() || fallback,
@@ -190,7 +276,7 @@
     };
   }
 
-  function updateDirty(change) {
+  function updateDirty(change: () => void): void {
     const before = isDirty();
     change();
     if (isDirty() === before) return;
@@ -199,35 +285,35 @@
     } catch {}
   }
 
-  function setDirty(value) {
+  function setDirty(value: boolean): void {
     updateDirty(() => { dirty = Boolean(value); });
   }
 
   /** Drawn but not applied annotations are unsaved work too: closing must ask before losing them. */
-  function setAnnotationDirty(value) {
+  function setAnnotationDirty(value: boolean): void {
     updateDirty(() => { annotationDirty = value; });
   }
 
-  function draftsHook() {
+  function draftsHook(): DraftsHook | null {
     if (host?.drafts && (typeof host.drafts.write === "function" || typeof host.drafts.read === "function")) {
       return host.drafts;
     }
     const legacy = host?.system?.draft;
     if (legacy) {
       return {
-        write: (snapshot) => legacy.save?.(snapshot),
+        write: (snapshot: string | null) => legacy.save?.(snapshot),
         read: () => legacy.load?.(),
       };
     }
     return null;
   }
 
-  function draftData(docOverride = null) {
+  function draftData(docOverride: Partial<NoteDoc> | null = null): DraftPayload | null {
     if (!limits) return null;
     const doc = docOverride ?? (editorRef ? currentDoc() : null);
     if (!doc) return null;
-    const descriptors = [];
-    const hostAssets = [];
+    const descriptors: Fields[] = [];
+    const hostAssets: DraftAsset[] = [];
     for (const asset of collectPayloadAssets(doc)) {
       const record = assetStore?.recordOf(asset.stagedName);
       if (!record) continue;
@@ -272,21 +358,21 @@
     return { snapshot, hostAssets };
   }
 
-  function flushDraftOnDestroying(doc) {
+  function flushDraftOnDestroying(doc: NoteDoc): void {
     if (discarded || !draftPending) return;
     const fallback = fileStem || tr("sin-titulo");
     const data = draftData({ ...doc, title: title.trim() || fallback });
     if (data) void writeDraftNow(data);
   }
 
-  function clearDraftTimer() {
-    clearTimeout(draftTimer);
+  function clearDraftTimer(): void {
+    clearTimeout(draftTimer as ReturnType<typeof setTimeout>);
     draftTimer = null;
   }
 
-  function enqueueDraftWrite(snapshot, hostAssets = null) {
+  function enqueueDraftWrite(snapshot: string | null, hostAssets: DraftAsset[] | null = null): Promise<void> {
     const seq = ++draftSeq;
-    const run = async () => {
+    const run = async (): Promise<void> => {
       if (seq !== draftSeq) return;
       const drafts = draftsHook();
       if (!drafts?.write || discarded && snapshot !== null) return;
@@ -298,7 +384,7 @@
     return draftChain;
   }
 
-  async function writeDraftNow(data = null) {
+  async function writeDraftNow(data: DraftPayload | null = null): Promise<void> {
     clearDraftTimer();
     const drafts = draftsHook();
     if (!drafts?.write) return;
@@ -308,7 +394,7 @@
     await enqueueDraftWrite(payload.snapshot, payload.hostAssets);
   }
 
-  async function clearDraftStorage() {
+  async function clearDraftStorage(): Promise<void> {
     clearDraftTimer();
     draftPending = false;
     const drafts = draftsHook();
@@ -316,7 +402,7 @@
     await enqueueDraftWrite(null, null);
   }
 
-  function scheduleDraft() {
+  function scheduleDraft(): void {
     const drafts = draftsHook();
     if (!drafts?.write || readOnly || discarded) return;
     draftPending = true;
@@ -324,17 +410,17 @@
     draftTimer = setTimeout(() => { void writeDraftNow(); }, 700);
   }
 
-  function flushPendingDraft() {
+  function flushPendingDraft(): void {
     if (discarded || !draftPending) return;
     void writeDraftNow();
   }
 
-  function rawChipRefCounts(docJson) {
+  function rawChipRefCounts(docJson: string): { chips: number; files: number } {
     try {
-      const parsed = JSON.parse(docJson);
+      const parsed: Fields = JSON.parse(docJson);
       let chips = 0;
       let files = 0;
-      const visitNodes = (nodes) => {
+      const visitNodes = (nodes: unknown): void => {
         for (const node of Array.isArray(nodes) ? nodes : []) {
           if (node?.type === "chip" || node?.type === "image") {
             chips += 1;
@@ -355,17 +441,17 @@
     }
   }
 
-  async function restoreDraft() {
+  async function restoreDraft(): Promise<boolean> {
     const drafts = draftsHook();
     if (!drafts?.read || readOnly || !assetStore) return false;
-    let raw;
+    let raw: unknown;
     try {
       raw = await drafts.read();
     } catch {
       return false;
     }
     if (!raw || typeof raw !== "string") return false;
-    let snapshot;
+    let snapshot: Fields;
     try {
       snapshot = JSON.parse(raw);
     } catch {
@@ -385,13 +471,13 @@
         return false;
       }
     }
-    let lookup;
+    let lookup: Map<string, Partial<ChipImage>>;
     if (Array.isArray(snapshot.assets)) {
-      lookup = new Map();
+      lookup = new Map<string, Partial<ChipImage>>();
       for (const descriptor of snapshot.assets) {
         if (!descriptor || typeof descriptor.exportName !== "string") return false;
-        let stagedName = null;
-        let record = null;
+        let stagedName: string | null = null;
+        let record: ReturnType<AssetStore["recordOf"]> = null;
         if (descriptor.kind === "archive") {
           const match = assetStore.resolveArchive({
             index: descriptor.index,
@@ -407,10 +493,10 @@
           record = assetStore.recordOf(key);
           if (record) stagedName = key;
           if (!stagedName && typeof host?.drafts?.restoreAsset === "function") {
-            let restored = null;
+            let restored: StagedAsset | string | null = null;
             try { restored = await host.drafts.restoreAsset({ key, name: descriptor.assetName }); } catch {}
             const restoredName = typeof restored === "string" ? restored : restored?.stagedName;
-            const sizeBytes = Number(restored?.sizeBytes) || Number(descriptor.sizeBytes) || 0;
+            const sizeBytes = Number((restored as StagedAsset | null)?.sizeBytes) || Number(descriptor.sizeBytes) || 0;
             if (restoredName) {
               assetStore.addStaged({ stagedName: restoredName, assetName: descriptor.assetName, sizeBytes });
               stagedName = restoredName;
@@ -431,7 +517,7 @@
                 }
               } else {
                 stagedName = key;
-                record = assetStore.recordOf(stagedName);
+                record = assetStore.recordOf(stagedName as string);
               }
             } catch {}
           }
@@ -451,7 +537,7 @@
     } else {
       lookup = assetStore.lookup();
     }
-    let doc;
+    let doc: NoteDoc;
     try {
       doc = hydrateDocJson(snapshot.docJson, lookup);
     } catch {
@@ -477,35 +563,35 @@
     return true;
   }
 
-  function onEdit(label) {
+  function onEdit(label: string): void {
     if (readOnly) return;
     lastAction = label;
     setDirty(true);
     scheduleDraft();
-    clearTimeout(changeTimer);
+    clearTimeout(changeTimer as ReturnType<typeof setTimeout>);
     changeTimer = setTimeout(() => { flush().catch(() => {}); }, 700);
   }
 
-  async function payloadFor(doc) {
-    const payload = buildPayload(doc, { meta, sourceVersion, limits });
-    const bytes = [];
-    for (const asset of payload.assets) bytes.push(await assetStore.bytesOf(asset.stagedName));
+  async function payloadFor(doc: Partial<NoteDoc> | NoteDoc) {
+    const payload = buildPayload(doc, { meta, sourceVersion, limits: limits as Limits });
+    const bytes: Uint8Array[] = [];
+    for (const asset of payload.assets) bytes.push(await (assetStore as AssetStore).bytesOf(asset.stagedName));
     return { payload, bytes };
   }
 
-  function notifyHistoryError(message) {
+  function notifyHistoryError(message: string): void {
     if (!message || message === lastHistoryErrorNotice) return;
     lastHistoryErrorNotice = message;
     notice(tr("historial: {error}", { error: message }));
   }
 
-  function clearHistoryError() {
+  function clearHistoryError(): void {
     historyError = "";
     lastHistoryErrorNotice = "";
   }
 
-  async function flush() {
-    clearTimeout(changeTimer);
+  async function flush(): Promise<void> {
+    clearTimeout(changeTimer as ReturnType<typeof setTimeout>);
     if (!editorRef || !assetStore || !limits || readOnly) return;
     const doc = currentDoc();
     const json = serializeDocJson(doc);
@@ -517,10 +603,10 @@
     const request = checkpointRequestOf(doc, { meta, sourceVersion, limits, message: assetCheckpoint?.message ?? lastAction, clockMs: clock() });
     const assets = request.assets.map((asset) => ({
       name: asset.exportName,
-      stagedName: assetStore.stagedNameFor(asset.stagedName),
+      stagedName: (assetStore as AssetStore).stagedNameFor(asset.stagedName),
     }));
     try {
-      const next = await host.history.checkpoint({
+      const next = await (host.history as NoteHostHistory).checkpoint({
         markdown: request.markdown,
         docJson: request.docJson,
         title: request.title,
@@ -540,15 +626,15 @@
   }
 
   /** Changes one attachment in its own checkpoint, so its versions can be found and restored. */
-  async function editAsset(item, image, message) {
+  async function editAsset(item: ChipInfo, image: Partial<ChipImage>, message: string): Promise<void> {
     await flush();
     if (disposed) return;
-    if (!editorRef?.replaceChipImage(item.el, image)) throw new Error("the chip is gone");
+    if (!editorRef?.replaceChipImage(item.el as HTMLElement, image)) throw new Error("the chip is gone");
     assetCheckpoint = { message, trailers: item.id ? assetTrailers(item.id) : [] };
     await flush();
   }
 
-  async function refreshHistory() {
+  async function refreshHistory(): Promise<void> {
     if (!historyAvailable || !host?.history) return;
     try {
       historyStatus = normalizeHistoryStatus(await host.history.status());
@@ -560,12 +646,12 @@
     }
   }
 
-  async function mediaDataFor(stagedName) {
-    const url = await assetStore.urlFor(stagedName);
-    const record = assetStore.recordOf(stagedName);
+  async function mediaDataFor(stagedName: string): Promise<{ url: string; dims: ImageDimensions }> {
+    const url = await (assetStore as AssetStore).urlFor(stagedName);
+    const record = (assetStore as AssetStore).recordOf(stagedName);
     if (record && mediaOf(record.name || "") !== "image") return { url, dims: { width: 0, height: 0 } };
     try {
-      const head = await assetStore.headOf(stagedName, 65536);
+      const head = await (assetStore as AssetStore).headOf(stagedName, 65536);
       const dims = readImageDimensionsFromBytes(head, extensionOf(record?.name ?? stagedName));
       return { url, dims };
     } catch {
@@ -573,7 +659,7 @@
     }
   }
 
-  function isBlobLike(value) {
+  function isBlobLike(value: Blob | undefined): value is Blob {
     return Boolean(value)
       && typeof value === "object"
       && typeof value.slice === "function"
@@ -581,21 +667,21 @@
       && typeof value.size === "number";
   }
 
-  async function headBytesOf({ bytes, blob, headBytes }) {
+  async function headBytesOf({ bytes, blob, headBytes }: { bytes?: Uint8Array; blob?: Blob; headBytes?: Uint8Array }): Promise<Uint8Array> {
     if (headBytes instanceof Uint8Array) return headBytes;
     if (bytes instanceof Uint8Array) return bytes.subarray(0, 65536);
     if (isBlobLike(blob)) return new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
     return new Uint8Array();
   }
 
-  async function stageFile({ name, bytes, blob, sizeBytes: declaredSize, headBytes }) {
+  async function stageFile({ name, bytes, blob, sizeBytes: declaredSize, headBytes }: StageFileInput & { headBytes?: Uint8Array }): Promise<StagedMediaFile> {
     const payload = isBlobLike(blob) ? { blob } : { bytes };
     const staged = await host.bytes.stageAsset({ name, ...payload });
     const stagedName = typeof staged === "string" ? staged : staged?.stagedName;
     if (!stagedName) throw new Error("el host no devolvió stagedName");
     const fallbackSize = Number(declaredSize) || bytes?.byteLength || (isBlobLike(blob) ? blob.size : 0);
     const sizeBytes = Number(typeof staged === "object" ? staged?.sizeBytes : undefined) || fallbackSize;
-    assetStore.addStaged({ stagedName, assetName: name, sizeBytes });
+    (assetStore as AssetStore).addStaged({ stagedName, assetName: name, sizeBytes });
     await noticeForMedia(name);
     const dims = mediaOf(name) === "image"
       ? readImageDimensionsFromBytes(await headBytesOf({ bytes, blob, headBytes }), extensionOf(name))
@@ -603,7 +689,7 @@
     return { stagedName, sizeBytes, dims };
   }
 
-  async function pickFiles() {
+  async function pickFiles(): Promise<PickedFile[]> {
     const ext = mediaExtensions();
     const picked = await host.bytes.pickFile({
       multiple: true,
@@ -621,46 +707,46 @@
     return Array.isArray(picked) ? picked : [picked];
   }
 
-  function readClipboardImage() {
+  function readClipboardImage(): Promise<ClipboardImage | null> | null {
     if (host?.features?.clipboardImage !== true) return null;
     return host?.system?.clipboard?.readImage?.() ?? null;
   }
 
-  function readText() {
+  function readText(): Promise<string> {
     return host?.system?.clipboard?.readText?.() ?? Promise.reject(new Error("clipboard text is unavailable"));
   }
 
-  function canCopyImage() {
+  function canCopyImage(): boolean {
     return host?.features?.clipboardImageWrite === true && typeof host?.system?.clipboard?.writeImage === "function";
   }
 
   /** Browsers only allow the clipboard write inside the click, so it receives a pending PNG. */
-  function copyImage(item) {
+  function copyImage(item: ChipInfo | null | undefined): void {
     if (!item) return;
-    const png = assetStore.bytesOf(item.staged).then((bytes) => toPngBlob({
+    const png = (assetStore as AssetStore).bytesOf(item.staged).then((bytes) => toPngBlob({
       bytes,
-      type: mimeFor(assetStore.recordOf(item.staged)?.name ?? item.name),
+      type: mimeFor((assetStore as AssetStore).recordOf(item.staged)?.name ?? item.name),
       width: item.imageWidth,
       height: item.imageHeight,
     }));
     png.catch(() => {});
-    let written;
+    let written: Promise<void>;
     try {
-      written = Promise.resolve(host.system.clipboard.writeImage(png));
+      written = Promise.resolve((host.system.clipboard as Required<Pick<NoteHostClipboard, "writeImage">>).writeImage(png));
     } catch (cause) {
       written = Promise.reject(cause);
     }
     written.then(() => notice(tr("Imagen copiada")), () => notice(tr("No se pudo copiar la imagen")));
   }
 
-  async function annotate(item) {
+  async function annotate(item: ChipInfo | null | undefined): Promise<void> {
     if (!item || readOnly || annotating || annotationBusy) return;
     annotationBusy = true;
     try {
       // Pending changes get their checkpoint first, so the replacement warning knows about it.
       await flush();
       annotateTools ??= await import("@/annotate/index.ts");
-      const session = await annotateTools.openAnnotation(item, (stagedName) => assetStore.bytesOf(stagedName));
+      const session = await annotateTools.openAnnotation(item, (stagedName) => (assetStore as AssetStore).bytesOf(stagedName));
       if (disposed) return;
       if (!session) {
         notice(tr("Esta versión no puede editar las anotaciones de esta imagen"));
@@ -676,13 +762,13 @@
     }
   }
 
-  function closeAnnotator() {
+  function closeAnnotator(): void {
     annotating = null;
     setAnnotationDirty(false);
     editorRef?.focusRoot();
   }
 
-  async function cancelAnnotation() {
+  async function cancelAnnotation(): Promise<void> {
     const discard = !annotationDirty || (await askConfirm({
       kind: "discardAnnotation",
       message: tr("¿Descartar las anotaciones?"),
@@ -694,8 +780,8 @@
   }
 
   /** Pixelating and cropping replace the original, but history keeps every earlier version. */
-  function confirmReplacingOriginal() {
-    const hasCheckpoints = historyAvailable ? historyStatus?.total > 0 : Boolean(bundle);
+  function confirmReplacingOriginal(): Promise<boolean> {
+    const hasCheckpoints = historyAvailable ? (historyStatus?.total as number) > 0 : Boolean(bundle);
     return askConfirm({
       kind: "replaceOriginal",
       message: tr("¿Reemplazar la imagen original?"),
@@ -709,13 +795,13 @@
     });
   }
 
-  async function applyAnnotation(state, changed) {
+  async function applyAnnotation(state: AnnotationState, changed: boolean): Promise<void> {
     if (!changed) return closeAnnotator();
     annotationBusy = true;
     try {
-      if (annotateTools.hidesContent(state.edits) && !(await confirmReplacingOriginal())) return;
-      const session = annotating;
-      const image = await annotateTools.annotatedImage(session, state, { stageFile, confirmFiles: editorRef.confirmFiles });
+      if ((annotateTools as AnnotateModule).hidesContent(state.edits) && !(await confirmReplacingOriginal())) return;
+      const session = annotating as AnnotationSession;
+      const image = await (annotateTools as AnnotateModule).annotatedImage(session, state, { stageFile, confirmFiles: (editorRef as EditorInstance).confirmFiles });
       if (disposed || !image) return;
       await editAsset(session.item, image, tr("Editar imagen #{n}", { n: session.item.n }));
       if (!disposed) closeAnnotator();
@@ -726,15 +812,15 @@
     }
   }
 
-  async function loadMermaid() {
+  async function loadMermaid(): Promise<MermaidModule> {
     mermaidTools ??= await import("@/mermaid/index.ts");
     return mermaidTools;
   }
 
-  const buildDiagram = (code, confirmFiles, item = null) => mermaidTools.diagramImage(code, { element: noteRoot, item, stageFile, confirmFiles });
+  const buildDiagram = (code: string, confirmFiles: ConfirmFiles, item: ChipInfo | null = null): Promise<Partial<ChipImage> | null> => (mermaidTools as MermaidModule).diagramImage(code, { element: noteRoot as Element, item, stageFile, confirmFiles });
 
   /** Chip image for pasted code; undefined when it is not a diagram, null when the user declines. */
-  async function diagramFrom(code, confirmFiles) {
+  async function diagramFrom(code: string, confirmFiles: ConfirmFiles): Promise<Partial<ChipImage> | null | undefined> {
     try {
       await loadMermaid();
       return await buildDiagram(code, confirmFiles);
@@ -743,7 +829,7 @@
     }
   }
 
-  async function editDiagram(item) {
+  async function editDiagram(item: ChipInfo | null | undefined): Promise<void> {
     if (readOnly || diagram || sceneSession || annotationBusy || sceneBusy || diagramOpening) return;
     const code = mermaidCode(item?.extra);
     if (code !== null) {
@@ -759,14 +845,14 @@
       if (disposed) return;
       preview = null;
       player = null;
-      diagram = { item, code };
+      diagram = { item: item as ChipInfo, code };
       return;
     }
     const file = sceneFile(item);
     if (!file) return;
     diagramOpening = true;
     try {
-      const bytes = await assetStore.bytesOf(file.stagedName);
+      const bytes = await (assetStore as AssetStore).bytesOf(file.stagedName as string);
       if (disposed) return;
       const text = new TextDecoder().decode(bytes);
       // A note can come from anyone, so its scenes are cleaned like imported ones; an empty one stays editable.
@@ -779,7 +865,7 @@
       if (disposed) return;
       preview = null;
       player = null;
-      sceneSession = { item, scene };
+      sceneSession = { item: item as ChipInfo, scene };
     } catch {
       if (!disposed) notice(tr("No se pudo abrir el diagrama"));
     } finally {
@@ -788,7 +874,7 @@
   }
 
   /** Opens the shapes of a Mermaid diagram as a drawing that replaces it when applied. */
-  async function convertDiagram(item) {
+  async function convertDiagram(item: ChipInfo | null | undefined): Promise<void> {
     if (readOnly || diagram || sceneSession || annotationBusy || sceneBusy || diagramOpening) return;
     const code = mermaidCode(item?.extra);
     if (code === null) return;
@@ -801,7 +887,7 @@
       if (disposed) return;
       preview = null;
       player = null;
-      sceneSession = { item, scene, isApplied: false };
+      sceneSession = { item: item as ChipInfo, scene, isApplied: false };
     } catch {
       if (!disposed) notice(tr("No se pudo convertir el diagrama"));
     } finally {
@@ -809,13 +895,13 @@
     }
   }
 
-  function closeDiagram() {
+  function closeDiagram(): void {
     diagram = null;
     setAnnotationDirty(false);
     editorRef?.focusRoot();
   }
 
-  function confirmDiscardDiagram() {
+  function confirmDiscardDiagram(): Promise<boolean> {
     return askConfirm({
       kind: "discardDiagram",
       message: tr("¿Descartar los cambios del diagrama?"),
@@ -825,17 +911,17 @@
     });
   }
 
-  async function cancelDiagram() {
+  async function cancelDiagram(): Promise<void> {
     const discard = !annotationDirty || (await confirmDiscardDiagram());
     if (discard) closeDiagram();
   }
 
-  async function applyDiagram(code) {
-    const { item } = diagram;
-    if (code === diagram.code) return closeDiagram();
+  async function applyDiagram(code: string): Promise<void> {
+    const { item } = diagram as DiagramState;
+    if (code === (diagram as DiagramState).code) return closeDiagram();
     annotationBusy = true;
     try {
-      const image = await buildDiagram(code, editorRef.confirmFiles, item);
+      const image = await buildDiagram(code, (editorRef as EditorInstance).confirmFiles, item);
       if (disposed || !image) return;
       await editAsset(item, image, tr("Editar imagen #{n}", { n: item.n }));
       if (!disposed) closeDiagram();
@@ -846,12 +932,12 @@
     }
   }
 
-  async function loadExcalidraw() {
+  async function loadExcalidraw(): Promise<ExcalidrawModule> {
     excalidrawTools ??= await import("@/excalidraw/index.ts");
     return excalidrawTools;
   }
 
-  async function importExcalidraw(text, baseName, confirmFiles) {
+  async function importExcalidraw(text: string, baseName: string, confirmFiles: ConfirmFiles): Promise<Partial<ChipImage> | null> {
     const scene = importScene(text);
     if (!scene) return null;
     const tools = await loadExcalidraw();
@@ -860,7 +946,7 @@
     return tools.sceneImage(exported, { baseName, stageFile, confirmFiles });
   }
 
-  async function drawDiagram() {
+  async function drawDiagram(): Promise<void> {
     if (readOnly || sceneSession || sceneBusy || diagramOpening) return;
     const insertion = editorRef?.beginChipInsertion();
     if (!insertion) return;
@@ -879,18 +965,18 @@
     sceneSession = { insertion, scene: null };
   }
 
-  function closeScene() {
+  function closeScene(): void {
     sceneSession = null;
     setAnnotationDirty(false);
     editorRef?.focusRoot();
   }
 
-  async function cancelScene() {
+  async function cancelScene(): Promise<void> {
     const discard = !annotationDirty || (await confirmDiscardDiagram());
     if (discard) closeScene();
   }
 
-  async function applyScene(exported) {
+  async function applyScene(exported: ExportedScene | null): Promise<void> {
     const session = sceneSession;
     if (!session) return;
     if (!exported) {
@@ -904,13 +990,13 @@
     sceneBusy = true;
     try {
       if (session.item) {
-        const image = await excalidrawTools.sceneImage(exported, { item: session.item, stageFile, confirmFiles: editorRef.confirmFiles });
+        const image = await (excalidrawTools as ExcalidrawModule).sceneImage(exported, { item: session.item, stageFile, confirmFiles: (editorRef as EditorInstance).confirmFiles });
         if (disposed || !image) return;
         await editAsset(session.item, image, tr("Editar imagen #{n}", { n: session.item.n }));
         if (!disposed) closeScene();
         return;
       }
-      const image = await excalidrawTools.sceneImage(exported, { stageFile, confirmFiles: session.insertion.confirmFiles });
+      const image = await (excalidrawTools as ExcalidrawModule).sceneImage(exported, { stageFile, confirmFiles: session.insertion.confirmFiles });
       if (disposed || !image) return;
       if (!session.insertion.insert(image)) {
         notice(tr("No se pudo insertar el diagrama"));
@@ -924,17 +1010,17 @@
     }
   }
 
-  function onChipActivate(info) {
+  function onChipActivate(info: EditorChipActivation): void {
     preview = null;
     player = info;
   }
 
-  function closePlayer() {
+  function closePlayer(): void {
     player = null;
     editorRef?.focusRoot();
   }
 
-  function toggleAttachments() {
+  function toggleAttachments(): void {
     showHistory = false;
     showAttachments = !showAttachments;
     if (!showAttachments) return;
@@ -942,65 +1028,65 @@
     for (const item of attachmentItems) {
       if (item.paste) continue;
       void noticeForMedia(item.name);
-      assetStore.urlFor(item.staged)
+      (assetStore as AssetStore).urlFor(item.staged)
         .then((url) => { attachmentUrls = { ...attachmentUrls, [item.staged]: url }; })
         .catch(() => {});
     }
   }
 
-  function revealAttachment(item) {
+  function revealAttachment(item: AttachmentItem): void {
     showAttachments = false;
     editorRef?.revealItem(item);
   }
 
-  function toggleHistory() {
+  function toggleHistory(): void {
     showAttachments = false;
     historyAsset = null;
     showHistory = !showHistory;
   }
 
-  function showAssetHistory(item) {
+  function showAssetHistory(item: ChipInfo | null | undefined): void {
     if (!item) return;
     showAttachments = false;
     historyAsset = item;
     showHistory = true;
   }
 
-  async function restoreAsset(commitId) {
+  async function restoreAsset(commitId: string): Promise<void> {
     showHistory = false;
     try {
-      const version = await readAssetVersion(host.history, commitId, historyAsset.id);
-      const item = editorRef?.listAttachments().find(({ id }) => id === historyAsset.id);
+      const version = await readAssetVersion(host.history as Required<Pick<NoteHostHistory, "readDoc" | "stageAssets">>, commitId, (historyAsset as ChipInfo).id);
+      const item = editorRef?.listAttachments().find(({ id }) => id === (historyAsset as ChipInfo).id);
       if (disposed) return;
       if (!version || !item) return notice(tr("Esa versión de la imagen no está disponible"));
-      for (const { stagedName, name, sizeBytes } of version.staged) assetStore.addStaged({ stagedName, assetName: name, sizeBytes });
-      await editAsset(item, version.image, tr("Restaurar imagen #{n}", { n: item.n }));
+      for (const { stagedName, name, sizeBytes } of version.staged) (assetStore as AssetStore).addStaged({ stagedName, assetName: name, sizeBytes });
+      await editAsset(item as ChipInfo, version.image, tr("Restaurar imagen #{n}", { n: item.n }));
     } catch (err) {
-      notice(tr("historial: {error}", { error: err?.message ?? String(err) }));
+      notice(tr("historial: {error}", { error: (err as { message?: unknown } | null | undefined)?.message ?? String(err) }));
     }
   }
 
-  async function jump(id) {
+  async function jump(id: string): Promise<void> {
     showHistory = false;
     if (!historyAvailable) return;
     try {
       await flush();
-      const contents = await host.history.jump(id);
+      const contents = await (host.history as NoteHostHistory).jump(id);
       if (contents?.assets) {
         for (const asset of contents.assets) {
           const bytes = asset.bytes instanceof Uint8Array ? asset.bytes : new Uint8Array(asset.bytes);
-          assetStore.addMemory(asset.name, bytes, asset.stagedName ?? null);
+          (assetStore as AssetStore).addMemory(asset.name, bytes, asset.stagedName ?? null);
         }
         await refreshCodecNotices(contents.assets.map((asset) => asset.name));
       }
-      const lookup = assetStore.lookup();
+      const lookup = (assetStore as AssetStore).lookup();
       const doc = contents?.docJson
         ? hydrateDocJson(contents.docJson, lookup)
         : { title: contents?.title ?? "", blocks: parseMarkdownToBlocks(contents?.markdown ?? "", lookup) };
       if (contents?.sourceVersion) sourceVersion = Number(contents.sourceVersion);
       title = contents?.title || (doc.title !== "Untitled Note" ? doc.title : "") || fileStem;
       readOnly = Boolean(contents?.readOnlyReason)
-        || Number(contents?.sourceVersion) > limits.maxDocVersion
+        || Number(contents?.sourceVersion) > (limits as Limits).maxDocVersion
         || isReadOnlyVersion(contents?.docJson, contents?.meta);
       documentDoc = { title: doc.title, blocks: doc.blocks };
       await tick();
@@ -1013,7 +1099,7 @@
     }
   }
 
-  function defaultFilenameFor(doc) {
+  function defaultFilenameFor(doc: Partial<NoteDoc> | null | undefined): string {
     const hook = host?.system?.defaultFilename ?? host?.defaultFilename;
     if (typeof hook === "function") {
       const custom = hook(doc?.title ?? "", tr);
@@ -1026,26 +1112,26 @@
     return tr("sin-titulo.capynote");
   }
 
-  function openUrl(url) {
+  function openUrl(url: string): void | Promise<void> | undefined {
     const open = host?.system?.openUrl ?? host?.openUrl;
     if (typeof open !== "function") return;
     return open(url);
   }
 
-  function openSceneLink(url) {
+  function openSceneLink(url: string | null): void {
     const target = normalizeLinkTarget(url);
     if (!target) return;
     openUrl(target);
   }
 
-  function exportSelection(markdown, assets) {
+  function exportSelection(markdown: string, assets: Parameters<NonNullable<NoteHostSystem["exportSelection"]>>[1]): string {
     const hook = host?.system?.exportSelection ?? host?.exportSelection;
     if (typeof hook !== "function") return markdown;
     const next = hook(markdown, assets);
     return typeof next === "string" ? next : markdown;
   }
 
-  async function performSave({ asNew = false } = {}) {
+  async function performSave({ asNew = false }: { asNew?: boolean } = {}): Promise<SaveResult> {
     if (loading) throw new Error(tr("la nota todavía se está cargando"));
     if (error) throw new Error(error);
     if (readOnly) throw new Error(tr("la nota está en solo lectura"));
@@ -1063,7 +1149,7 @@
           const exported = await host.history.export();
           if (exported) bundleToPack = exported instanceof Uint8Array ? exported : new Uint8Array(exported);
         } catch (err) {
-          const message = err?.message ?? String(err);
+          const message = (err as { message?: unknown } | null | undefined)?.message ?? String(err);
           const proceed = await askConfirm({
             kind: "historyExport",
             message: tr("No se pudo actualizar el historial"),
@@ -1111,12 +1197,12 @@
     }
   }
 
-  export function saveNow(options = {}) {
+  export function saveNow(options: { asNew?: boolean } = {}): Promise<SaveResult> {
     if (inFlightSave) return inFlightSave;
-    let run;
+    let run: Promise<SaveResult> | undefined;
     run = performSave(options)
       .catch((err) => {
-        notice(tr("No se pudo guardar: {error}", { error: err?.message ?? String(err) }));
+        notice(tr("No se pudo guardar: {error}", { error: (err as { message?: unknown } | null | undefined)?.message ?? String(err) }));
         throw err;
       })
       .finally(() => {
@@ -1126,7 +1212,7 @@
     return run;
   }
 
-  async function saveNote(options = {}) {
+  async function saveNote(options: { asNew?: boolean } = {}): Promise<SaveResult | null> {
     try {
       return await saveNow(options);
     } catch {
@@ -1134,24 +1220,24 @@
     }
   }
 
-  export function save() {
+  export function save(): Promise<SaveResult | null> {
     return saveNote();
   }
 
-  export function saveAs() {
+  export function saveAs(): Promise<SaveResult | null> {
     return saveNote({ asNew: true });
   }
 
-  export function insertFiles(files) {
+  export function insertFiles(files: Parameters<EditorController["insertFiles"]>[0]): Promise<boolean> | undefined {
     return editorRef?.insertFiles(files);
   }
 
-  export function isDirty() {
+  export function isDirty(): boolean {
     return dirty || annotationDirty;
   }
 
   /** Explicitly discards unsaved changes: clears dirty, suppresses the destroy flush and clears the draft. */
-  export async function discard() {
+  export async function discard(): Promise<void> {
     discarded = true;
     draftPending = false;
     clearDraftTimer();
@@ -1160,11 +1246,11 @@
     await clearDraftStorage();
   }
 
-  async function runAction(action) {
-    const context = {
+  async function runAction(action: NoteHostAction): Promise<void> {
+    const context: NoteHostActionContext = {
       host,
       getDoc: currentDoc,
-      getMarkdown: () => buildPayload(currentDoc(), { meta, sourceVersion, limits }).markdown,
+      getMarkdown: () => buildPayload(currentDoc(), { meta, sourceVersion, limits: limits as Limits }).markdown,
       save,
       notice,
     };
@@ -1176,12 +1262,12 @@
     }
   }
 
-  function actionLabel(action) {
+  function actionLabel(action: NoteHostAction): string {
     if (typeof action.label === "function") return action.label(tr);
     return action.label ?? action.id ?? "";
   }
 
-  async function load() {
+  async function load(): Promise<void> {
     loading = true;
     error = "";
     try {
@@ -1256,15 +1342,15 @@
     }
   }
 
-  function onVisibilityChange() {
+  function onVisibilityChange(): void {
     flushPendingDraft();
   }
 
-  function onBeforeUnload() {
+  function onBeforeUnload(): void {
     flushPendingDraft();
   }
 
-  function onWindowKeyDown(event) {
+  function onWindowKeyDown(event: KeyboardEvent): void {
     if (player && event.key === "Escape") {
       event.preventDefault();
       closePlayer();
@@ -1295,7 +1381,7 @@
     document.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("beforeunload", onBeforeUnload);
     if (!discarded) flushPendingDraft();
-    clearTimeout(changeTimer);
+    clearTimeout(changeTimer as ReturnType<typeof setTimeout>);
     clearDraftTimer();
     if (pendingResolver) {
       const resolve = pendingResolver;
@@ -1307,7 +1393,7 @@
   });
 
   // Keep the disposed flag observable for callers that unmount while an async save is pending.
-  export function isDisposed() {
+  export function isDisposed(): boolean {
     return disposed;
   }
 </script>
@@ -1369,7 +1455,7 @@
       const chip = editorState.chipBar?.name;
       if (!chip) return;
       const el = document.querySelector(".doc .nchip.selected");
-      if (el) editorRef?.openChip(el);
+      if (el) editorRef?.openChip(el as HTMLElement);
     }}
     onCopyImage={canCopyImage() ? () => copyImage(editorRef?.selectedChip()) : null}
     onAnnotate={() => annotate(editorRef?.selectedChip())}
@@ -1440,7 +1526,7 @@
       {readOnly}
       token={editorToken}
       t={tr}
-      {limits}
+      limits={limits as Limits}
       thresholdWarnings={core.thresholdWarnings}
       {confirmWarnings}
       {mediaDataFor}
@@ -1478,7 +1564,7 @@
       {readOnly}
       t={tr}
       onCopyImage={canCopyImage() ? () => copyImage(preview) : null}
-      onOpen={() => editorRef?.openChip(preview.el)}
+      onOpen={() => editorRef?.openChip((preview as EditorPreview).el as HTMLElement)}
       onAnnotate={preview.extra?.diagram ? null : () => annotate(preview)}
       onEditDiagram={isEditableDiagram(preview) ? () => editDiagram(preview) : null}
       onConvertDiagram={mermaidCode(preview.extra) !== null ? () => convertDiagram(preview) : null}

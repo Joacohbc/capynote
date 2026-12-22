@@ -1,10 +1,25 @@
-<script>
+<script lang="ts">
   import { onMount } from "svelte";
   import { diagramTheme, renderDiagram } from "@/mermaid/render.ts";
   import { MAX_CODE_CHARS } from "@/mermaid/source.ts";
   import { createShortcuts } from "@/shortcuts.ts";
+  import type { Translate } from "@/host.ts";
+  import type { Shortcuts } from "@/shortcuts.ts";
 
-  let { code, t, shortcuts = null, busy = false, label = t("Editar diagrama"), action = t("Aplicar"), failure = "", onDirty = () => {}, onApply, onCancel } = $props();
+  interface Props {
+    code: string;
+    t: Translate;
+    shortcuts?: Shortcuts | null;
+    busy?: boolean;
+    label?: string;
+    action?: string;
+    failure?: string;
+    onDirty?: (dirty: boolean) => void;
+    onApply: (code: string) => void;
+    onCancel: () => void;
+  }
+
+  let { code, t, shortcuts = null, busy = false, label = t("Editar diagrama"), action = t("Aplicar"), failure = "", onDirty = () => {}, onApply, onCancel }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
@@ -14,8 +29,8 @@
   // The editor mounts once per diagram, so its props are only read as initial values.
   // svelte-ignore state_referenced_locally
   let text = $state(code);
-  let dialog = $state();
-  let input = $state();
+  let dialog = $state() as HTMLDivElement;
+  let input = $state() as HTMLTextAreaElement;
   let url = $state("");
   let error = $state("");
   let timer = 0;
@@ -39,15 +54,15 @@
       error = "";
       return;
     }
-    const outcome = await renderDiagram(text, diagramTheme(dialog)).catch((cause) => ({ cause }));
+    const outcome: { svg?: string; cause?: unknown } = await renderDiagram(text, diagramTheme(dialog)).catch((cause: unknown) => ({ cause }));
     if (run !== latest) return;
-    error = outcome.cause ? String(outcome.cause.message ?? outcome.cause) : "";
+    error = outcome.cause ? String((outcome.cause as { message?: unknown }).message ?? outcome.cause) : "";
     if (error) return;
     URL.revokeObjectURL(url);
-    url = URL.createObjectURL(new Blob([outcome.svg], { type: "image/svg+xml" }));
+    url = URL.createObjectURL(new Blob([outcome.svg as string], { type: "image/svg+xml" }));
   }
 
-  function onInput(event) {
+  function onInput(event: Event & { currentTarget: EventTarget & HTMLTextAreaElement }) {
     text = event.currentTarget.value;
     onDirty(text !== code);
     clearTimeout(timer);
@@ -58,10 +73,10 @@
     if (!busy && !isBlank) onApply(text);
   }
 
-  function onKeyDown(event) {
+  function onKeyDown(event: KeyboardEvent) {
     event.stopPropagation();
     const ctrl = event.ctrlKey || event.metaKey;
-    const run = (action) => { event.preventDefault(); action(); };
+    const run = (action: () => void) => { event.preventDefault(); action(); };
     if (event.key === "Escape") return run(onCancel);
     if (ctrl && event.key === "Enter") return run(apply);
     if (activeShortcuts.actionFor(event) === "save") return run(apply);

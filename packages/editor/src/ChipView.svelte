@@ -1,7 +1,41 @@
-<script>
+<script lang="ts">
   import Icon from "@/Icon.svelte";
   import IconButton from "@/IconButton.svelte";
   import { formatBytes, mediaLabel } from "@/media.ts";
+  import type { ChipInfo } from "@/media.ts";
+  import type { Translate } from "@/host.ts";
+  import type { IconName } from "@/icons.ts";
+
+  type Item = Partial<ChipInfo> & Pick<ChipInfo, "n" | "size"> & {
+    width?: number;
+    left?: number;
+    top?: number | null;
+    bottom?: number | null;
+  };
+
+  interface PreviewAction {
+    icon: IconName;
+    label: string;
+    run: (() => void) | null;
+  }
+
+  interface Props {
+    mode?: "preview" | "player";
+    item?: Item | null;
+    url?: string;
+    readOnly?: boolean;
+    t: Translate;
+    notice?: string;
+    onClose?: () => void;
+    onRemove?: (() => void) | null;
+    onCopyImage?: (() => void) | null;
+    onAnnotate?: (() => void) | null;
+    onOpen?: (() => void) | null;
+    onEditDiagram?: (() => void) | null;
+    onConvertDiagram?: (() => void) | null;
+    onHoverStart?: () => void;
+    onHoverEnd?: () => void;
+  }
 
   let {
     mode = "preview",
@@ -19,18 +53,18 @@
     onConvertDiagram = null,
     onHoverStart = () => {},
     onHoverEnd = () => {},
-  } = $props();
+  }: Props = $props();
 
   const media = $derived(item?.media || "image");
   const files = $derived(item?.files ?? []);
   const canCopy = $derived(Boolean(onCopyImage) && media === "image");
-  const previewActions = $derived(media !== "image" ? [] : [
+  const previewActions = $derived<PreviewAction[]>(media !== "image" ? [] : ([
     { icon: "copy", label: t("Copiar imagen"), run: onCopyImage },
     { icon: "open", label: t("Abrir"), run: onOpen },
     { icon: "pencil", label: t("Anotar"), run: readOnly ? null : onAnnotate },
     { icon: "pencil", label: t("Editar diagrama"), run: readOnly ? null : onEditDiagram },
     { icon: "shapes", label: t("Convertir a Excalidraw"), run: readOnly ? null : onConvertDiagram },
-  ].filter(({ run }) => run));
+  ] satisfies PreviewAction[]).filter(({ run }) => run));
   const title = $derived(item?.caption || item?.name || "");
 </script>
 

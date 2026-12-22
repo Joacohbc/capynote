@@ -1,5 +1,14 @@
-<script>
-  let { request = null, t, onConfirm = () => {}, onCancel = () => {} } = $props();
+<script lang="ts">
+  import type { ConfirmRequest, Translate } from "@/host.ts";
+
+  interface Props {
+    request?: ConfirmRequest | null;
+    t: Translate;
+    onConfirm?: () => void;
+    onCancel?: () => void;
+  }
+
+  let { request = null, t, onConfirm = () => {}, onCancel = () => {} }: Props = $props();
 </script>
 
 {#if request}

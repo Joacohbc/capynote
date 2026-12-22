@@ -1,24 +1,35 @@
-<script>
+<script lang="ts">
   import { FALLBACKS, fontStack, isBuiltInFont, isFontInstalled, isFontName } from "@/fonts.ts";
   import { t } from "@/i18n.ts";
 
-  let { preference, value, label, nameLabel, sample, suggestions, onNaming, onChange } = $props();
+  interface Props {
+    preference: "bodyFont" | "codeFont";
+    value: string | null;
+    label: string;
+    nameLabel: string;
+    sample: string;
+    suggestions: string;
+    onNaming: () => void;
+    onChange: (value: string | null) => void;
+  }
+
+  let { preference, value, label, nameLabel, sample, suggestions, onNaming, onChange }: Props = $props();
 
   let isNaming = $state(false);
   let isInvalid = $state(false);
 
   const isInstalledName = $derived(value !== null && !isBuiltInFont(value));
   const choice = $derived(isNaming || isInstalledName ? "other" : value ?? "");
-  const isMissing = $derived(isInstalledName && !isFontInstalled(value));
+  const isMissing = $derived(isInstalledName && !isFontInstalled(value as string));
 
-  function choose(option) {
+  function choose(option: string) {
     isInvalid = false;
     isNaming = option === "other";
     if (isNaming) onNaming();
     else onChange(option || null);
   }
 
-  function rename(text) {
+  function rename(text: string) {
     const name = text.trim();
     isInvalid = name !== "" && !isFontName(name);
     if (!isInvalid) onChange(name || null);

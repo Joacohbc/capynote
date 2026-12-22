@@ -1,8 +1,21 @@
-<script>
+<script lang="ts">
   import { assetCommits } from "@/assetHistory.ts";
   import { formatHistoryTime, normalizeHistoryStatus } from "@/history.ts";
+  import type { HistoryStatus, Language, Translate } from "@/host.ts";
+  import type { ChipInfo } from "@/media.ts";
 
-  let { history = null, error = "", t, lang = "es", onJump = () => {}, asset = null, onRestoreAsset = () => {}, onShowAll = () => {} } = $props();
+  interface Props {
+    history?: HistoryStatus | null;
+    error?: string;
+    t: Translate;
+    lang?: Language;
+    onJump?: (id: string) => void;
+    asset?: ChipInfo | null;
+    onRestoreAsset?: (id: string) => void;
+    onShowAll?: () => void;
+  }
+
+  let { history = null, error = "", t, lang = "es", onJump = () => {}, asset = null, onRestoreAsset = () => {}, onShowAll = () => {} }: Props = $props();
 
   const status = $derived(normalizeHistoryStatus(history));
   const commits = $derived(asset ? assetCommits(status.commits, asset.id) : status.commits);

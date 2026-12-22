@@ -16,7 +16,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     lib: {
-      entry: fromRoot("./src/index.js"),
+      entry: fromRoot("./src/index.ts"),
       formats: ["es"],
       fileName: "capynote-editor",
     },

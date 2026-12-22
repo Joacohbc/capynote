@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import { onMount } from "svelte";
   import { keepFocusInside } from "@/focus.ts";
   import { LANGUAGES, t } from "@/i18n.ts";
@@ -6,37 +6,44 @@
   import { fontSuggestions } from "@/fonts.ts";
   import ShortcutsPreference from "@/ShortcutsPreference.svelte";
   import ThemePreference from "@/ThemePreference.svelte";
+  import type { Language, NoteHostPreferences, NoteHostSystem } from "@/host.ts";
 
   const CODE_SAMPLE = 'if (a !== 0) return ["O0", "l1I"];';
 
-  let { preferences, listFonts = undefined, onClose = () => {} } = $props();
+  interface Props {
+    preferences: NoteHostPreferences;
+    listFonts?: NoteHostSystem["listFonts"];
+    onClose?: () => void;
+  }
+
+  let { preferences, listFonts = undefined, onClose = () => {} }: Props = $props();
 
   const FONT_LIST_ID = "cn-pref-font-names";
 
   // svelte-ignore state_referenced_locally
-  let language = $state(preferences.get("language"));
+  let language = $state<Language | null>(preferences.get("language"));
   // svelte-ignore state_referenced_locally
-  let bodyFont = $state(preferences.get("bodyFont"));
+  let bodyFont = $state<string | null>(preferences.get("bodyFont"));
   // svelte-ignore state_referenced_locally
-  let codeFont = $state(preferences.get("codeFont"));
-  let bodyRow = $state();
-  let codeRow = $state();
-  let shortcutsRow = $state();
+  let codeFont = $state<string | null>(preferences.get("codeFont"));
+  let bodyRow = $state() as ReturnType<typeof FontPreference>;
+  let codeRow = $state() as ReturnType<typeof FontPreference>;
+  let shortcutsRow = $state() as ReturnType<typeof ShortcutsPreference>;
   let saveFailed = $state(false);
-  let dialog = $state();
-  let fontNames = $state([]);
+  let dialog = $state<HTMLDivElement>();
+  let fontNames = $state<string[]>([]);
   let areFontsRequested = false;
-  let opener = null;
+  let opener: HTMLElement | null = null;
   let unsubscribe = () => {};
 
-  function onKeyDown(event) {
+  function onKeyDown(event: KeyboardEvent) {
     event.stopPropagation();
     if (event.key === "Escape") {
       event.preventDefault();
       onClose();
       return;
     }
-    if (event.key === "Tab") keepFocusInside(dialog, event);
+    if (event.key === "Tab") keepFocusInside(dialog as HTMLDivElement, event);
   }
 
   onMount(() => {
@@ -66,7 +73,7 @@
     }
   }
 
-  async function update(key, setting) {
+  async function update(key: string, setting: unknown) {
     try {
       saveFailed = !(await preferences.set(key, setting));
     } catch {

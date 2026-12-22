@@ -10,7 +10,7 @@ import { formatHistoryTime } from "@/history.ts";
 import { setLang, t } from "@/i18n.ts";
 import NoteEditor from "@/NoteEditor.svelte";
 import { createPreferences, followLanguage } from "@/preferences.ts";
-import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.js";
+import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.ts";
 
 const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn(), exportStoredScene: vi.fn(), sceneFromMermaid: vi.fn() }));
 vi.mock("@/excalidraw/render.ts", () => excalidrawRender);

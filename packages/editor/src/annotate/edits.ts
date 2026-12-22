@@ -139,7 +139,7 @@ export function editedBase({ image, width, height }: BaseImage, edits: readonly 
 }
 
 /** Layers in the coordinates of the cropped image, without the ones left completely outside. */
-export function cropLayers(context: CanvasRenderingContext2D, layers: readonly Layer[], { x, y, w, h }: CropEdit): Layer[] {
+export function cropLayers(context: CanvasRenderingContext2D, layers: readonly Layer[], { x, y, w, h }: { x: number; y: number; w: number; h: number }): Layer[] {
   return layers.map((layer) => moveLayer(layer, -x, -y)).filter((layer) => {
     const bounds = layerBounds(context, layer);
     return bounds.right >= 0 && bounds.bottom >= 0 && bounds.left <= w && bounds.top <= h;
