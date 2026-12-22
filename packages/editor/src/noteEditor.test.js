@@ -671,6 +671,7 @@ describe("NoteEditor with a memory NoteHost", () => {
       click(chip);
       const dialog = await openedScene(target);
       expect(excalidrawRender.mountScene.mock.calls[0][1].scene).toEqual(JSON.parse(EXPORTED.scene));
+      excalidrawRender.mountScene.mock.calls[0][1].onDirty?.(true);
       button(dialog, "Aplicar").click();
       await waitFor(() => root.querySelector(".nchip").dataset.staged !== staged, "new drawing");
       const edited = root.querySelector(".nchip").dataset;
@@ -695,6 +696,7 @@ describe("NoteEditor with a memory NoteHost", () => {
       click(chip);
       const dialog = await openedScene(target);
       expect(excalidrawRender.mountScene.mock.calls.at(-1)[1].scene).toEqual(JSON.parse(EXPORTED.scene));
+      excalidrawRender.mountScene.mock.calls.at(-1)[1].onDirty?.(true);
       button(dialog, "Aplicar").click();
       await waitFor(() => destroy.mock.calls.length === 1, "closed scene");
       await component.saveNow();
@@ -706,6 +708,7 @@ describe("NoteEditor with a memory NoteHost", () => {
       const { exportScene, destroy } = fakeScene({ hasElements: false });
       click(chip);
       const dialog = await openedScene(target);
+      excalidrawRender.mountScene.mock.calls[0][1].onDirty?.(true);
       button(dialog, "Aplicar").click();
       await waitFor(() => host.calls.notices.includes("El diagrama está vacío"), "notice");
       expect(exportScene).not.toHaveBeenCalled();
@@ -739,6 +742,83 @@ describe("NoteEditor with a memory NoteHost", () => {
       expect(excalidrawRender.mountScene).not.toHaveBeenCalled();
       expect(root.innerHTML.replace(" selected", "")).toBe(before);
       expect(component.isDirty()).toBe(false);
+    });
+
+    describe("closing without applying", () => {
+      const alertDialog = (target) => target.querySelector('[role="alertdialog"]');
+      const markDirty = (value) => excalidrawRender.mountScene.mock.calls[0][1].onDirty(value);
+
+      async function reopened() {
+        const opened = await withDiagram();
+        const scene = fakeScene();
+        click(opened.chip);
+        const dialog = await openedScene(opened.target);
+        return { ...opened, ...scene, dialog };
+      }
+
+      it("asks before discarding changes and counts them as unsaved", async () => {
+        const { target, root, component, chip, dialog, destroy } = await reopened();
+        const before = root.querySelector(".nchip").outerHTML;
+        expect(component.isDirty()).toBe(false);
+        markDirty(true);
+        expect(component.isDirty()).toBe(true);
+        button(dialog, "Cancelar").click();
+        const question = await waitFor(() => alertDialog(target), "question");
+        expect(question.textContent).toContain("¿Descartar los cambios del diagrama?");
+        button(question, "Seguir editando").click();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(destroy).not.toHaveBeenCalled();
+        expect(component.isDirty()).toBe(true);
+        button(dialog, "Cancelar").click();
+        await waitFor(() => button(alertDialog(target) ?? target, "Descartar"), "second question");
+        button(alertDialog(target), "Descartar").click();
+        await waitFor(() => destroy.mock.calls.length === 1, "closed scene");
+        expect(component.isDirty()).toBe(false);
+        expect(root.querySelector(".nchip")).toBe(chip);
+        expect(chip.outerHTML).toBe(before);
+      });
+
+      it("closes at once when nothing changed or the change was undone", async () => {
+        const { target, component, dialog, destroy } = await reopened();
+        markDirty(true);
+        markDirty(false);
+        button(dialog, "Cancelar").click();
+        await waitFor(() => destroy.mock.calls.length === 1, "closed scene");
+        expect(alertDialog(target)).toBeNull();
+        expect(component.isDirty()).toBe(false);
+      });
+
+      it("leaves the chip alone when an unchanged diagram is applied", async () => {
+        const { root, component, chip, dialog, destroy, exportScene } = await reopened();
+        button(dialog, "Aplicar").click();
+        await waitFor(() => destroy.mock.calls.length === 1, "closed scene");
+        expect(exportScene).not.toHaveBeenCalled();
+        expect(root.querySelector(".nchip")).toBe(chip);
+        expect(component.isDirty()).toBe(false);
+      });
+
+      it("leaves Escape and Ctrl+Enter to the drawing, applies with Ctrl+S and keeps keys from the note", async () => {
+        const { target, dialog, destroy, exportScene } = await reopened();
+        markDirty(true);
+        const outside = vi.fn();
+        target.addEventListener("keydown", outside);
+        const press = (key, init = {}) => {
+          const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+          dialog.querySelector(".stage").dispatchEvent(event);
+          return event;
+        };
+        expect(press("Escape").defaultPrevented).toBe(false);
+        expect(press("Enter", { ctrlKey: true }).defaultPrevented).toBe(false);
+        press("z", { ctrlKey: true });
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(alertDialog(target)).toBeNull();
+        expect(destroy).not.toHaveBeenCalled();
+        expect(exportScene).not.toHaveBeenCalled();
+        expect(press("s", { ctrlKey: true }).defaultPrevented).toBe(true);
+        await waitFor(() => destroy.mock.calls.length === 1, "applied scene");
+        expect(exportScene).toHaveBeenCalledTimes(1);
+        expect(outside).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -144,5 +144,89 @@ describe("mountScene", () => {
       appState: { viewBackgroundColor: "#123456" },
       scrollToContent: true,
     });
+    expect(mocks.rendered.props.autoFocus).toBe(true);
+  });
+
+  it("reports dirty only when the saved scene differs from the opened one", async () => {
+    const rect = { id: "r1", type: "rectangle", x: 10, y: 20, width: 30, height: 40, version: 1, versionNonce: 1, updated: 1, isDeleted: false };
+    const text = { id: "t1", type: "text", text: "Hola", x: 5, y: 6, width: 70, height: 25, version: 3, versionNonce: 4, updated: 4, isDeleted: false };
+    const background = { viewBackgroundColor: "#ffffff", selectedElementIds: { r1: true }, zoom: { value: 2 }, theme: "dark", activeTool: { type: "hand" } };
+    const onDirty = vi.fn();
+    const target = document.createElement("div");
+    await mountScene(target, { theme: "light", lang: "es", onDirty });
+    const change = mocks.rendered.props.onChange;
+
+    change([rect, text], background, {});
+    expect(onDirty).not.toHaveBeenCalled();
+
+    change([rect, text], { ...background, selectedElementIds: {}, zoom: { value: 0.5 }, theme: "light", activeTool: { type: "freedraw" } }, {});
+    expect(onDirty).not.toHaveBeenCalled();
+
+    change([
+      { ...rect, version: 9, versionNonce: 77, updated: 999 },
+      { ...text, width: 120, height: 50, version: 8, versionNonce: 55, updated: 888 },
+    ], background, {});
+    expect(onDirty).not.toHaveBeenCalled();
+
+    change([{ ...rect, x: 15, version: 2, versionNonce: 2, updated: 2 }, text], background, {});
+    expect(onDirty).toHaveBeenCalledTimes(1);
+    expect(onDirty).toHaveBeenLastCalledWith(true);
+
+    change([{ ...rect, x: 15, version: 3, versionNonce: 3, updated: 3 }, text], background, {});
+    expect(onDirty).toHaveBeenCalledTimes(1);
+
+    change([rect, text], background, {});
+    expect(onDirty).toHaveBeenCalledTimes(2);
+    expect(onDirty).toHaveBeenLastCalledWith(false);
+
+    change([rect, text], { ...background, viewBackgroundColor: "#000000" }, {});
+    expect(onDirty).toHaveBeenLastCalledWith(true);
+    expect(onDirty).toHaveBeenCalledTimes(3);
+  });
+
+  it("tracks only the file ids used by visible elements", async () => {
+    const image = { id: "i1", type: "image", fileId: "f1", isDeleted: false, version: 1, versionNonce: 1, updated: 1 };
+    const deleted = { id: "i2", type: "image", fileId: "f2", isDeleted: true, version: 1, versionNonce: 1, updated: 1 };
+    const background = { viewBackgroundColor: "#ffffff" };
+    const onDirty = vi.fn();
+    const target = document.createElement("div");
+    await mountScene(target, { theme: "light", lang: "es", onDirty });
+    const change = mocks.rendered.props.onChange;
+
+    change([image, deleted], background, { f1: { id: "f1" }, f2: { id: "f2" } });
+    change([image, deleted], background, { f1: { id: "f1", dataURL: "changed" }, f2: { id: "f2" }, f3: { id: "f3" } });
+    expect(onDirty).not.toHaveBeenCalled();
+
+    change([{ ...image, fileId: "f3" }, deleted], background, { f1: { id: "f1" }, f3: { id: "f3" } });
+    expect(onDirty).toHaveBeenLastCalledWith(true);
+
+    change([image, deleted], background, { f1: { id: "f1" }, f2: { id: "f2" } });
+    expect(onDirty).toHaveBeenLastCalledWith(false);
+
+    change([{ ...image, isDeleted: true }, deleted], background, { f1: { id: "f1" }, f2: { id: "f2" } });
+    expect(onDirty).toHaveBeenLastCalledWith(true);
+    expect(onDirty).toHaveBeenCalledTimes(3);
+  });
+
+  it("notices elements mutated in place by Excalidraw", async () => {
+    const rect = { id: "r1", type: "rectangle", x: 10, version: 1, versionNonce: 10, updated: 1, isDeleted: false };
+    const background = { viewBackgroundColor: "#ffffff" };
+    const onDirty = vi.fn();
+    const target = document.createElement("div");
+    await mountScene(target, { theme: "light", lang: "es", onDirty });
+    const change = mocks.rendered.props.onChange;
+
+    change([rect], background, {});
+    rect.x = 25;
+    rect.version = 2;
+    rect.versionNonce = 20;
+    change([rect], background, {});
+    expect(onDirty).toHaveBeenLastCalledWith(true);
+    rect.x = 10;
+    rect.version = 3;
+    rect.versionNonce = 30;
+    change([rect], background, {});
+    expect(onDirty).toHaveBeenLastCalledWith(false);
+    expect(onDirty).toHaveBeenCalledTimes(2);
   });
 });
