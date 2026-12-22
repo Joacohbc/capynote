@@ -64,10 +64,19 @@ export function sceneFromMermaid(svg) {
 }
 
 const INSERT_GAP = 80;
+const TEXT_FONT = "20px Nunito";
+
+/** WebKit does not load a font because a canvas uses it, and the text is measured with it. */
+async function loadTextFont(text) {
+  // Without the font the shapes are still useful.
+  await globalThis.document?.fonts?.load(TEXT_FONT, text).catch(() => {});
+}
 
 /** Adds the shapes of a Mermaid SVG on the right of the drawing, selected and as one undo step. */
-function insertMermaid(api, svg) {
-  const added = convertToExcalidrawElements(mermaidSkeletons(svg));
+async function insertMermaid(api, svg) {
+  const skeletons = mermaidSkeletons(svg);
+  await loadTextFont(svg);
+  const added = convertToExcalidrawElements(skeletons);
   const visible = api.getSceneElements();
   let placed = added;
   if (visible.length) {
