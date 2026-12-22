@@ -1,5 +1,7 @@
 <script>
   import { onMount, tick } from "svelte";
+  import Icon from "@/Icon.svelte";
+  import { hexColor } from "@/annotate/color.js";
   import { areaFromDrag, blockSize, cropLayers, editedBase } from "@/annotate/edits.js";
   import {
     LINE_HEIGHT,
@@ -12,6 +14,7 @@
     measureTextLayer,
     shapeFromDrag,
   } from "@/annotate/layers.js";
+  import { ANNOTATE_TOOLS, toolForKey } from "@/annotate/tools.js";
 
   let { image, width, height, layers, t, busy = false, onDirty = () => {}, onApply, onCancel } = $props();
 
@@ -25,7 +28,20 @@
     ["--cn-ink-white", t("Blanco")],
   ];
   // svelte-ignore state_referenced_locally
-  const TOOLS = [["arrow", t("Flecha")], ["rect", t("Rectángulo")], ["pen", t("Lápiz")], ["text", t("Texto")], ["pixelate", t("Pixelar")], ["crop", t("Recortar")], ["erase", t("Borrar trazo")]];
+  const TOOL_LABELS = {
+    arrow: t("Flecha"),
+    rect: t("Rectángulo"),
+    pen: t("Lápiz"),
+    text: t("Texto"),
+    pixelate: t("Pixelar"),
+    crop: t("Recortar"),
+    erase: t("Borrar trazo"),
+    pick: t("Cuentagotas"),
+  };
+  const TOOLS = ANNOTATE_TOOLS.map((option) => {
+    const label = TOOL_LABELS[option.id];
+    return { ...option, label, title: `${label} (${option.key.toUpperCase()})` };
+  });
   const MAX_ZOOM = 3;
   const PICK_TOLERANCE = 6;
   const TEXT_SIZE_PER_WIDTH = 6;
@@ -36,14 +52,16 @@
   // svelte-ignore state_referenced_locally
   const unit = Math.max(1, Math.max(width, height) / 400);
   // svelte-ignore state_referenced_locally
-  const widths = [[t("Fino"), 1], [t("Medio"), 2], [t("Grueso"), 4]].map(([label, factor]) => ({ label, value: Math.round(unit * factor) }));
+  const widths = [[t("Fino"), 1, 2], [t("Medio"), 2, 4], [t("Grueso"), 4, 6]].map(([label, factor, bar]) => ({ label, value: Math.round(unit * factor), bar }));
 
   let dialog = $state();
   let stage = $state();
   let canvas = $state();
   let inks = $state([]);
   let tool = $state("arrow");
+  let previousTool = "arrow";
   let color = $state("");
+  let hexDraft = $state(null);
   let stroke = $state(widths[1].value);
   let undoable = $state({ canUndo: false, canRedo: false });
   // Text being typed: a text layer plus the index of the layer it replaces, or -1 when it is new.
@@ -227,10 +245,78 @@
     };
   }
 
+  function selectTool(id) {
+    if (id === "pick") {
+      if (tool === "pick") return;
+      previousTool = tool;
+      tool = "pick";
+      return;
+    }
+    tool = id;
+  }
+
+  function applyColor(next) {
+    color = next;
+    hexDraft = null;
+  }
+
+  function onColorInput(event) {
+    const next = hexColor(event.currentTarget.value);
+    if (next) applyColor(next);
+  }
+
+  function onHexInput(event) {
+    const value = event.currentTarget.value;
+    hexDraft = value;
+    const next = hexColor(value);
+    if (next && value.trim().replace(/^#/, "").length === 6) color = next;
+  }
+
+  function onHexKeyDown(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      hexDraft = null;
+      event.currentTarget.value = color;
+      dialog.focus();
+      return;
+    }
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = hexColor(event.currentTarget.value);
+    if (next) color = next;
+    hexDraft = null;
+    event.currentTarget.value = color;
+    dialog.focus();
+  }
+
+  function onHexBlur(event) {
+    const next = hexDraft == null ? null : hexColor(hexDraft);
+    if (next) color = next;
+    hexDraft = null;
+    event.currentTarget.value = color;
+  }
+
+  function pickColor(point) {
+    const context = canvas.getContext("2d");
+    const ratioX = canvas.width / base.width;
+    const ratioY = canvas.height / base.height;
+    const pixel = (value, size) => Math.max(0, Math.min(size - 1, Math.floor(value)));
+    const x = pixel(point.x * ratioX, canvas.width);
+    const y = pixel(point.y * ratioY, canvas.height);
+    const [red, green, blue, alpha] = context.getImageData(x, y, 1, 1).data;
+    if (alpha === 0) return;
+    const channel = (value) => value.toString(16).padStart(2, "0");
+    applyColor(`#${channel(red)}${channel(green)}${channel(blue)}`);
+    tool = previousTool;
+  }
+
   function onPointerDown(event) {
     if (event.button !== 0 || busy) return;
     if (draft) return commitText();
     const point = pointOf(event);
+    if (tool === "pick") return pickColor(point);
     if (tool === "text") return openText(point);
     if (tool === "erase") {
       const index = layerAt(canvas.getContext("2d"), history.state.layers, point, PICK_TOLERANCE / scale);
@@ -274,8 +360,8 @@
   }
 
   function keepFocusInside(event) {
-    const buttons = [...dialog.querySelectorAll("button:not(:disabled)")];
-    const [edge, target] = event.shiftKey ? [buttons[0], buttons.at(-1)] : [buttons.at(-1), buttons[0]];
+    const focusables = [...dialog.querySelectorAll("button:not(:disabled), input:not(:disabled)")];
+    const [edge, target] = event.shiftKey ? [focusables[0], focusables.at(-1)] : [focusables.at(-1), focusables[0]];
     const focused = dialog.ownerDocument.activeElement;
     if (focused !== edge && !(event.shiftKey && focused === dialog)) return;
     event.preventDefault();
@@ -292,28 +378,61 @@
       if (!busy) action();
     };
     if (key === "tab") return keepFocusInside(event);
-    if (key === "escape") return run(drag ? onPointerCancel : onCancel);
+    if (key === "escape") {
+      if (drag) return run(onPointerCancel);
+      if (tool === "pick") return run(() => { tool = previousTool; });
+      return run(onCancel);
+    }
     if (ctrl && key === "s") return run(apply);
     if (ctrl && (key === "y" || (event.shiftKey && key === "z"))) return run(redo);
     if (ctrl && key === "z") return run(undo);
+    const target = event.target;
+    if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA") return;
+    const selected = toolForKey(event);
+    if (!selected) return;
+    event.preventDefault();
+    if (busy || drag || draft) return;
+    selectTool(selected);
   }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="annotator" role="dialog" aria-modal="true" aria-label={t("Anotar imagen")} tabindex="-1" bind:this={dialog} onkeydown={onKeyDown}>
   <div class="tools">
-    {#each TOOLS as [value, label] (value)}
-      <button class:on={tool === value} aria-pressed={tool === value} onclick={() => { tool = value; }}>{label}</button>
-    {/each}
-    <span class="sep"></span>
-    {#each inks as ink (ink.label)}
-      <button class="ink" class:on={color === ink.value} aria-pressed={color === ink.value} title={ink.label} aria-label={ink.label} onclick={() => { color = ink.value; }}>
-        <span style:background={ink.value}></span>
+    {#each TOOLS as option (option.id)}
+      <button class="tool" class:on={tool === option.id} aria-pressed={tool === option.id} title={option.title} aria-label={option.title} onclick={() => selectTool(option.id)}>
+        <Icon name={option.icon} />
       </button>
     {/each}
     <span class="sep"></span>
+    {#each inks as ink (ink.label)}
+      <button class="ink" class:on={color === ink.value} aria-pressed={color === ink.value} title={ink.label} aria-label={ink.label} onclick={() => applyColor(ink.value)}>
+        <span style:background={ink.value}></span>
+      </button>
+    {/each}
+    <input
+      type="color"
+      class="swatch"
+      title={t("Elegir color")}
+      aria-label={t("Elegir color")}
+      value={color}
+      oninput={onColorInput}
+    />
+    <input
+      class="hex"
+      value={hexDraft ?? color}
+      aria-label={t("Color en hexadecimal")}
+      maxlength="7"
+      spellcheck="false"
+      oninput={onHexInput}
+      onkeydown={onHexKeyDown}
+      onblur={onHexBlur}
+    />
+    <span class="sep"></span>
     {#each widths as option (option.label)}
-      <button class:on={stroke === option.value} aria-pressed={stroke === option.value} onclick={() => { stroke = option.value; }}>{option.label}</button>
+      <button class="widthButton" class:on={stroke === option.value} aria-pressed={stroke === option.value} title={option.label} aria-label={option.label} onclick={() => { stroke = option.value; }}>
+        <span class="width" style:height={`${option.bar}px`}></span>
+      </button>
     {/each}
     <span class="sep"></span>
     <button disabled={!undoable.canUndo} title={t("Deshacer (Ctrl+Z)")} aria-label={t("Deshacer (Ctrl+Z)")} onclick={undo}>↶</button>
@@ -378,6 +497,9 @@
     font-size: 12px;
   }
   .tools button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 26px;
     height: 26px;
     padding: 2px 8px;
@@ -388,6 +510,8 @@
     border-radius: var(--cn-radius-ctl);
     cursor: pointer;
   }
+  .tools button.tool,
+  .tools button.widthButton { padding: 0; }
   .tools button:hover:not(:disabled) { background: var(--cn-bg-hover); color: var(--cn-fg); }
   .tools button.on { background: var(--cn-bg-selected); color: var(--cn-fg); }
   .tools button:disabled { opacity: 0.4; cursor: default; }
@@ -395,6 +519,28 @@
   .tools .ink { display: grid; place-items: center; padding: 0; }
   .tools .ink.on { border-color: var(--cn-accent); }
   .ink span { width: 14px; height: 14px; border: 1px solid var(--cn-line-focus); border-radius: 50%; }
+  .tools .width { display: block; width: 16px; background: currentColor; border-radius: 1px; }
+  .tools .swatch {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    background: none;
+    border: 1px solid var(--cn-line-focus);
+    border-radius: var(--cn-radius-ctl);
+    cursor: pointer;
+  }
+  .tools .hex {
+    width: 8ch;
+    height: 26px;
+    padding: 2px 6px;
+    font-size: 12px;
+    color: var(--cn-fg);
+    background: none;
+    border: 1px solid var(--cn-line);
+    border-radius: var(--cn-radius-ctl);
+  }
+  .tools .swatch:focus-visible,
+  .tools .hex:focus-visible { border-color: var(--cn-accent); outline: none; }
   .tools .apply { color: var(--cn-accent-fg); background: var(--cn-accent); }
   .tools .apply:hover:not(:disabled) { color: var(--cn-accent-fg); background: var(--cn-accent); }
   .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--cn-line); }

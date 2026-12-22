@@ -1059,12 +1059,15 @@ describe("NoteEditor with a memory NoteHost", () => {
   });
 
   describe("annotate image", () => {
-    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent === label);
+    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent.trim() === label || b.title.startsWith(`${label} (`));
     const pointer = (node, type, clientX, clientY) => node.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY }));
 
+    let pixel;
+
     function fakeCanvas() {
+      pixel = [18, 52, 86, 255];
       vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function load() { queueMicrotask(() => this.onload?.()); });
-      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({ fillStyle: "#ff0000" }, { get: (o, k) => o[k] ?? (() => ({ width: 10 })), set: () => true }));
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({ fillStyle: "#ff0000", getImageData: () => ({ data: pixel }) }, { get: (o, k) => o[k] ?? (() => ({ width: 10 })), set: () => true }));
       vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((resolve, type) => resolve(new Blob(["flat"], { type })));
       vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 640, height: 400 });
       HTMLCanvasElement.prototype.setPointerCapture ??= () => {};
@@ -1161,6 +1164,138 @@ describe("NoteEditor with a memory NoteHost", () => {
       key(await area(), "s", { ctrlKey: true });
       const chip = await waitFor(() => target.querySelector('.doc .nchip[data-asset="foto.png"]'), "annotated chip");
       expect(JSON.parse(chip.dataset.extra).annotation.layers).toMatchObject([{ type: "text", x: 50, text: "hola" }]);
+    });
+
+    describe("tools and colors", () => {
+      const key = (node, name, options = {}) => {
+        const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...options });
+        node.dispatchEvent(event);
+        return event;
+      };
+      const type = (node, value) => { node.value = value; node.dispatchEvent(new Event("input", { bubbles: true })); };
+      const pressed = (annotator) => [...annotator.querySelectorAll('.tools button[aria-pressed="true"]')].map((b) => b.title);
+      const hexInput = (annotator) => annotator.querySelector('input[aria-label="Color en hexadecimal"]');
+      const appliedLayers = async (target, annotator) => {
+        button(annotator, "Aplicar").click();
+        const chip = await waitFor(() => target.querySelector('.doc .nchip[data-asset="foto.png"]'), "annotated chip");
+        return JSON.parse(chip.dataset.extra).annotation.layers;
+      };
+
+      it("shows icons named with their key", async () => {
+        const { annotator } = await openAnnotator();
+        const names = ["Flecha (A)", "Rectángulo (R)", "Lápiz (P)", "Texto (T)", "Pixelar (X)", "Recortar (C)", "Borrar trazo (E)", "Cuentagotas (I)", "Fino", "Medio", "Grueso"];
+        for (const name of names) {
+          const tool = annotator.querySelector(`.tools button[title="${name}"]`);
+          expect(tool?.getAttribute("aria-label"), name).toBe(name);
+          expect(tool.textContent.trim(), name).toBe("");
+          expect(tool.children.length, name).toBeGreaterThan(0);
+        }
+      });
+
+      it("chooses a tool with its key, but not while writing", async () => {
+        const { target, annotator } = await openAnnotator();
+        expect(pressed(annotator)).toContain("Flecha (A)");
+        expect(key(annotator, "r").defaultPrevented).toBe(true);
+        await tick();
+        expect(pressed(annotator)).toContain("Rectángulo (R)");
+        key(annotator, "a", { ctrlKey: true });
+        await tick();
+        expect(pressed(annotator)).toContain("Rectángulo (R)");
+        const input = hexInput(annotator);
+        input.focus();
+        expect(key(input, "e").defaultPrevented).toBe(false);
+        key(annotator, "t");
+        await tick();
+        pointer(annotator.querySelector("canvas"), "pointerdown", 50, 50);
+        const area = await waitFor(() => annotator.querySelector("textarea"), "text input");
+        key(area, "p");
+        type(area, "p");
+        key(area, "Enter");
+        await tick();
+        expect(pressed(annotator)).toContain("Texto (T)");
+        expect(await appliedLayers(target, annotator)).toMatchObject([{ type: "text", text: "p" }]);
+      });
+
+      it("keeps the tool while a stroke is being drawn", async () => {
+        const { annotator } = await openAnnotator();
+        pointer(annotator.querySelector("canvas"), "pointerdown", 10, 10);
+        key(annotator, "x");
+        await tick();
+        expect(pressed(annotator)).toContain("Flecha (A)");
+      });
+
+      it("draws with a color written in hexadecimal", async () => {
+        const { target, annotator, draw } = await openAnnotator();
+        const input = hexInput(annotator);
+        expect(input.value).toBe("#ff0000");
+        input.focus();
+        type(input, "12AB");
+        input.dispatchEvent(new Event("blur"));
+        await tick();
+        expect(input.value).toBe("#ff0000");
+        type(input, "12ABEF");
+        expect(key(input, "Enter").defaultPrevented).toBe(true);
+        await tick();
+        expect(input.value).toBe("#12abef");
+        expect(annotator.querySelector('input[type="color"]').value).toBe("#12abef");
+        draw();
+        await tick();
+        expect(await appliedLayers(target, annotator)).toMatchObject([{ type: "arrow", color: "#12abef" }]);
+      });
+
+      it("leaves the color field with Escape without closing the annotator", async () => {
+        const { target, annotator, component } = await openAnnotator();
+        const input = hexInput(annotator);
+        input.focus();
+        type(input, "#00");
+        key(input, "Escape");
+        await tick();
+        expect(input.value).toBe("#ff0000");
+        expect(document.activeElement).toBe(annotator);
+        expect([component.isDirty(), Boolean(target.querySelector(".annotator"))]).toEqual([false, true]);
+      });
+
+      it("draws with a color from the color chooser", async () => {
+        const { target, annotator, draw } = await openAnnotator();
+        type(annotator.querySelector('input[type="color"][title="Elegir color"]'), "#0a0b0c");
+        await tick();
+        expect(hexInput(annotator).value).toBe("#0a0b0c");
+        draw();
+        await tick();
+        expect(await appliedLayers(target, annotator)).toMatchObject([{ color: "#0a0b0c" }]);
+      });
+
+      it("takes the color of a point and goes back to the tool in use", async () => {
+        const { target, annotator, draw, component } = await openAnnotator();
+        const canvas = annotator.querySelector("canvas");
+        key(annotator, "r");
+        key(annotator, "i");
+        await tick();
+        expect(pressed(annotator)).toContain("Cuentagotas (I)");
+        pixel = [1, 2, 3, 0];
+        pointer(canvas, "pointerdown", 20, 20);
+        await tick();
+        expect(hexInput(annotator).value).toBe("#ff0000");
+        expect(pressed(annotator)).toContain("Cuentagotas (I)");
+        pixel = [18, 52, 86, 255];
+        pointer(canvas, "pointerdown", 20, 20);
+        await tick();
+        expect(pressed(annotator)).toContain("Rectángulo (R)");
+        expect(hexInput(annotator).value).toBe("#123456");
+        expect(component.isDirty()).toBe(false);
+        draw();
+        await tick();
+        expect(await appliedLayers(target, annotator)).toMatchObject([{ type: "rect", color: "#123456" }]);
+      });
+
+      it("leaves the eyedropper with Escape without closing the annotator", async () => {
+        const { annotator } = await openAnnotator();
+        key(annotator, "i");
+        key(annotator, "i");
+        key(annotator, "Escape");
+        await tick();
+        expect(pressed(annotator)).toContain("Flecha (A)");
+      });
     });
 
     it.each([[false, 0], [true, 1]])("asks before replacing the original and mentions checkpoints only if there are any (%s)", async (history, mentions) => {
