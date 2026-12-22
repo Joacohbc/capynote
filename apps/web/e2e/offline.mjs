@@ -1,4 +1,4 @@
-// Real Chrome offline test: creates, edits and saves an Excalidraw diagram with the network cut,
+// Real Chrome offline test: creates, edits, saves, imports and converts diagrams with the network cut,
 // in the static site (from the service worker precache, with the local server stopped) and in
 // the single-file capynote.html opened with file://.
 import { createServer } from "node:http";
@@ -12,14 +12,17 @@ import {
   applyScene,
   captureScreenshot,
   clickDiagramButton,
+  convertChip,
   drainCspViolations,
   drawEllipse,
   drawRectangle,
+  dropFile,
   getChips,
   installPageHooks,
   navigate,
   newNote,
   openChip,
+  pasteText,
   redo,
   reloadPage,
   saveAndReadNote,
@@ -58,6 +61,21 @@ const XML_NAMESPACES = new Set([
 ]);
 
 const DIAGRAM_TEXT = "Hola ñandú";
+
+const MERMAID_CODE = "flowchart LR\n  A[Uno] --> B{Dos}";
+
+// A drawing made elsewhere that tries to load an image from the network.
+const FOREIGN_SCENE = JSON.stringify({
+  type: "excalidraw",
+  version: 2,
+  source: "https://excalidraw.com",
+  elements: [
+    { id: "box", type: "rectangle", x: 0, y: 0, width: 80, height: 40, link: "javascript:alert(1)" },
+    { id: "remote", type: "image", x: 100, y: 0, width: 40, height: 40, fileId: "remote", status: "saved", scale: [1, 1] },
+  ],
+  appState: {},
+  files: { remote: { id: "remote", mimeType: "image/png", dataURL: "https://example.com/leak.png", created: 1 } },
+});
 
 function remaining(deadline, what) {
   const left = deadline - Date.now();
@@ -497,6 +515,22 @@ async function runCase({ name, mode, executable, deadline }) {
     await step("verify saved note with the WASM core", async () => {
       const bytes = new Uint8Array(Buffer.from(saved.base64, "base64"));
       await verifySavedNote(bytes);
+    });
+
+    await step("import a drawing", async () => {
+      await dropFile(cdp, "plano.excalidraw", FOREIGN_SCENE, deadline);
+      await waitFor(cdp, `!!document.querySelector('.nchip[data-asset="plano.svg"]')`, "imported drawing", deadline);
+      await assertClean(cdp, monitor, deadline);
+    });
+
+    await step("convert a Mermaid diagram", async () => {
+      await pasteText(cdp, MERMAID_CODE, deadline);
+      const selector = `.nchip[data-extra*='"mermaid"']`;
+      await waitFor(cdp, `!!document.querySelector(${JSON.stringify(selector)})`, "Mermaid chip", deadline);
+      await convertChip(cdp, selector, deadline);
+      await applyScene(cdp, deadline);
+      await waitFor(cdp, `document.querySelectorAll('.nchip[data-extra*="excalidraw"]').length === 3`, "converted diagram", deadline);
+      await assertClean(cdp, monitor, deadline);
     });
 
     return { name, via: saved.via };
