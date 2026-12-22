@@ -9,6 +9,7 @@
   import WarningsDialog from "@/WarningsDialog.svelte";
   import { assetTrailers, readAssetVersion } from "@/assetHistory.js";
   import { createAssetStore } from "@/assetStore.js";
+  import { mermaidCode } from "@/mermaid/source.js";
   import { createEditorToken } from "@/dom.js";
   import { defaultCore, initCore } from "@/core.js";
   import {
@@ -77,6 +78,9 @@
   let annotateTools = $state.raw(null);
   let annotating = $state.raw(null);
   let annotationBusy = $state(false);
+  let mermaidTools = $state.raw(null);
+  let diagram = $state.raw(null);
+  let noteRoot = $state();
 
   let editorRef = $state(null);
   let pendingResolver = null;
@@ -708,6 +712,70 @@
     }
   }
 
+  async function loadMermaid() {
+    mermaidTools ??= await import("@/mermaid/index.js");
+    return mermaidTools;
+  }
+
+  const buildDiagram = (code, confirmFiles, item = null) => mermaidTools.diagramImage(code, { element: noteRoot, item, stageFile, confirmFiles });
+
+  /** Chip image for pasted code; undefined when it is not a diagram, null when the user declines. */
+  async function diagramFrom(code, confirmFiles) {
+    try {
+      await loadMermaid();
+      return await buildDiagram(code, confirmFiles);
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function editDiagram(item) {
+    const code = mermaidCode(item?.extra);
+    if (code === null || readOnly || diagram || annotationBusy) return;
+    try {
+      await loadMermaid();
+    } catch {
+      return notice(tr("No se pudo abrir el diagrama"));
+    }
+    if (disposed) return;
+    preview = null;
+    player = null;
+    diagram = { item, code };
+  }
+
+  function closeDiagram() {
+    diagram = null;
+    setAnnotationDirty(false);
+    editorRef?.focusRoot();
+  }
+
+  async function cancelDiagram() {
+    const discard = !annotationDirty || (await askConfirm({
+      kind: "discardDiagram",
+      message: tr("¿Descartar los cambios del diagrama?"),
+      action: tr("Descartar"),
+      cancel: tr("Seguir editando"),
+      danger: true,
+    }));
+    if (discard) closeDiagram();
+  }
+
+  async function applyDiagram(code) {
+    const { item } = diagram;
+    if (code === diagram.code) return closeDiagram();
+    annotationBusy = true;
+    try {
+      const image = await buildDiagram(code, editorRef.confirmFiles, item);
+      if (disposed || !image) return;
+      await editAsset(item, image, tr("Editar imagen #{n}", { n: item.n }));
+      if (!disposed) closeDiagram();
+    } catch {
+      notice(tr("No se pudo guardar el diagrama"));
+    } finally {
+      annotationBusy = false;
+    }
+  }
+
   function onChipActivate(info) {
     preview = null;
     player = info;
@@ -1072,7 +1140,7 @@
 
 <svelte:window onkeydown={(e) => { if (player && e.key === "Escape") { e.preventDefault(); closePlayer(); } }} />
 
-<div class="note-editor" style="--cn-note-zoom:1">
+<div class="note-editor" style="--cn-note-zoom:1" bind:this={noteRoot}>
   <div class="actions-bar">
     <button class="glyph" disabled={readOnly || !editorState.canUndo} onclick={() => editorRef?.undo()} title={tr("Deshacer (Ctrl+Z)")}>↶</button>
     <button class="glyph" disabled={readOnly || !editorState.canRedo} onclick={() => editorRef?.redo()} title={tr("Rehacer (Ctrl+Y)")}>↷</button>
@@ -1125,6 +1193,7 @@
     }}
     onCopyImage={canCopyImage() ? () => copyImage(editorRef?.selectedChip()) : null}
     onAnnotate={() => annotate(editorRef?.selectedChip())}
+    onEditDiagram={editorState.chipBar?.isDiagram ? () => editDiagram(editorRef?.selectedChip()) : null}
     onChipHistory={assetHistoryAvailable ? () => showAssetHistory(editorRef?.selectedChip()) : null}
     onRemoveChip={() => editorRef?.removeChip()}
     onTableOp={(op) => editorRef?.tableOp(op)}
@@ -1194,6 +1263,8 @@
       {pickFiles}
       {readClipboardImage}
       {readText}
+      {diagramFrom}
+      onDiagramOpen={editDiagram}
       onChange={onEdit}
       onNotice={notice}
       onStateChange={(state) => { editorState = state; }}
@@ -1210,7 +1281,7 @@
   {/if}
 
   {#if player}
-    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} notice={playerNotice} onClose={closePlayer} onCopyImage={canCopyImage() ? () => copyImage(player) : null} onAnnotate={() => annotate(player)} />
+    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} notice={playerNotice} onClose={closePlayer} onCopyImage={canCopyImage() ? () => copyImage(player) : null} onAnnotate={player.extra?.diagram ? null : () => annotate(player)} />
   {/if}
   {#if preview}
     <ChipView
@@ -1236,6 +1307,10 @@
       onApply={applyAnnotation}
       onCancel={cancelAnnotation}
     />
+  {/if}
+
+  {#if diagram}
+    <mermaidTools.DiagramEditor code={diagram.code} t={tr} busy={annotationBusy} onDirty={setAnnotationDirty} onApply={applyDiagram} onCancel={cancelDiagram} />
   {/if}
 
   <WarningsDialog

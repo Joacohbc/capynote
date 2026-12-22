@@ -1,6 +1,7 @@
 // Media helpers for chips: extension, MIME type, labels and sized descriptions.
 
 export const MIME = {
+  md: "text/markdown",
   svg: "image/svg+xml",
   png: "image/png",
   jpg: "image/jpeg",

@@ -398,6 +398,79 @@ describe("NoteEditor with a memory NoteHost", () => {
     });
   });
 
+  describe("Mermaid diagram", () => {
+    const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent === label);
+    const CODE = "flowchart TD\n  A[Hola] --> B";
+
+    async function pasteText(text, options = {}) {
+      const host = createMemoryHost({ file: fixtureFile("v3-text"), ...options });
+      const dirty = [];
+      const { target, component } = mountEditor(host, { onDirtyChange: (value) => dirty.push(value) });
+      const root = await waitFor(() => target.querySelector(".doc"), "editor");
+      const range = document.createRange();
+      range.selectNodeContents(root.lastElementChild);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      event.clipboardData = { items: [], files: [], getData: (type) => (type === "text/plain" ? text : "") };
+      root.dispatchEvent(event);
+      return { host, target, component, root, dirty };
+    }
+
+    it("pastes code as an image that undo turns back into its text", async () => {
+      const { target, root, component, host } = await pasteText(CODE);
+      const chip = await waitFor(() => root.querySelector(".nchip"), "diagram");
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1, button: 2 }));
+      expect(chip.dataset.asset).toBe("diagrama.svg");
+      expect(JSON.parse(chip.dataset.files)).toMatchObject([{ assetName: "diagrama.md", role: "source" }]);
+      expect(JSON.parse(chip.dataset.extra).diagram).toEqual({ kind: "mermaid", version: 1, code: CODE });
+      await component.saveNow();
+      const saved = await coreOpen(host.calls.saves.at(-1).bytes);
+      expect(saved.markdown).toContain(`\`\`\`mermaid\n${CODE}\n\`\`\``);
+      expect(saved.assets.map(({ name }) => name).sort()).toEqual(["01-diagrama.md", "01-diagrama.svg"]);
+      target.querySelector('button[title="Deshacer (Ctrl+Z)"]').click();
+      await waitFor(() => !root.querySelector(".nchip"), "text again");
+      expect([...root.querySelectorAll("pre")].at(-1).textContent).toContain(CODE);
+      expect(target.querySelector(".subbar")).toBeNull();
+    });
+
+    it("pastes text that only starts like a diagram as text", async () => {
+      const { root } = await pasteText("graph of sales\nwent up");
+      await waitFor(() => root.textContent.includes("graph of sales"), "text");
+      expect(root.querySelector(".nchip")).toBeNull();
+      expect(root.querySelector("pre")).toBeNull();
+    });
+
+    it("edits the code with one click, counts it as unsaved and gives it its own checkpoint", async () => {
+      const history = createFakeHistory({ commits: [], current: null, total: 0 });
+      const { target, root, component, dirty } = await pasteText(CODE, { features: { history: true }, history });
+      const chip = await waitFor(() => root.querySelector(".nchip"), "diagram");
+      await component.saveNow();
+      const { staged, nodeId } = chip.dataset;
+      chip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }));
+      const editor = await waitFor(() => target.querySelector(".diagram"), "diagram editor");
+      expect(button(target.querySelector(".subbar"), "Anotar")).toBeUndefined();
+      const input = editor.querySelector("textarea");
+      expect(input.value).toBe(CODE);
+      const type = (value) => { input.value = value; input.dispatchEvent(new Event("input", { bubbles: true })); };
+      type("flowchart TD\n  A[");
+      await waitFor(() => editor.querySelector(".error"), "error");
+      expect(button(editor, "Aplicar").disabled).toBe(true);
+      expect(component.isDirty()).toBe(true);
+      type(`${CODE} --> C`);
+      await waitFor(() => !button(editor, "Aplicar").disabled, "valid code");
+      button(editor, "Aplicar").click();
+      await waitFor(() => root.querySelector(".nchip").dataset.staged !== staged, "new drawing");
+      expect(root.querySelector(".nchip").dataset.nodeId).toBe(nodeId);
+      expect(JSON.parse(root.querySelector(".nchip").dataset.files)).toHaveLength(1);
+      await waitFor(() => history.calls.checkpoint.at(-1).trailers, "checkpoint");
+      expect(history.calls.checkpoint.at(-1)).toMatchObject({ message: "Editar imagen #1", trailers: [{ key: "Asset", value: nodeId }] });
+      expect(dirty.at(-1)).toBe(true);
+    });
+  });
+
   describe("annotate image", () => {
     const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent === label);
     const pointer = (node, type, clientX, clientY) => node.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY }));

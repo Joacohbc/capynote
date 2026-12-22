@@ -19,7 +19,7 @@ Cada punto lo orquesta Claude Opus 5.5 y lo implementa DeepSeek V4.1 Flash ([ski
 
 ## Backlog
 
-Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: N5 → N4a → N4b; P0 → N10, N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
+Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1: N4a → N4b; P0 → N10, N8, N9; N12, N6 y N7 son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### En capy (después de v1)
 
@@ -27,12 +27,6 @@ Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de 
 
 ### Funciones nuevas (después de v1)
 
-- **N5 — Mermaid pegado.**
-  - Se detecta si viene en ```` ```mermaid ```` o si la primera línea útil es un tipo de diagrama (`flowchart`, `graph`, `sequenceDiagram`, `classDiagram`, `stateDiagram`, `erDiagram`, `gantt`, `pie`, `mindmap`, `timeline`, `gitGraph`, `journey`…) **y** `mermaid.parse` lo acepta. `Ctrl+Z` lo vuelve texto; `Ctrl+Shift+V` pega sin detectar.
-  - Chip de imagen: `archivePath` → `assets/NN-diagrama.svg`; archivo asociado `assets/NN-diagrama.md` con el código en ```` ```mermaid ````.
-  - SVG con `htmlLabels: false`, `securityLevel: "strict"` y tema de la app (misma configuración que el visor de Markdown de capy).
-  - Un clic abre el código con vista previa en vivo; al cerrar regenera el SVG y crea un checkpoint por adjunto.
-  - En `note.md` y en el prompt sale el código Mermaid. Mermaid va en un chunk aparte.
 - **N4a — Diagramas con Excalidraw: crear y editar, sin red** ([D10](architecture.md#6-decisiones)).
   - Chip de imagen: `archivePath` → `assets/NN-diagrama.svg`; archivo asociado `assets/NN-diagrama.excalidraw` (escena, fuente de verdad, se abre en excalidraw.com y se importa al revés).
   - Un clic abre Excalidraw a pantalla completa; al cerrar se regenera el SVG con `exportToSvg`. Montado en su propio root de React.

@@ -31,6 +31,7 @@ import { createClipboardTools } from "@/editor/clipboard.js";
 import { createImageTools } from "@/editor/images.js";
 import { createTableTools } from "@/editor/tables.js";
 import { createUndoStack } from "@/editor/undo.js";
+import { mermaidCode } from "@/mermaid/source.js";
 
 const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", strike: "strikeThrough" };
 
@@ -48,6 +49,8 @@ export function createEditorController({
   pickFiles,
   readClipboardImage,
   readText,
+  diagramFrom,
+  onDiagramOpen = () => {},
   onChange = () => {},
   onNotice = () => {},
   onStateChange = () => {},
@@ -122,6 +125,7 @@ export function createEditorController({
       chipBar: chipBar
         ? {
           media: chipBar.img.dataset.media || "image",
+          isDiagram: mermaidCode(chipInfo(chipBar.img).extra) !== null,
           caption: chipBar.caption,
           name: chipBar.img.dataset.asset || chipBar.img.dataset.staged || "",
         }
@@ -262,6 +266,7 @@ export function createEditorController({
     isPaste,
     readClipboardImage,
     readText,
+    diagramFrom,
     contentGeneration: () => contentGeneration,
     afterDelete: () => afterDelete(),
     saveRange,
@@ -341,6 +346,7 @@ export function createEditorController({
   function apply(entry) {
     contentGeneration += 1;
     root.innerHTML = entry.html;
+    setChipBar(null);
     root.focus();
     restoreSelRoot(entry.sel);
     images.loadImages();
@@ -816,7 +822,12 @@ export function createEditorController({
     if (img) {
       e.preventDefault();
       if (e.detail >= 2) openChip(img);
-      else selectChip(img);
+      else {
+        selectChip(img);
+        // Not on click: the chip bar that appears moves the chip away before the button is released.
+        const info = selectedChip();
+        if (!readOnly && e.button === 0 && mermaidCode(info.extra) !== null) onDiagramOpen(info);
+      }
       return;
     }
     setChipBar(null);

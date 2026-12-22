@@ -2,6 +2,7 @@
 // Unknown block fields survive (kept in `extra`) so newer readers never lose data.
 // Thresholds and extension lists come from the core through `limits()`; nothing is copied here.
 import { limits as coreLimits, thresholdWarnings as coreThresholdWarnings } from "@/core.js";
+import { fencedMermaid, mermaidCode } from "@/mermaid/source.js";
 import { normalizeColumnWidths } from "@/tableWidths.js";
 
 let cachedLimitSource = null;
@@ -839,6 +840,11 @@ export function serializeToMarkdown(doc, { imagePathPrefix = "assets/", includeT
         `| ${Array.from({ length: cols }, () => "---").join(" | ")} |`,
         ...rows.slice(1).map(formatRow),
       ].join("\n"));
+    }
+    // A diagram is an inline image, so its code follows the block that holds it.
+    for (const { image } of listImageChips([b])) {
+      const code = mermaidCode(image.extra);
+      if (code !== null) parts.push(fencedMermaid(code));
     }
   }
 
