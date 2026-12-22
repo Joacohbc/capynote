@@ -2,8 +2,12 @@
   import { onMount } from "svelte";
   import { isDarkBackground } from "@/editor/theme.js";
   import { mountScene } from "@/excalidraw/render.js";
+  import { createShortcuts } from "@/shortcuts.js";
 
-  let { t, lang, scene = null, isApplied = true, busy = false, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
+  let { t, lang, scene = null, isApplied = true, busy = false, shortcuts = null, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const activeShortcuts = shortcuts ?? createShortcuts(null);
 
   let dialog = $state();
   let stage = $state();
@@ -111,8 +115,7 @@
 
   function onKeyDown(event) {
     event.stopPropagation();
-    const ctrl = event.ctrlKey || event.metaKey;
-    if (ctrl && event.key.toLowerCase() === "s") {
+    if (activeShortcuts.actionFor(event) === "save") {
       event.preventDefault();
       void apply();
     }

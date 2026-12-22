@@ -15,9 +15,13 @@
     measureTextLayer,
     shapeFromDrag,
   } from "@/annotate/layers.js";
-  import { ANNOTATE_TOOLS, toolForKey } from "@/annotate/tools.js";
+  import { ANNOTATE_TOOLS } from "@/annotate/tools.js";
+  import { createShortcuts } from "@/shortcuts.js";
 
-  let { image, width, height, layers, t, busy = false, onDirty = () => {}, onApply, onCancel } = $props();
+  let { image, width, height, layers, t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const activeShortcuts = shortcuts ?? createShortcuts(null);
 
   // svelte-ignore state_referenced_locally
   const INKS = [
@@ -39,10 +43,11 @@
     erase: t("Borrar trazo"),
     pick: t("Cuentagotas"),
   };
-  const TOOLS = ANNOTATE_TOOLS.map((option) => {
-    const label = TOOL_LABELS[option.id];
-    return { ...option, label, title: `${label} (${option.key.toUpperCase()})` };
-  });
+  const TOOLS = ANNOTATE_TOOLS.map((option) => ({ ...option, label: TOOL_LABELS[option.id] }));
+
+  function toolTitle(option) {
+    return activeShortcuts.title(option.label, `tool.${option.id}`);
+  }
   const MAX_ZOOM = 3;
   const PICK_TOLERANCE = 6;
   const TEXT_SIZE_PER_WIDTH = 6;
@@ -363,7 +368,6 @@
   function onKeyDown(event) {
     // The note behind must not react to shortcuts while its image is being edited.
     event.stopPropagation();
-    const ctrl = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     const run = (action) => {
       event.preventDefault();
@@ -375,16 +379,17 @@
       if (tool === "pick") return run(() => { tool = previousTool; });
       return run(onCancel);
     }
-    if (ctrl && key === "s") return run(apply);
-    if (ctrl && (key === "y" || (event.shiftKey && key === "z"))) return run(redo);
-    if (ctrl && key === "z") return run(undo);
+    const noteAction = activeShortcuts.actionFor(event);
+    if (noteAction === "save") return run(apply);
+    if (noteAction === "redo") return run(redo);
+    if (noteAction === "undo") return run(undo);
     const target = event.target;
     if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA") return;
-    const selected = toolForKey(event);
-    if (!selected) return;
+    const toolAction = activeShortcuts.actionFor(event, "annotator");
+    if (!toolAction?.startsWith("tool.")) return;
     event.preventDefault();
     if (busy || drag || draft) return;
-    selectTool(selected);
+    selectTool(toolAction.slice(5));
   }
 </script>
 
@@ -392,7 +397,7 @@
 <div class="annotator" role="dialog" aria-modal="true" aria-label={t("Anotar imagen")} tabindex="-1" bind:this={dialog} onkeydown={onKeyDown}>
   <div class="tools">
     {#each TOOLS as option (option.id)}
-      <button class="tool" class:on={tool === option.id} aria-pressed={tool === option.id} title={option.title} aria-label={option.title} onclick={() => selectTool(option.id)}>
+      <button class="tool" class:on={tool === option.id} aria-pressed={tool === option.id} title={toolTitle(option)} aria-label={toolTitle(option)} onclick={() => selectTool(option.id)}>
         <Icon name={option.icon} />
       </button>
     {/each}
@@ -427,8 +432,8 @@
       </button>
     {/each}
     <span class="sep"></span>
-    <button disabled={!undoable.canUndo} title={t("Deshacer (Ctrl+Z)")} aria-label={t("Deshacer (Ctrl+Z)")} onclick={undo}>↶</button>
-    <button disabled={!undoable.canRedo} title={t("Rehacer (Ctrl+Y)")} aria-label={t("Rehacer (Ctrl+Y)")} onclick={redo}>↷</button>
+    <button disabled={!undoable.canUndo} title={activeShortcuts.title(t("Deshacer"), "undo")} aria-label={activeShortcuts.title(t("Deshacer"), "undo")} onclick={undo}>↶</button>
+    <button disabled={!undoable.canRedo} title={activeShortcuts.title(t("Rehacer"), "redo")} aria-label={activeShortcuts.title(t("Rehacer"), "redo")} onclick={redo}>↷</button>
     <div class="finish">
       <button disabled={busy} onclick={onCancel}>{t("Cancelar")}</button>
       <button class="apply" disabled={busy} onclick={apply}>{t("Aplicar")}</button>

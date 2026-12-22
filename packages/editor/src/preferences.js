@@ -1,7 +1,9 @@
 // Stored user preferences (P0/N10). This module is host-agnostic: hosts inject how the JSON
 // text is read and written, and can be sync, async or fail.
+import { createSubscriber } from "svelte/reactivity";
 import { fontStack } from "@/fonts.js";
 import { LANGUAGES, getLang, resolveLang, setLang } from "@/i18n.js";
+import { isPlainObject } from "@/shortcuts.js";
 
 const LANGUAGE_IDS = new Set(LANGUAGES.map((language) => language.id));
 
@@ -14,6 +16,7 @@ const KNOWN = {
   },
   bodyFont: { initial: null, isValid: isFont },
   codeFont: { initial: null, isValid: isFont },
+  shortcuts: { initial: null, isValid: (value) => value === null || isPlainObject(value) },
 };
 
 function parseObject(text) {
@@ -41,6 +44,11 @@ export function createPreferences({ read, write } = {}) {
   const pending = new Map();
   let revision = 0;
   const listeners = new Set();
+  const updates = new Set();
+  const subscribeReactive = createSubscriber((update) => {
+    updates.add(update);
+    return () => updates.delete(update);
+  });
   let queue = Promise.resolve();
 
   async function readStorage() {
@@ -50,6 +58,7 @@ export function createPreferences({ read, write } = {}) {
 
   function notify() {
     for (const listener of [...listeners]) listener();
+    for (const update of [...updates]) update();
   }
 
   function applyLocal(key, value) {
@@ -98,6 +107,7 @@ export function createPreferences({ read, write } = {}) {
   }
 
   function get(key) {
+    subscribeReactive();
     const entry = entryFor(key);
     const value = Object.prototype.hasOwnProperty.call(values, key)
       ? values[key]

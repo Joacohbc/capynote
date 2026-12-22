@@ -2,8 +2,12 @@
   import { onMount } from "svelte";
   import { diagramTheme, renderDiagram } from "@/mermaid/render.js";
   import { MAX_CODE_CHARS } from "@/mermaid/source.js";
+  import { createShortcuts } from "@/shortcuts.js";
 
-  let { code, t, busy = false, onDirty = () => {}, onApply, onCancel } = $props();
+  let { code, t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const activeShortcuts = shortcuts ?? createShortcuts(null);
 
   const PREVIEW_DELAY_MS = 200;
 
@@ -54,7 +58,8 @@
     const ctrl = event.ctrlKey || event.metaKey;
     const run = (action) => { event.preventDefault(); action(); };
     if (event.key === "Escape") return run(onCancel);
-    if (ctrl && (event.key === "Enter" || event.key.toLowerCase() === "s")) return run(apply);
+    if (ctrl && event.key === "Enter") return run(apply);
+    if (activeShortcuts.actionFor(event) === "save") return run(apply);
   }
 </script>
 

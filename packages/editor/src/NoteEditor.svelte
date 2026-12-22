@@ -40,8 +40,12 @@
   } from "@/payload.js";
   import { inspectRequest, thresholdRequest } from "@/warnings.js";
   import { getLang, t as packageT } from "@/i18n.js";
+  import { createShortcuts } from "@/shortcuts.js";
 
   let { host, core = defaultCore, clock = () => Date.now(), onDirtyChange = () => {} } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const shortcuts = createShortcuts(host?.preferences);
 
   const tr = (text, params = null) => {
     const translate = host?.system?.t ?? host?.t;
@@ -1261,6 +1265,26 @@
     flushPendingDraft();
   }
 
+  function onWindowKeyDown(event) {
+    if (player && event.key === "Escape") {
+      event.preventDefault();
+      closePlayer();
+      return;
+    }
+    if (event.defaultPrevented) return;
+    const action = shortcuts.actionFor(event);
+    if (action === "attachments") {
+      event.preventDefault();
+      toggleAttachments();
+    } else if (action === "history" && historyAvailable) {
+      event.preventDefault();
+      toggleHistory();
+    } else if (action === "preferences" && host?.preferences) {
+      event.preventDefault();
+      showPreferences = true;
+    }
+  }
+
   onMount(() => {
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("beforeunload", onBeforeUnload);
@@ -1289,29 +1313,30 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => { if (player && e.key === "Escape") { e.preventDefault(); closePlayer(); } }} />
+<svelte:window onkeydown={onWindowKeyDown} />
 
 <div class="note-editor" style="--cn-note-zoom:1" bind:this={noteRoot}>
   <div class="actions-bar">
-    <button class="glyph" disabled={readOnly || !editorState.canUndo} onclick={() => editorRef?.undo()} title={tr("Deshacer (Ctrl+Z)")}>↶</button>
-    <button class="glyph" disabled={readOnly || !editorState.canRedo} onclick={() => editorRef?.redo()} title={tr("Rehacer (Ctrl+Y)")}>↷</button>
-    <button class:on={showAttachments} onclick={toggleAttachments} title={tr("Imágenes y textos pegados de la nota, con su número")}><Icon name="paperclip" size={13} /><span class="lbl">{tr("Adjuntos")}</span></button>
+    <button class="glyph" disabled={readOnly || !editorState.canUndo} onclick={() => editorRef?.undo()} title={shortcuts.title(tr("Deshacer"), "undo")}>↶</button>
+    <button class="glyph" disabled={readOnly || !editorState.canRedo} onclick={() => editorRef?.redo()} title={shortcuts.title(tr("Rehacer"), "redo")}>↷</button>
+    <button class:on={showAttachments} onclick={toggleAttachments} title={shortcuts.title(tr("Imágenes y textos pegados de la nota, con su número"), "attachments")}><Icon name="paperclip" size={13} /><span class="lbl">{tr("Adjuntos")}</span></button>
     {#if historyAvailable}
-      <button class:on={showHistory} onclick={toggleHistory} title={tr("Checkpoints guardados en la nota")}><Icon name="history" size={13} /><span class="lbl">{tr("Historial")}</span> {historyStatus?.total ?? 0}</button>
+      <button class:on={showHistory} onclick={toggleHistory} title={shortcuts.title(tr("Checkpoints guardados en la nota"), "history")}><Icon name="history" size={13} /><span class="lbl">{tr("Historial")}</span> {historyStatus?.total ?? 0}</button>
     {/if}
     <span class="spacer"></span>
     {#each hostActions as action (action.id)}
       <button onclick={() => runAction(action)} title={action.title ?? actionLabel(action)}>{actionLabel(action)}</button>
     {/each}
-    <button onclick={() => saveNote()} disabled={saving || loading || readOnly || Boolean(error)} title={tr("Guardar (Ctrl+S)")}><Icon name="save" size={13} /><span class="lbl">{saving ? tr("guardando…") : tr("Guardar")}</span></button>
+    <button onclick={() => saveNote()} disabled={saving || loading || readOnly || Boolean(error)} title={shortcuts.title(tr("Guardar"), "save")}><Icon name="save" size={13} /><span class="lbl">{saving ? tr("guardando…") : tr("Guardar")}</span></button>
     {#if host?.preferences}
-      <button class="glyph" onclick={() => { showPreferences = true; }} title={tr("Preferencias")} aria-label={tr("Preferencias")}><Icon name="settings" size={13} /></button>
+      <button class="glyph" onclick={() => { showPreferences = true; }} title={shortcuts.title(tr("Preferencias"), "preferences")} aria-label={tr("Preferencias")}><Icon name="settings" size={13} /></button>
     {/if}
   </div>
 
   <Toolbar
     {title}
     {readOnly}
+    {shortcuts}
     active={editorState.active}
     {bigImages}
     t={tr}
@@ -1436,6 +1461,7 @@
       {exportSelection}
       onDestroying={flushDraftOnDestroying}
       {bigImages}
+      {shortcuts}
     />
   {:else if loading}
     <p class="loading">{tr("Cargando…")}</p>
@@ -1468,6 +1494,7 @@
       height={annotating.height}
       layers={annotating.layers}
       t={tr}
+      {shortcuts}
       busy={annotationBusy}
       onDirty={setAnnotationDirty}
       onApply={applyAnnotation}
@@ -1476,11 +1503,11 @@
   {/if}
 
   {#if diagram}
-    <mermaidTools.DiagramEditor code={diagram.code} t={tr} busy={annotationBusy} onDirty={setAnnotationDirty} onApply={applyDiagram} onCancel={cancelDiagram} />
+    <mermaidTools.DiagramEditor code={diagram.code} t={tr} {shortcuts} busy={annotationBusy} onDirty={setAnnotationDirty} onApply={applyDiagram} onCancel={cancelDiagram} />
   {/if}
 
   {#if sceneSession}
-    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} isApplied={sceneSession.isApplied ?? true} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} onOpenLink={openSceneLink} />
+    <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} isApplied={sceneSession.isApplied ?? true} {shortcuts} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} onOpenLink={openSceneLink} />
   {/if}
 
   <WarningsDialog

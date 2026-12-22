@@ -265,16 +265,22 @@ pub async fn open_url(url: String) -> Result<(), String> {
 }
 
 /// Lets the UI pass its current locale for native chrome (the macOS menu). Dialog filters accept a
-/// `locale` argument directly on each pick command.
+/// `locale` argument directly on each pick command. The macOS menu also takes the current
+/// accelerators; absent means the menu keeps its defaults.
 #[tauri::command]
-pub fn set_locale(app: tauri::AppHandle, locale: String) -> Result<(), String> {
+pub fn set_locale(
+    app: tauri::AppHandle,
+    locale: String,
+    accelerators: Option<crate::MenuAccelerators>,
+) -> Result<(), String> {
     let selected = Locale::from_tag(&locale);
     #[cfg(target_os = "macos")]
     {
-        crate::build_macos_menu(&app, selected).map_err(|error| error.to_string())?;
+        crate::build_macos_menu(&app, selected, accelerators.as_ref())
+            .map_err(|error| error.to_string())?;
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (app, selected);
+    let _ = (app, selected, accelerators);
     Ok(())
 }
 

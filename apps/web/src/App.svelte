@@ -1,9 +1,12 @@
 <script>
   import { onDestroy, onMount } from "svelte";
-  import { NoteEditor, PreferencesDialog, defaultCore, initCore, t } from "capynote-editor";
+  import { NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, t } from "capynote-editor";
   import { chooseNoteFile, createWebHost } from "@/lib/webHost.js";
 
   let { env = globalThis, preferences = null } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const shortcuts = createShortcuts(preferences);
 
   let host = $state(null);
   let editorCore = $state(null);
@@ -96,30 +99,43 @@
     startWith(null);
   }
 
-  function onKeydown(event) {
-    if (!event.ctrlKey && !event.metaKey) return;
-    const key = String(event.key ?? "").toLowerCase();
-    if (key === "s") {
-      if (!event.altKey && !event.shiftKey) {
-        if (!host) return;
-        event.preventDefault();
-        editor?.save?.();
-        return;
-      }
-      if (!event.altKey && event.shiftKey) {
-        if (!host) return;
-        event.preventDefault();
-        editor?.saveAs?.();
-        return;
-      }
+  function saveHint(hasHandle) {
+    const keys = shortcuts.label("save");
+    if (!keys) {
+      return hasHandle ? tr("Guardar escribe en este archivo.") : tr("Guardar descarga una copia.");
     }
-    if (event.altKey || event.shiftKey) return;
-    if (key === "o") {
+    return hasHandle ? tr("{keys} guarda en este archivo.", { keys }) : tr("{keys} descarga una copia.", { keys });
+  }
+
+  function onKeydown(event) {
+    if (event.defaultPrevented) return;
+    const action = shortcuts.actionFor(event);
+    if (action === "save") {
+      if (!host) return;
       event.preventDefault();
-      openNote();
-    } else if (key === "n") {
+      editor?.save?.();
+      return;
+    }
+    if (action === "saveAs") {
+      if (!host) return;
+      event.preventDefault();
+      editor?.saveAs?.();
+      return;
+    }
+    if (action === "open") {
+      event.preventDefault();
+      void openNote();
+      return;
+    }
+    if (action === "new") {
       event.preventDefault();
       newNote();
+      return;
+    }
+    // With an open note the editor owns this one.
+    if (action === "preferences" && preferences && !host) {
+      event.preventDefault();
+      showPreferences = true;
     }
   }
 
@@ -149,7 +165,7 @@
     {#if host}
       <span
         class="file-pill"
-        title={currentFile?.hasHandle ? tr("Ctrl+S guarda en este archivo.") : tr("Ctrl+S descarga una copia.")}
+        title={saveHint(Boolean(currentFile?.hasHandle))}
       >
         {currentFile?.path || tr("Sin archivo")}
       </span>

@@ -716,3 +716,40 @@ describe("desktop preferences", () => {
     expect(invoke.mock.calls.some(([cmd]) => cmd === "file_pick_open")).toBe(false);
   });
 });
+
+describe("desktop shortcuts", () => {
+  const press = (key, code, extra = {}) => window.dispatchEvent(new KeyboardEvent("keydown", { key, code, ctrlKey: true, bubbles: true, cancelable: true, ...extra }));
+
+  it("opens a note with the remapped combination", async () => {
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"], preferences: '{"shortcuts":{"open":"Mod+Shift+O"}}' });
+    const { target } = mountApp(host);
+    await waitFor(() => target.querySelector(".doc p"), "editor");
+    const picks = () => invoke.mock.calls.filter(([cmd]) => cmd === "file_pick_open").length;
+    press("o", "KeyO");
+    await settle();
+    expect(picks()).toBe(0);
+    press("O", "KeyO", { shiftKey: true });
+    await settle();
+    expect(picks()).toBe(1);
+  });
+
+  it("accepts a function key for an action of the app", async () => {
+    const { host } = makeDesktop({ pending: ["/notas/argv.capynote"], preferences: '{"shortcuts":{"new":"F7"}}' });
+    const { target } = mountApp(host);
+    await waitFor(() => target.querySelector(".doc p"), "editor");
+    press("F7", "F7", { ctrlKey: false });
+    await waitFor(() => target.querySelector("input.title")?.value === "", "new note");
+  });
+
+  it("gives the macOS menu the current combinations, now and after a change", async () => {
+    const { host, invoke } = makeDesktop({ platform: "macos", pending: ["/notas/argv.capynote"], preferences: '{"shortcuts":{"new":""}}' });
+    const { target } = mountApp(host);
+    await waitFor(() => target.querySelector(".doc p"), "editor");
+    const last = () => invoke.mock.calls.filter(([cmd]) => cmd === "set_locale").at(-1)[1];
+    expect(last()).toEqual({ locale: "es", accelerators: { new: null, open: "CmdOrCtrl+O", save: "CmdOrCtrl+S", "save-as": "CmdOrCtrl+Shift+S" } });
+    await host.preferences.set("shortcuts", { save: "Mod+Alt+S" });
+    await settle();
+    expect(last().accelerators).toMatchObject({ new: "CmdOrCtrl+N", save: "CmdOrCtrl+Alt+S" });
+  });
+});
+

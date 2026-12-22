@@ -227,9 +227,12 @@ export function createDesktopHost({
     return { path, name: baseName(path) };
   }
 
-  async function setLocale(next = currentLang) {
+  async function setLocale(next = currentLang, accelerators = null) {
     if (next != null && String(next).trim() !== "") currentLang = String(next);
-    await invoke("set_locale", { locale: currentLang });
+    const args = platform === "macos"
+      ? { locale: currentLang, accelerators: accelerators ?? null }
+      : { locale: currentLang };
+    await invoke("set_locale", args);
     return currentLang;
   }
 
