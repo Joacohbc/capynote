@@ -1,8 +1,9 @@
-// Edits that change the original itself: pixelating and cropping. They exist only while annotating;
+// Edits that change the original itself: pixelating, cropping and adding space. They exist only while annotating;
 // applying them replaces the original, so what they hide cannot be recovered from the chip.
 import { layerBounds, moveLayer } from "@/annotate/layers.js";
 
 const MIN_SIDE = 4;
+const MAX_EXPANDED_SIDE = 8192;
 
 /** Whole-pixel area of a drag inside the image, or null when it is too small to be intentional. */
 export function areaFromDrag(from, to, { width, height }) {
@@ -39,6 +40,52 @@ function copyArea(source, { x, y, w, h }) {
   return canvas;
 }
 
+/** Space to add on one side, without making an image that canvases cannot hold. */
+export function spaceOn(side, amount, { width, height }) {
+  const current = side === "left" || side === "right" ? width : height;
+  const size = Math.min(Math.round(amount), MAX_EXPANDED_SIDE - current);
+  return size > 0 ? { left: 0, top: 0, right: 0, bottom: 0, [side]: size } : null;
+}
+
+/** Middle color of the pixels on one side, or null when they are mostly transparent. */
+export function edgeColor(side, { image, width, height }) {
+  const isColumn = side === "left" || side === "right";
+  const canvas = image.ownerDocument.createElement("canvas");
+  canvas.width = isColumn ? 1 : width;
+  canvas.height = isColumn ? height : 1;
+  const context = canvas.getContext("2d");
+  context.drawImage(image, side === "right" ? 1 - width : 0, side === "bottom" ? 1 - height : 0, width, height);
+  return middleColor(context.getImageData(0, 0, canvas.width, canvas.height).data);
+}
+
+export function middleColor(data) {
+  const middle = (channel, pixels) => pixels.map((at) => data[at + channel]).sort((a, b) => a - b)[Math.floor(pixels.length / 2)];
+  const all = Array.from({ length: data.length / 4 }, (_, i) => i * 4);
+  if (middle(3, all) < 128) return null;
+  const opaque = all.filter((at) => data[at + 3] >= 128);
+  return `#${[0, 1, 2].map((channel) => middle(channel, opaque).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function addSpace(source, { left, top, right, bottom, color }) {
+  const canvas = source.ownerDocument.createElement("canvas");
+  canvas.width = source.width + left + right;
+  canvas.height = source.height + top + bottom;
+  const context = canvas.getContext("2d");
+  if (color) {
+    // Only the new area: a translucent image must not get a background.
+    context.fillStyle = color;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.clearRect(left, top, source.width, source.height);
+  }
+  context.drawImage(source, left, top);
+  return canvas;
+}
+
+/** Added space hides nothing, unlike the other edits. */
+export const hidesContent = (edits) => edits.some(({ type }) => type !== "expand");
+
+const EDITS = { crop: copyArea, pixelate, expand: addSpace };
+
 /** The image after its edits: `{ image, width, height }`, untouched when there are none. */
 export function editedBase({ image, width, height }, edits) {
   if (!edits.length) return { image, width, height };
@@ -46,7 +93,7 @@ export function editedBase({ image, width, height }, edits) {
   canvas.width = width;
   canvas.height = height;
   canvas.getContext("2d").drawImage(image, 0, 0, width, height);
-  for (const edit of edits) canvas = edit.type === "crop" ? copyArea(canvas, edit) : pixelate(canvas, edit);
+  for (const edit of edits) canvas = EDITS[edit.type](canvas, edit);
   return { image: canvas, width: canvas.width, height: canvas.height };
 }
 

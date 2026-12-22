@@ -3,8 +3,10 @@ export const ANNOTATE_TOOLS = [
   { id: "rect", key: "r", icon: "square" },
   { id: "pen", key: "p", icon: "pencil" },
   { id: "text", key: "t", icon: "type" },
+  { id: "number", key: "n", icon: "number" },
   { id: "pixelate", key: "x", icon: "pixelate" },
   { id: "crop", key: "c", icon: "crop" },
+  { id: "expand", key: "s", icon: "expand" },
   { id: "erase", key: "e", icon: "eraser" },
   { id: "pick", key: "i", icon: "pipette" },
 ];

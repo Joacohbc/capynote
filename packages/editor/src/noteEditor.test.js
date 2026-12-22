@@ -1251,7 +1251,7 @@ describe("NoteEditor with a memory NoteHost", () => {
 
       it("shows icons named with their key", async () => {
         const { annotator } = await openAnnotator();
-        const names = ["Flecha (A)", "Rectángulo (R)", "Lápiz (P)", "Texto (T)", "Pixelar (X)", "Recortar (C)", "Borrar trazo (E)", "Cuentagotas (I)", "Fino", "Medio", "Grueso"];
+        const names = ["Flecha (A)", "Rectángulo (R)", "Lápiz (P)", "Texto (T)", "Numerar (N)", "Pixelar (X)", "Recortar (C)", "Agregar espacio (S)", "Borrar trazo (E)", "Cuentagotas (I)", "Fino", "Medio", "Grueso"];
         for (const name of names) {
           const tool = annotator.querySelector(`.tools button[title="${name}"]`);
           expect(tool?.getAttribute("aria-label"), name).toBe(name);
@@ -1384,6 +1384,30 @@ describe("NoteEditor with a memory NoteHost", () => {
       button(await ask(), "Reemplazar").click();
       const chip = await waitFor(() => target.querySelector(`.doc .nchip:not([data-staged="${before}"])`), "replaced image");
       expect([chip.dataset.asset, chip.dataset.files, chip.dataset.extra]).toEqual(["foto.jpg", undefined, undefined]);
+    });
+
+    it("numbers each click and keeps the numbers in place when space is added, without asking", async () => {
+      const { target, annotator } = await openAnnotator();
+      const canvas = annotator.querySelector("canvas");
+      const { w, h } = target.querySelector(".doc .nchip").dataset;
+      const [width, height] = [Number(w), Number(h)];
+      button(annotator, "Numerar").click();
+      await tick();
+      for (const x of [100, 200]) {
+        pointer(canvas, "pointerdown", x, 50);
+        pointer(canvas, "pointerup", x, 50);
+      }
+      button(annotator, "Agregar espacio").click();
+      await tick();
+      annotator.querySelector('.side[title="Agregar espacio a la izquierda"]').click();
+      await tick();
+      button(annotator, "Aplicar").click();
+      const chip = await waitFor(() => target.querySelector('.doc .nchip[data-asset="foto.png"]'), "annotated chip");
+      const added = Math.round(width / 4);
+      expect([Number(chip.dataset.w), Number(chip.dataset.h)]).toEqual([width + added, height]);
+      const { layers } = JSON.parse(chip.dataset.extra).annotation;
+      expect(layers.map(({ type, n }) => [type, n])).toEqual([["number", 1], ["number", 2]]);
+      expect(layers[0].x).toBe(Math.round((100 / 640) * width) + added);
     });
 
     it("gives an edited image its own checkpoint and restores an earlier version without moving the text", async () => {

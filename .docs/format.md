@@ -66,8 +66,9 @@ Son la condición para agregar funciones sin perder datos. Todo cambio del forma
    - `{ "type": "rect", "x", "y", "w", "h", "color": "#rrggbb", "width" }`
    - `{ "type": "pen", "points": [x1, y1, x2, y2, …], "color": "#rrggbb", "width" }`; un solo punto es un punto dibujado.
    - `{ "type": "text", "x", "y", "text", "size", "color": "#rrggbb" }`; `x`, `y` es la esquina superior izquierda y `text` admite `\n`. La fuente es la del sistema: el PNG aplanado conserva el aspecto con que se escribió.
+   - `{ "type": "number", "x", "y", "n", "radius", "color": "#rrggbb" }`: un círculo con el número `n` (entero de 1 a 9999) centrado en `x`, `y`.
 
-   Un tipo de capa nuevo no cambia `version`: quien no lo conoce no permite editar y conserva todo. Sin capas, el chip vuelve a apuntar al original y pierde `annotation`. Pixelar y recortar no dejan rastro en `doc.json`: cambian el archivo original (D28).
+   Un tipo de capa nuevo no cambia `version`: quien no lo conoce no permite editar y conserva todo. Sin capas, el chip vuelve a apuntar al original y pierde `annotation`. Pixelar, recortar y agregar espacio no dejan rastro en `doc.json`: cambian el archivo original (D28).
 
    **Diagrama Mermaid:** `archivePath` es el SVG, `files` incluye un `.md` con el código en un bloque ```` ```mermaid ```` (`role: "source"`) y el chip lleva `diagram: { "kind": "mermaid", "version": 1, "code": "…" }`. Al editar manda `code`; el SVG y el `.md` se regeneran. En `note.md` el código sale en un bloque ```` ```mermaid ```` después del bloque que contiene la imagen. Quien no conoce ese `kind` o `version` muestra la imagen y conserva todo.
 
