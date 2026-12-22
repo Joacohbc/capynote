@@ -744,6 +744,26 @@ describe("NoteEditor with a memory NoteHost", () => {
       expect(component.isDirty()).toBe(false);
     });
 
+    it("opens links of the drawing through the host and only when they are safe", async () => {
+      const { host, target, chip } = await withDiagram();
+      fakeScene();
+      click(chip);
+      const dialog = await openedScene(target);
+      const { onOpenLink } = excalidrawRender.mountScene.mock.calls[0][1];
+      for (const url of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "/relativo", "https://example.com/a", "mailto:a@example.com"]) onOpenLink(url);
+      expect(host.calls.opened).toEqual(["https://example.com/a", "mailto:a@example.com"]);
+      for (const [type, href] of [["click", "https://example.com/b"], ["auxclick", "https://example.com/c"], ["click", "javascript:alert(2)"]]) {
+        const link = document.createElement("a");
+        link.href = href;
+        link.innerHTML = "<span>x</span>";
+        dialog.querySelector(".stage").append(link);
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: type === "auxclick" ? 1 : 0 });
+        link.firstChild.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+      }
+      expect(host.calls.opened.slice(2)).toEqual(["https://example.com/b", "https://example.com/c"]);
+    });
+
     describe("closing without applying", () => {
       const alertDialog = (target) => target.querySelector('[role="alertdialog"]');
       const markDirty = (value) => excalidrawRender.mountScene.mock.calls[0][1].onDirty(value);

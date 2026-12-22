@@ -229,4 +229,16 @@ describe("mountScene", () => {
     expect(onDirty).toHaveBeenLastCalledWith(false);
     expect(onDirty).toHaveBeenCalledTimes(2);
   });
+
+  it("prevents the default and opens links through the host", async () => {
+    const onOpenLink = vi.fn();
+    const target = document.createElement("div");
+    await mountScene(target, { theme: "light", lang: "es", onOpenLink });
+    const event = new Event("click", { cancelable: true });
+
+    mocks.rendered.props.onLinkOpen({ link: "https://example.com/a" }, event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(onOpenLink).toHaveBeenCalledWith("https://example.com/a");
+  });
 });

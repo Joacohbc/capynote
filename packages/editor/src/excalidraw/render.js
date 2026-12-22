@@ -89,7 +89,7 @@ function initialData(scene) {
   };
 }
 
-export async function mountScene(element, { theme, lang, scene = null, onDirty = () => {} }) {
+export async function mountScene(element, { theme, lang, scene = null, onDirty = () => {}, onOpenLink = () => {} }) {
   window.EXCALIDRAW_ASSET_PATH = new URL("./", document.baseURI).href;
   let api = null;
   let baseline = null;
@@ -115,6 +115,10 @@ export async function mountScene(element, { theme, lang, scene = null, onDirty =
     renderEmbeddable: () => null,
     autoFocus: true,
     initialData: initialData(scene),
+    onLinkOpen: (opened, event) => {
+      event.preventDefault();
+      onOpenLink(opened.link);
+    },
     onChange: handleChange,
     UIOptions: { canvasActions: CANVAS_ACTIONS },
   }, menu()));

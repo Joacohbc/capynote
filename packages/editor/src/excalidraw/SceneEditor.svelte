@@ -3,7 +3,7 @@
   import { isDarkBackground } from "@/editor/theme.js";
   import { mountScene } from "@/excalidraw/render.js";
 
-  let { t, lang, scene = null, busy = false, onDirty = () => {}, onApply = () => {}, onCancel = () => {} } = $props();
+  let { t, lang, scene = null, busy = false, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
 
   let dialog = $state();
   let stage = $state();
@@ -14,12 +14,61 @@
   let instance = null;
   let disposed = false;
 
+  const LINK_EVENTS = ["click", "auxclick"];
+
+  function onLinkEvent(event) {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const link = target?.closest?.("a[href]");
+    if (!link) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onOpenLink(link.getAttribute("href") ?? "");
+  }
+
+  function guardLinks(node) {
+    for (const type of LINK_EVENTS) node.addEventListener(type, onLinkEvent, true);
+    return () => {
+      for (const type of LINK_EVENTS) node.removeEventListener(type, onLinkEvent, true);
+    };
+  }
+
+  function guardRemovedShortcuts(event) {
+    if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
+    const key = String(event.key ?? "").toLowerCase();
+    if (key !== "/" && key !== "p") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
   onMount(() => {
     const theme = isDarkBackground(dialog) ? "dark" : "light";
+    window.addEventListener("keydown", guardRemovedShortcuts, true);
+    const unbind = [guardLinks(stage)];
+    const guardedPortals = new WeakSet();
+    const guardPortal = (node) => {
+      if (!(node instanceof Element)) return;
+      if (node.matches(".excalidraw-modal-container") && !guardedPortals.has(node)) {
+        guardedPortals.add(node);
+        unbind.push(guardLinks(node));
+      }
+      for (const portal of node.querySelectorAll?.(".excalidraw-modal-container") ?? []) {
+        if (guardedPortals.has(portal)) continue;
+        guardedPortals.add(portal);
+        unbind.push(guardLinks(portal));
+      }
+    };
+    const observer = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) guardPortal(node);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    guardPortal(document.body);
     mountScene(stage, {
       theme,
       lang,
       scene,
+      onOpenLink,
       onDirty: (value) => {
         dirty = value;
         onDirty(value);
@@ -36,6 +85,9 @@
     });
     return () => {
       disposed = true;
+      window.removeEventListener("keydown", guardRemovedShortcuts, true);
+      observer.disconnect();
+      for (const stop of unbind) stop();
       instance?.destroy();
       instance = null;
     };
@@ -122,6 +174,23 @@
   .tools .apply, .tools .apply:hover:not(:disabled) { color: var(--cn-accent-fg); background: var(--cn-accent); }
   .stage { position: relative; flex: 1; min-height: 0; }
   .stage :global(.excalidraw) { width: 100%; height: 100%; }
+  .stage :global(.sidebar-trigger__label-element),
+  .stage :global(.default-sidebar-trigger),
+  .stage :global(.sidebar-trigger),
+  .stage :global(.layer-ui__library),
+  .stage :global(.default-sidebar .sidebar-triggers .sidebar-tab-trigger:last-of-type),
+  .stage :global(.App-toolbar__extra-tools-dropdown [data-testid="toolbar-embeddable"]),
+  .stage :global(.App-toolbar__extra-tools-dropdown .dropdown-menu-container > div:not([class])),
+  .stage :global(.App-toolbar__extra-tools-dropdown div[style*="font-weight"]),
+  .stage :global(li[data-testid="addToLibrary"]),
+  .stage :global([data-testid="collab-button"]),
+  .stage :global(.collab-button),
+  .stage :global(.UserList),
+  .stage :global(.UserList-Wrapper),
+  .stage :global([data-testid="command-palette-button"]),
+  :global(.excalidraw-modal-container .HelpDialog__header) {
+    display: none !important;
+  }
   .error {
     flex-shrink: 0;
     margin: 0;
