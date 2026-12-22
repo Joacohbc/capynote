@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { flushSync, tick } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getLang, initCore, setLang, t as editorT } from "capynote-editor";
-import { applySystemLang, createDesktopApp } from "@/app.js";
-import { createDesktopHost, draftTokenFor } from "@/desktopHost.js";
+import { applySystemLang, createDesktopApp } from "@/app.ts";
+import { createDesktopHost, draftTokenFor } from "@/desktopHost.ts";
 
 const rootDir = join(import.meta.dirname, "../../..");
 const fixturesDir = join(rootDir, "crates/capynote-core/tests/fixtures");

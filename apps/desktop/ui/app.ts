@@ -5,10 +5,55 @@
 
 import { flushSync, mount, unmount } from "svelte";
 import { Icon, NoteEditor, createShortcuts, defaultCore, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
+import type {
+  Core,
+  Language,
+  NoteEditorInstance,
+  NoteFile,
+  NoteHost,
+  SaveResult,
+  TranslateParams,
+} from "capynote-editor";
+import type { DesktopHost } from "@/desktopHost.ts";
+import type { UpdateInfo } from "@/commands.ts";
 import "@/style.css";
 
+export type DesktopAppHost = NoteHost
+  & Required<Pick<DesktopHost, "openFile" | "modKey">>
+  & Partial<Omit<DesktopHost, keyof NoteHost>>;
+
+export interface DesktopAppOptions {
+  host: DesktopAppHost;
+  target: HTMLElement;
+  core?: Core;
+  clock?: () => number;
+  windowObject?: Pick<Window, "addEventListener" | "removeEventListener"> | null;
+  updateCheckDelayMs?: number;
+  updateCheckIntervalMs?: number;
+}
+
+interface UpdateState {
+  kind: "available" | "installing" | "installed";
+  info: UpdateInfo;
+  version?: string | null;
+}
+
+export interface DesktopApp {
+  start(): Promise<void>;
+  dispose(): void;
+  openPath(path: string, options?: { skipConfirm?: boolean }): Promise<void>;
+  openWithDialog(): Promise<void>;
+  newDocument(): Promise<void>;
+  runMenuAction(action: string): Promise<void | SaveResult | null>;
+  onKeyDown(event: KeyboardEvent): void;
+  notify(message: unknown): void;
+  readonly editor: NoteEditorInstance | null;
+  notice: HTMLParagraphElement;
+  updateBanner: HTMLDivElement;
+}
+
 /** Sets the editor UI language from the system locale; exported so the entry point and tests share it. */
-export function applySystemLang(nav = globalThis.navigator) {
+export function applySystemLang(nav: { language?: string } | null = globalThis.navigator): Language {
   const next = resolveLang(null, nav?.language ?? "");
   setLang(next);
   return next;
@@ -17,13 +62,12 @@ export function applySystemLang(nav = globalThis.navigator) {
 /**
  * Creates the desktop application shell around the shared editor.
  *
- * @param {object} options
- * @param {object} options.host `DesktopHost` (or compatible NoteHost) created by desktopHost.js.
- * @param {HTMLElement} options.target Container element for the app.
- * @param {object} [options.core] Core adapter; defaults to the shared WASM core.
- * @param {() => number} [options.clock] Clock override for stable tests.
- * @param {number} [options.updateCheckDelayMs] Delay before the first update check.
- * @param {number} [options.updateCheckIntervalMs] Interval between periodic update checks.
+ * @param options.host `DesktopHost` (or compatible NoteHost) created by desktopHost.ts.
+ * @param options.target Container element for the app.
+ * @param [options.core] Core adapter; defaults to the shared WASM core.
+ * @param [options.clock] Clock override for stable tests.
+ * @param [options.updateCheckDelayMs] Delay before the first update check.
+ * @param [options.updateCheckIntervalMs] Interval between periodic update checks.
  */
 export function createDesktopApp({
   host,
@@ -33,32 +77,32 @@ export function createDesktopApp({
   windowObject = globalThis.window,
   updateCheckDelayMs = 15_000,
   updateCheckIntervalMs = 6 * 60 * 60 * 1000,
-} = {}) {
+}: DesktopAppOptions = {} as DesktopAppOptions): DesktopApp {
   if (!host) throw new Error(t("falta el host de escritorio"));
   if (!target) throw new Error(t("falta el contenedor de la aplicación"));
 
-  let editor = null;
+  let editor: NoteEditorInstance | null = null;
   let dirty = false;
   let started = false;
   let disposed = false;
-  let stopOpen = null;
-  let stopMenu = null;
-  let stopClose = null;
-  let confirmPromise = null;
-  let confirmResolve = null;
-  let confirmOverlay = null;
-  let updateState = null;
-  let updateDismissedVersion = null;
-  let updateTimeout = null;
-  let updateInterval = null;
+  let stopOpen: (() => void) | null = null;
+  let stopMenu: (() => void) | null = null;
+  let stopClose: (() => void) | null = null;
+  let confirmPromise: Promise<boolean> | null = null;
+  let confirmResolve: ((value: boolean) => void) | null = null;
+  let confirmOverlay: HTMLDivElement | null = null;
+  let updateState: UpdateState | null = null;
+  let updateDismissedVersion: string | null = null;
+  let updateTimeout: ReturnType<typeof setTimeout> | null = null;
+  let updateInterval: ReturnType<typeof setInterval> | null = null;
   let updateInstalling = false;
-  let stopLanguage = null;
-  let stopFonts = null;
-  let stopTheme = null;
+  let stopLanguage: (() => void) | null = null;
+  let stopFonts: (() => void) | null = null;
+  let stopTheme: (() => void) | null = null;
   const systemLang = host.lang ?? host.system?.lang ?? getLang();
   const shortcuts = createShortcuts(host.preferences);
 
-  const tr = (text, params = null) => {
+  const tr = (text: string, params: TranslateParams = null): string => {
     const translate = host.system?.t ?? host.t;
     if (typeof translate !== "function") return text;
     return translate(text, params);
@@ -93,13 +137,13 @@ export function createDesktopApp({
   shell.append(notice, updateBanner, editorRoot);
   target.replaceChildren(shell);
 
-  function notify(message) {
+  function notify(message: unknown): void {
     const text = message == null ? "" : String(message);
     notice.textContent = text;
     notice.hidden = text.length === 0;
   }
 
-  function closeConfirm(result) {
+  function closeConfirm(result: boolean): void {
     if (confirmOverlay) {
       confirmOverlay.remove();
       confirmOverlay = null;
@@ -110,7 +154,7 @@ export function createDesktopApp({
     resolve?.(result);
   }
 
-  function confirmDiscard() {
+  function confirmDiscard(): Promise<boolean> {
     if (!dirty) return Promise.resolve(true);
     if (confirmPromise) return confirmPromise;
     const overlay = document.createElement("div");
@@ -134,9 +178,9 @@ export function createDesktopApp({
     dialog.append(message, actions);
     overlay.append(dialog);
     confirmOverlay = overlay;
-    confirmPromise = new Promise((resolve) => {
+    confirmPromise = new Promise<boolean>((resolve) => {
       confirmResolve = resolve;
-      const finish = (value) => closeConfirm(value);
+      const finish = (value: boolean) => closeConfirm(value);
       cancel.addEventListener("click", () => finish(false));
       discard.addEventListener("click", () => finish(true));
       overlay.addEventListener("click", (event) => {
@@ -148,7 +192,7 @@ export function createDesktopApp({
     return confirmPromise;
   }
 
-  function hostFor(prefetched, blank) {
+  function hostFor(prefetched: NoteFile | null, blank: boolean): NoteHost {
     const baseBytes = host.bytes ?? {};
     const baseSystem = host.system ?? {};
     const system = {
@@ -176,7 +220,7 @@ export function createDesktopApp({
     };
   }
 
-  async function unmountEditor({ discard = false } = {}) {
+  async function unmountEditor({ discard = false }: { discard?: boolean } = {}): Promise<void> {
     const current = editor;
     editor = null;
     if (current) {
@@ -189,7 +233,7 @@ export function createDesktopApp({
     dirty = false;
   }
 
-  async function renderEditor(wrappedHost) {
+  async function renderEditor(wrappedHost: NoteHost): Promise<void> {
     if (disposed) return;
     if (editor) await unmountEditor({ discard: true });
     editorRoot.replaceChildren();
@@ -205,17 +249,17 @@ export function createDesktopApp({
     });
   }
 
-  async function showOpened(opened) {
+  async function showOpened(opened: NoteFile): Promise<void> {
     notify("");
     await renderEditor(hostFor(opened, false));
   }
 
-  async function startBlank() {
+  async function startBlank(): Promise<void> {
     notify("");
     await renderEditor(hostFor(null, true));
   }
 
-  async function openPath(path, { skipConfirm = false } = {}) {
+  async function openPath(path: string, { skipConfirm = false }: { skipConfirm?: boolean } = {}): Promise<void> {
     if (!skipConfirm && !(await confirmDiscard())) return;
     try {
       await unmountEditor({ discard: true });
@@ -223,12 +267,12 @@ export function createDesktopApp({
       if (opened) await showOpened(opened);
       else if (!started) await startBlank();
     } catch (error) {
-      notify(error?.message ?? error);
+      notify((error as { message?: unknown })?.message ?? error);
       if (!started) await startBlank();
     }
   }
 
-  async function openWithDialog() {
+  async function openWithDialog(): Promise<void> {
     if (!(await confirmDiscard())) return;
     try {
       if (typeof host.pickFile === "function") {
@@ -241,11 +285,11 @@ export function createDesktopApp({
       const opened = await host.openFile();
       if (opened) await showOpened(opened);
     } catch (error) {
-      notify(error?.message ?? error);
+      notify((error as { message?: unknown })?.message ?? error);
     }
   }
 
-  async function newDocument() {
+  async function newDocument(): Promise<void> {
     if (!(await confirmDiscard())) return;
     try {
       await unmountEditor({ discard: true });
@@ -254,17 +298,17 @@ export function createDesktopApp({
     await startBlank();
   }
 
-  async function handleCloseRequested() {
+  async function handleCloseRequested(): Promise<void> {
     if (!(await confirmDiscard())) return;
     try {
       await unmountEditor({ discard: true });
       await host.closeWindow?.();
     } catch (error) {
-      notify(error?.message ?? error);
+      notify((error as { message?: unknown })?.message ?? error);
     }
   }
 
-  async function runMenuAction(action) {
+  async function runMenuAction(action: string): Promise<void | SaveResult | null> {
     if (action === "new") return newDocument();
     if (action === "open") return openWithDialog();
     if (action === "save") return editor?.save?.();
@@ -272,7 +316,7 @@ export function createDesktopApp({
     return undefined;
   }
 
-  function onKeyDown(event) {
+  function onKeyDown(event: KeyboardEvent): void {
     if (event.defaultPrevented) return;
     const isOtherPlatform = host.modKey === "Meta" ? event.ctrlKey : event.metaKey;
     if (isOtherPlatform) return;
@@ -298,13 +342,13 @@ export function createDesktopApp({
     }
   }
 
-  function onBeforeUnload(event) {
+  function onBeforeUnload(event: BeforeUnloadEvent): void {
     if (!dirty) return;
     event.preventDefault();
     if (event) event.returnValue = "";
   }
 
-  function updateButton(label, onClick) {
+  function updateButton(label: string, onClick: () => void): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = label;
@@ -312,7 +356,7 @@ export function createDesktopApp({
     return button;
   }
 
-  function renderUpdate() {
+  function renderUpdate(): void {
     updateDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
     updateActions.replaceChildren();
     if (!updateState) {
@@ -336,18 +380,18 @@ export function createDesktopApp({
     updateBanner.hidden = false;
   }
 
-  async function openUpdateDownload(url) {
+  async function openUpdateDownload(url: string): Promise<void> {
     try {
       const opener = typeof host.openUrl === "function"
         ? host.openUrl.bind(host)
         : host.system?.openUrl?.bind(host.system);
       if (typeof opener === "function") await opener(url);
     } catch (error) {
-      notify(error?.message ?? error);
+      notify((error as { message?: unknown })?.message ?? error);
     }
   }
 
-  async function installUpdate() {
+  async function installUpdate(): Promise<void> {
     if (!updateState || updateState.kind !== "available" || updateInstalling) return;
     const info = updateState.info;
     updateInstalling = true;
@@ -362,26 +406,26 @@ export function createDesktopApp({
       if (disposed) return;
       updateState = { kind: "available", info };
       renderUpdate();
-      notify(error?.message ?? error);
+      notify((error as { message?: unknown })?.message ?? error);
     } finally {
       updateInstalling = false;
     }
   }
 
-  async function restartAfterUpdate() {
+  async function restartAfterUpdate(): Promise<void> {
     if (!(await confirmDiscard())) return;
     try {
       await unmountEditor({ discard: true });
       await host.restartApp?.();
     } catch (error) {
-      notify(error?.message ?? error);
+      notify((error as { message?: unknown })?.message ?? error);
     }
   }
 
-  async function checkForUpdates() {
+  async function checkForUpdates(): Promise<void> {
     if (disposed || typeof host.checkUpdate !== "function") return;
     if (updateState?.kind === "installing" || updateState?.kind === "installed") return;
-    let info;
+    let info: UpdateInfo | undefined;
     try {
       info = await host.checkUpdate();
     } catch {
@@ -394,7 +438,7 @@ export function createDesktopApp({
     renderUpdate();
   }
 
-  function scheduleUpdateChecks() {
+  function scheduleUpdateChecks(): void {
     if (disposed || typeof host.checkUpdate !== "function") return;
     updateTimeout = setTimeout(() => {
       updateTimeout = null;
@@ -404,17 +448,17 @@ export function createDesktopApp({
     }, updateCheckDelayMs);
   }
 
-  async function onLanguage(lang) {
+  async function onLanguage(lang: Language): Promise<void> {
     renderUpdate();
     try {
       const accelerators = menuAccelerators(host.preferences?.get("shortcuts") ?? null);
       await host.setLocale?.(lang, accelerators);
     } catch (error) {
-      if (!disposed) notify(error?.message ?? error);
+      if (!disposed) notify((error as { message?: unknown })?.message ?? error);
     }
   }
 
-  async function start() {
+  async function start(): Promise<void> {
     if (host.preferences) {
       await host.preferences.load();
       if (disposed) return;
@@ -424,11 +468,11 @@ export function createDesktopApp({
     } else {
       await onLanguage(systemLang);
     }
-    let pending = [];
+    let pending: string[] = [];
     try {
       pending = (await host.takePendingOpen?.()) ?? [];
     } catch (error) {
-      notify(error?.message ?? error);
+      notify((error as { message?: unknown })?.message ?? error);
     }
     if (disposed) return;
     if (pending.length) await openPath(pending[0], { skipConfirm: true });
@@ -444,7 +488,7 @@ export function createDesktopApp({
     scheduleUpdateChecks();
   }
 
-  function dispose() {
+  function dispose(): void {
     disposed = true;
     stopLanguage?.();
     stopLanguage = null;

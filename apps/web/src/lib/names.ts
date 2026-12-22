@@ -1,7 +1,7 @@
 // Pure naming helpers for downloads and staged blobs.
 export const DEFAULT_NOTE_NAME = "sin-titulo.capynote";
 
-export function downloadName(path, fallback = DEFAULT_NOTE_NAME) {
+export function downloadName(path?: string | null, fallback = DEFAULT_NOTE_NAME): string {
   const raw = String(path ?? "").split(/[\\/]/).pop() ?? "";
   const cleaned = raw
     .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "-")
@@ -12,16 +12,16 @@ export function downloadName(path, fallback = DEFAULT_NOTE_NAME) {
   return /\.capynote$/i.test(cleaned) ? cleaned : `${cleaned}.capynote`;
 }
 
-export function stagedNameFor(seq, name) {
-  const base = String(name ?? "adjunto")
-    .split(/[\\/]/).pop()
+export function stagedNameFor(seq: number, name?: string | null): string {
+  const base = (String(name ?? "adjunto")
+    .split(/[\\/]/).pop() as string)
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 80) || "adjunto";
   return `stage-${seq}-${base}`;
 }
 
-export function extensionFromMime(type) {
+export function extensionFromMime(type?: string | null): string {
   const lower = String(type ?? "").toLowerCase();
   if (lower === "image/jpeg") return "jpg";
   if (lower === "image/svg+xml") return "svg";

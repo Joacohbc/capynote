@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryStorage } from "@/lib/storage.js";
-import { createWebHost } from "@/lib/webHost.js";
+import { createMemoryStorage } from "@/lib/storage.ts";
+import { createWebHost } from "@/lib/webHost.ts";
 
 function fakeEnv(overrides = {}) {
   const clicks = [];

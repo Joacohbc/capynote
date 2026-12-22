@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.js";
+import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.ts";
 
 function env(overrides = {}) {
   return {

@@ -5,7 +5,7 @@ import {
   createOpfsAdapter,
   openWebStorage,
   selectStorageKind,
-} from "@/lib/storage.js";
+} from "@/lib/storage.ts";
 
 function fakeOpfsDir() {
   const files = new Map();
