@@ -1,8 +1,8 @@
 // Theme chosen by the user: dark (the default), light or the one of the system, and up to three
 // colors of their own for each. The other tones are computed from those three.
 import { createSubscriber } from "svelte/reactivity";
-import { hexColor } from "@/annotate/color.js";
-import { isDarkColor } from "@/editor/theme.js";
+import { hexColor } from "@/annotate/color.ts";
+import { isDarkColor } from "@/editor/theme.ts";
 
 export const THEMES = ["light", "system"];
 export const THEME_COLORS = ["background", "text", "accent"];

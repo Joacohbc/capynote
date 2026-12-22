@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hexColor } from "@/annotate/color.js";
-import { ANNOTATE_TOOLS, toolForKey } from "@/annotate/tools.js";
+import { hexColor } from "@/annotate/color.ts";
+import { ANNOTATE_TOOLS, toolForKey } from "@/annotate/tools.ts";
 
 const press = (key, extra = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, isComposing: false, ...extra });
 

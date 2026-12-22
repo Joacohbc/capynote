@@ -1,9 +1,9 @@
 <script>
   import { onMount } from "svelte";
-  import { keepFocusInside } from "@/focus.js";
-  import { LANGUAGES, t } from "@/i18n.js";
+  import { keepFocusInside } from "@/focus.ts";
+  import { LANGUAGES, t } from "@/i18n.ts";
   import FontPreference from "@/FontPreference.svelte";
-  import { fontSuggestions } from "@/fonts.js";
+  import { fontSuggestions } from "@/fonts.ts";
   import ShortcutsPreference from "@/ShortcutsPreference.svelte";
   import ThemePreference from "@/ThemePreference.svelte";
 

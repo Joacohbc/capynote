@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAssetStore } from "@/assetStore.js";
+import { createAssetStore } from "@/assetStore.ts";
 
 function storeWith(assetName) {
   const host = { bytes: { readAsset: async () => new Uint8Array([1]), urlFor: async (name) => `blob:${name}` } };

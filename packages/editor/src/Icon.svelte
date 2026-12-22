@@ -1,5 +1,5 @@
 <script>
-  import { ICONS } from "@/icons.js";
+  import { ICONS } from "@/icons.ts";
 
   let { name, size = 16, title = undefined } = $props();
 </script>

@@ -1,6 +1,6 @@
 // Cleans an imported .excalidraw scene before it enters the note.
-import { normalizeLinkTarget } from "@/doc.js";
-import { parseScene } from "@/excalidraw/source.js";
+import { normalizeLinkTarget } from "@/doc.ts";
+import { parseScene } from "@/excalidraw/source.ts";
 
 const EMBEDDED_IMAGE_PREFIX = "data:image/";
 

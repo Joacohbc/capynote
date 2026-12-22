@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAnnotationHistory, drawLayers, editableLayers, extendStroke, layerAt, layerBounds, moveLayer, nextNumber, originalFile, shapeFromDrag } from "@/annotate/layers.js";
+import { createAnnotationHistory, drawLayers, editableLayers, extendStroke, layerAt, layerBounds, moveLayer, nextNumber, originalFile, shapeFromDrag } from "@/annotate/layers.ts";
 
 const style = { color: "#ff0000", width: 4 };
 const arrow = { type: "arrow", x1: 0, y1: 0, x2: 100, y2: 0, ...style };

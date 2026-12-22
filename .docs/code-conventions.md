@@ -25,7 +25,7 @@ Se aplican los principios de `hbc-code-design`: código autoexplicativo, nombres
 
 - Svelte 5 con runes (`$state`, `$derived`, `$props`).
 - El código nuevo de `packages/editor/src`, `packages/core-wasm`, `apps/web/src` y `apps/desktop/ui` se escribe en TypeScript estricto (`tsconfig.base.json`) y sin `any`; las pruebas siguen en JavaScript. Lo que devuelve el WASM se declara en `packages/core-wasm/types.ts` y el contrato del host en `host.ts`. Lo que llega de fuera (JSON de una nota, IPC, preferencias) entra como `unknown` y se comprueba antes de usarlo.
-- Imports dentro de un paquete con alias absoluto y extensión (`@/doc.js`, `@/host.ts`), nunca `./` o `../`; un test lo comprueba en el editor, la web y el escritorio. `packageAlias` (`capynote-editor/vite`) hace que `@/` sea la carpeta de cada paquete. Los archivos que Node ejecuta sin empaquetador (`core-wasm`, `vite/`, `e2e`, `bench` y las configuraciones) usan rutas relativas, porque Node no resuelve `@/`.
+- Imports dentro de un paquete con alias absoluto y extensión (`@/doc.ts`, `@/host.ts`), nunca `./` o `../`; un test lo comprueba en el editor, la web y el escritorio. `packageAlias` (`capynote-editor/vite`) hace que `@/` sea la carpeta de cada paquete. Los archivos que Node ejecuta sin empaquetador (`core-wasm`, `vite/`, `e2e`, `bench` y las configuraciones) usan rutas relativas, porque Node no resuelve `@/`.
 - Textos visibles: `t("literal en español")` con su entrada en inglés en el mismo cambio. Las traducciones están solo en `packages/editor/src/locales/` (y en `locale.rs` las del menú y los diálogos nativos), nunca junto al código que las usa; un test detecta las que faltan y las que sobran.
 - Estilos: solo variables `--cn-*` con valor por defecto; nunca colores sueltos.
 - Binarios: `Uint8Array`, `Blob` y `ArrayBuffer`; nunca base64 ni JSON.
@@ -37,7 +37,7 @@ Se aplican los principios de `hbc-code-design`: código autoexplicativo, nombres
 | --- | --- |
 | Código, identificadores, comentarios, logs, commits, `AGENTS.md`, skills y subagentes | Inglés |
 | Mensajes de error al usuario desde Rust | Español |
-| Textos de la UI | Español como clave, inglés en `locales/en.js` |
+| Textos de la UI | Español como clave, inglés en `locales/en.ts` |
 | `.docs/`, `README.md`, conversación | Español neutro, sin voseo ni regionalismos |
 
 Términos de dominio con el nombre del [glosario](context.md): `note`, `block`, `run`, `chip`, `files`, `checkpoint`, `host`.

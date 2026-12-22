@@ -12,8 +12,8 @@ import { sequence } from "@mermaid-js/diagram-sequence";
 import { state } from "@mermaid-js/diagram-state";
 import { timeline } from "@mermaid-js/diagram-timeline";
 import { createMermaid } from "@mermaid-js/mermaid-base";
-import { diagramPalette } from "@/editor/theme.js";
-import { MAX_CODE_CHARS } from "@/mermaid/source.js";
+import { diagramPalette } from "@/editor/theme.ts";
+import { MAX_CODE_CHARS } from "@/mermaid/source.ts";
 
 const DIAGRAMS = [flowchart, sequence, classDiagram, state, er, gantt, pie, mindmap, timeline, gitGraph, journey, quadrant];
 const DEFAULT_BACKGROUND = "#ffffff";

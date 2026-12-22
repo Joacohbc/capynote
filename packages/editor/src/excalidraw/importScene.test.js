@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { importScene } from "@/excalidraw/importScene.js";
+import { importScene } from "@/excalidraw/importScene.ts";
 
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
 const element = (id, extra = {}) => ({ id, type: "rectangle", x: 0, y: 0, width: 10, height: 10, link: null, isDeleted: false, ...extra });

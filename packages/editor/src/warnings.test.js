@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { setLang, t } from "@/i18n.js";
-import { inspectDetail, inspectRequest, thresholdDetail, thresholdRequest } from "@/warnings.js";
+import { setLang, t } from "@/i18n.ts";
+import { inspectDetail, inspectRequest, thresholdDetail, thresholdRequest } from "@/warnings.ts";
 
 describe("warnings", () => {
   it("formats each threshold crossing in Spanish and English", () => {

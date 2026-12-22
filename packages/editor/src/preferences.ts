@@ -1,11 +1,11 @@
 // Stored user preferences (P0/N10). This module is host-agnostic: hosts inject how the JSON
 // text is read and written, and can be sync, async or fail.
 import { createSubscriber } from "svelte/reactivity";
-import { LOOKS } from "@/excalidraw/look.js";
-import { fontStack } from "@/fonts.js";
-import { LANGUAGES, getLang, resolveLang, setLang } from "@/i18n.js";
-import { isPlainObject } from "@/shortcuts.js";
-import { THEMES } from "@/themes.js";
+import { LOOKS } from "@/excalidraw/look.ts";
+import { fontStack } from "@/fonts.ts";
+import { LANGUAGES, getLang, resolveLang, setLang } from "@/i18n.ts";
+import { isPlainObject } from "@/shortcuts.ts";
+import { THEMES } from "@/themes.ts";
 
 const LANGUAGE_IDS = new Set(LANGUAGES.map((language) => language.id));
 

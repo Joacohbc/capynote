@@ -13,7 +13,7 @@ import {
   scaleWidthsToFit,
   stepColumnWidth,
   totalWidth,
-} from "@/tableWidths.js";
+} from "@/tableWidths.ts";
 
 describe("tableWidths", () => {
   it("clamps widths to the minimum column width", () => {

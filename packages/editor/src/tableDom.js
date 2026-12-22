@@ -1,6 +1,6 @@
 // Shared DOM helpers for resizable/wrapping tables: colgroups, handles and hover tooltips.
 
-import { MAX_COL_WIDTH, MIN_COL_WIDTH, hasFixedWidths, isColumnWidth, normalizeColumnWidths, totalWidth } from "@/tableWidths.js";
+import { MAX_COL_WIDTH, MIN_COL_WIDTH, hasFixedWidths, isColumnWidth, normalizeColumnWidths, totalWidth } from "@/tableWidths.ts";
 
 export const COL_RESIZE_CLASS = "col-resize";
 

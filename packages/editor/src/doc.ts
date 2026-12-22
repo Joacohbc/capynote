@@ -1,14 +1,30 @@
 // Document model of a .capynote (.docs/format.md): doc.json v3/v4 and note.md.
 // Unknown block fields survive (kept in `extra`) so newer readers never lose data.
 // Thresholds and extension lists come from the core through `limits()`; nothing is copied here.
-import { limits as coreLimits, thresholdWarnings as coreThresholdWarnings } from "@/core.js";
-import { fencedMermaid, mermaidCode } from "@/mermaid/source.js";
-import { normalizeColumnWidths } from "@/tableWidths.js";
+import type { Limits, ThresholdSnapshot } from "capynote-core-wasm";
+import { limits as coreLimits, thresholdWarnings as coreThresholdWarnings } from "@/core.ts";
+import { fencedMermaid, mermaidCode } from "@/mermaid/source.ts";
+import type {
+  AssetLookup, AssociatedFile, Block, Chip, ChipImage, ColumnWidths, Fields, MarkKey, Marks, NoteDoc, Run, RunInput, RunList, TableBlock, TextBlock,
+  TextBlockType, TextRun,
+} from "@/model.ts";
+import { normalizeColumnWidths } from "@/tableWidths.ts";
 
-let cachedLimitSource = null;
-let formatInfo = null;
+interface FormatInfo {
+  limits: Limits;
+  images: Set<string>;
+  videos: Set<string>;
+  audios: Set<string>;
+  all: Set<string>;
+}
 
-function coreFormat() {
+type Blocks = readonly Block[] | null | undefined;
+type Name = string | null | undefined;
+
+let cachedLimitSource: Limits | null = null;
+let formatInfo: FormatInfo | null = null;
+
+function coreFormat(): FormatInfo {
   const current = coreLimits();
   if (current !== cachedLimitSource || !formatInfo) {
     cachedLimitSource = current;
@@ -37,11 +53,11 @@ export function mediaExtensions() {
   };
 }
 
-export function isAllowedMediaExt(ext) {
+export function isAllowedMediaExt(ext: Name) {
   return coreFormat().all.has(String(ext ?? "").toLowerCase());
 }
 
-function versionOf(value) {
+function versionOf(value: unknown): number {
   const limits = coreLimits();
   let parsed = value;
   if (typeof parsed === "string") {
@@ -49,38 +65,44 @@ function versionOf(value) {
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return limits.formatVersion;
   if (!Object.prototype.hasOwnProperty.call(parsed, "version")) return limits.formatVersion;
-  const version = parsed.version;
+  const { version } = parsed as Fields;
   if (typeof version === "number" && Number.isInteger(version) && version >= 0) return version;
   return limits.maxDocJsonVersion + 1;
 }
 
 /** A note written by a newer editor opens read-only so capy never drops its fields. */
-export function isReadOnlyVersion(docJson, meta) {
+export function isReadOnlyVersion(docJson: unknown, meta?: unknown) {
   const limits = coreLimits();
   return versionOf(docJson) > limits.maxDocJsonVersion || versionOf(meta) > limits.maxDocJsonVersion;
 }
 
 /** Parses meta.json received as a raw string; anything that is not a JSON object becomes {}. */
-export function parseMetaJson(value) {
+export function parseMetaJson(value: unknown): Fields {
   let parsed = value;
   if (typeof parsed === "string") {
     try { parsed = JSON.parse(parsed); } catch { return {}; }
   }
-  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Fields : {};
+}
+
+/** Lowercase text after the last dot, or the whole name without one. */
+function lastExtension(name: Name) {
+  const text = String(name ?? "");
+  return text.slice(text.lastIndexOf(".") + 1).toLowerCase();
 }
 
 /** "image", "video" or "audio" by file extension. */
-export function mediaOf(name) {
+export function mediaOf(name: Name) {
   const info = coreFormat();
-  const ext = String(name ?? "").split(".").pop().toLowerCase();
+  const ext = lastExtension(name);
   if (info.videos.has(ext)) return "video";
   if (info.audios.has(ext)) return "audio";
   return "image";
 }
 
-export function mediaLimitBytes(name) {
+export function mediaLimitBytes(name: Name) {
   const info = coreFormat();
-  const ext = String(name ?? "").split(".").pop().toLowerCase();
+  const ext = lastExtension(name);
   if (info.videos.has(ext)) return info.limits.maxAssetBytes;
   if (info.audios.has(ext)) return info.limits.maxAudioBytes;
   if (info.images.has(ext)) return info.limits.maxImageBytes;
@@ -88,11 +110,11 @@ export function mediaLimitBytes(name) {
 }
 
 /** Threshold crossing rules live in the core; this keeps the model API for callers. */
-export function thresholdWarnings(before = {}, after = {}) {
+export function thresholdWarnings(before: ThresholdSnapshot | null = {}, after: ThresholdSnapshot | null = {}) {
   return coreThresholdWarnings(before ?? {}, after ?? {});
 }
 
-const MEDIA_WORD = { image: "Image", video: "Video", audio: "Audio" };
+const MEDIA_WORD: Record<string, string> = { image: "Image", video: "Video", audio: "Audio" };
 
 /** Media chips (video/audio) are a v4 feature and stay stamped as v4 even if v5 is opened later. */
 export const MEDIA_DOC_VERSION = 4;
@@ -100,7 +122,7 @@ export const MEDIA_DOC_VERSION = 4;
 const ALLOWED_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 /** Link target allowlist: only http(s) and mailto survive; anything else is dropped and its text kept. */
-export function normalizeLinkTarget(value) {
+export function normalizeLinkTarget(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
@@ -113,10 +135,10 @@ export function normalizeLinkTarget(value) {
   return ALLOWED_LINK_PROTOCOLS.has(parsed.protocol) ? trimmed : null;
 }
 
-export const hasMedia = (blocks) => listImageChips(blocks).some((c) => (c.image.media ?? "image") !== "image");
+export const hasMedia = (blocks: Blocks) => listImageChips(blocks).some((c) => (c.image.media ?? "image") !== "image");
 export const CHIP_CHAR = "\uFFFC";
 
-export const EMPTY_MARKS = Object.freeze({
+export const EMPTY_MARKS: Readonly<Marks> = Object.freeze({
   bold: false,
   italic: false,
   underline: false,
@@ -125,9 +147,9 @@ export const EMPTY_MARKS = Object.freeze({
   link: null,
 });
 
-const MARK_KEYS = ["bold", "italic", "underline", "strike", "code", "link"];
+const MARK_KEYS: MarkKey[] = ["bold", "italic", "underline", "strike", "code", "link"];
 
-const TEXT_BLOCK_TYPES = new Set([
+const TEXT_BLOCK_TYPES = new Set<unknown>([
   "paragraph",
   "heading",
   "bullet",
@@ -153,19 +175,33 @@ export function makeNodeId() {
 const KNOWN_BLOCK_KEYS = new Set(["id", "type", "level", "indent", "checked", "children", "runs", "rows", "extra"]);
 const KNOWN_CHIP_KEYS = new Set(["type", "id", "archivePath", "assetName", "caption", "width", "height", "sizeBytes", "media", "files"]);
 
-const isValidTableColWidths = (value) =>
+const isValidTableColWidths = (value: unknown): value is ColumnWidths =>
   Array.isArray(value) && value.every((width) => width === null || (typeof width === "number" && Number.isFinite(width) && width > 0));
-const isValidCellWrap = (value) => value === "wrap" || value === "truncate";
+const isValidCellWrap = (value: unknown): value is "wrap" | "truncate" => value === "wrap" || value === "truncate";
 
-function isKnownTableField(raw, key, value) {
-  if (raw?.type !== "table") return false;
+/** Block of a parsed `doc.json`; only `type` and `id` are trusted to be text. */
+interface RawBlock extends Fields {
+  type?: string;
+  id?: string;
+}
+
+/** Chip of a parsed `doc.json`, with the values that another editor wrote. */
+interface RawChip extends Fields, Partial<Omit<ChipImage, "files" | "extra">> {
+  type?: string;
+  id?: unknown;
+  archivePath?: string;
+  files?: unknown;
+}
+
+function isKnownTableField(raw: RawBlock, key: string, value: unknown) {
+  if (raw.type !== "table") return false;
   if (key === "colWidths") return isValidTableColWidths(value);
   if (key === "cellWrap") return isValidCellWrap(value);
   return false;
 }
 
-function extraFields(raw) {
-  const out = {};
+function extraFields(raw: RawBlock): { extra?: Fields } {
+  const out: Fields = {};
   for (const [key, value] of Object.entries(raw ?? {})) {
     if (KNOWN_BLOCK_KEYS.has(key) || isKnownTableField(raw, key, value)) continue;
     out[key] = value;
@@ -173,29 +209,31 @@ function extraFields(raw) {
   return Object.keys(out).length ? { extra: out } : {};
 }
 
-function tableLayoutFields(raw) {
-  const out = {};
-  if (isValidTableColWidths(raw?.colWidths)) out.colWidths = normalizeColumnWidths(raw.colWidths);
-  if (isValidCellWrap(raw?.cellWrap)) out.cellWrap = raw.cellWrap;
+function tableLayoutFields(raw: RawBlock) {
+  const out: Pick<TableBlock, "colWidths" | "cellWrap"> = {};
+  if (isValidTableColWidths(raw.colWidths)) out.colWidths = normalizeColumnWidths(raw.colWidths);
+  if (isValidCellWrap(raw.cellWrap)) out.cellWrap = raw.cellWrap;
   return out;
 }
 
-export function chipExtraFields(raw) {
-  const out = {};
+export function chipExtraFields(raw: Fields | null | undefined): Fields | undefined {
+  const out: Fields = {};
   for (const [key, value] of Object.entries(raw ?? {})) if (!KNOWN_CHIP_KEYS.has(key)) out[key] = value;
   return Object.keys(out).length ? out : undefined;
 }
 
-export function isTextBlock(block) {
-  return Boolean(block && TEXT_BLOCK_TYPES.has(block.type));
+const isTextBlockType = (type: unknown): type is TextBlockType => TEXT_BLOCK_TYPES.has(type);
+
+export function isTextBlock(block: Block | null | undefined): block is TextBlock {
+  return Boolean(block && isTextBlockType(block.type));
 }
 
-export function isChip(node) {
+export function isChip(node: RunInput | null | undefined): node is Chip {
   return node?.type === "chip";
 }
 
-export function makeImageChip(meta, caption = "") {
-  const image = {
+export function makeImageChip(meta: Partial<ChipImage>, caption = ""): Chip {
+  const image: ChipImage = {
     assetName: meta.assetName || "image.png",
     stagedName: meta.stagedName,
     relPath: meta.relPath,
@@ -210,14 +248,14 @@ export function makeImageChip(meta, caption = "") {
   return { type: "chip", id: makeNodeId(), text: CHIP_CHAR, image };
 }
 
-function cloneChip(node, freshId = false) {
+function cloneChip(node: Chip, freshId = false): Chip {
   const image = { ...node.image };
   if (Array.isArray(node.image?.files)) image.files = node.image.files.map((file) => ({ ...file }));
   if (node.image?.extra) image.extra = { ...node.image.extra };
   return { type: "chip", id: freshId || !node.id ? makeNodeId() : node.id, text: CHIP_CHAR, image };
 }
 
-export function normalizeMarks(marks) {
+export function normalizeMarks(marks: Partial<Marks> | null | undefined): Marks {
   const link = normalizeLinkTarget(marks?.link);
   return {
     bold: Boolean(marks?.bold),
@@ -229,7 +267,7 @@ export function normalizeMarks(marks) {
   };
 }
 
-export function marksEqual(a, b) {
+export function marksEqual(a: Partial<Marks> | null | undefined, b: Partial<Marks> | null | undefined) {
   return (
     Boolean(a?.bold) === Boolean(b?.bold) &&
     Boolean(a?.italic) === Boolean(b?.italic) &&
@@ -240,12 +278,12 @@ export function marksEqual(a, b) {
   );
 }
 
-function stripChipChars(text) {
+function stripChipChars(text: Name) {
   return String(text ?? "").split(CHIP_CHAR).join("");
 }
 
-export function normalizeRuns(runs) {
-  const out = [];
+export function normalizeRuns(runs: RunList): Run[] {
+  const out: Run[] = [];
   for (const raw of runs ?? []) {
     if (!raw) continue;
     if (isChip(raw)) {
@@ -267,32 +305,32 @@ export function normalizeRuns(runs) {
   return out;
 }
 
-export function runsLength(runs) {
+export function runsLength(runs: RunList) {
   let len = 0;
   for (const r of runs ?? []) len += isChip(r) ? 1 : (r?.text?.length ?? 0);
   return len;
 }
 
-export function runsPlainText(runs) {
+export function runsPlainText(runs: RunList) {
   return (runs ?? []).map(r => (isChip(r) ? CHIP_CHAR : r?.text || "")).join("");
 }
 
-export function chipLabel(node, ordinal) {
+export function chipLabel(node: Chip, ordinal: number | string) {
   const cap = node?.image?.caption;
   const word = MEDIA_WORD[node?.image?.media] ?? "Image";
   return cap ? `[${word} #${ordinal}: ${cap}]` : `[${word} #${ordinal}]`;
 }
 
-export function runsClipboardText(runs, ordinals) {
+export function runsClipboardText(runs: RunList, ordinals?: ReadonlyMap<string, number>) {
   return (runs ?? []).map(r => (isChip(r) ? chipLabel(r, ordinals?.get(r.id) ?? "?") : r?.text || "")).join("");
 }
 
-export function getMarksAtOffset(runs, offset) {
+export function getMarksAtOffset(runs: RunList, offset: number): Marks {
   const list = runs ?? [];
   if (!list.length) return { ...EMPTY_MARKS };
   const target = offset > 0 ? offset - 1 : 0;
   let pos = 0;
-  let lastText = null;
+  let lastText: Partial<Marks> | null = null;
   for (const r of list) {
     const len = isChip(r) ? 1 : (r.text?.length ?? 0);
     if (target < pos + len) {
@@ -305,13 +343,13 @@ export function getMarksAtOffset(runs, offset) {
   return lastText ? normalizeMarks(lastText) : { ...EMPTY_MARKS };
 }
 
-export function sliceRuns(runs, start, end) {
+export function sliceRuns(runs: RunList, start: number, end: number): Run[] {
   const list = runs ?? [];
   const total = runsLength(list);
   const s = Math.max(0, Math.min(total, start));
   const e = Math.max(s, Math.min(total, end));
   if (s === e) return [];
-  const out = [];
+  const out: Run[] = [];
   let pos = 0;
   for (const r of list) {
     if (isChip(r)) {
@@ -331,15 +369,15 @@ export function sliceRuns(runs, start, end) {
   return normalizeRuns(out);
 }
 
-export function cloneRuns(runs, { freshChipIds = false } = {}) {
+export function cloneRuns(runs: readonly Run[] | null | undefined, { freshChipIds = false } = {}): Run[] {
   return (runs ?? []).map(r => (isChip(r) ? cloneChip(r, freshChipIds) : { ...r }));
 }
 
-export function concatRuns(a, b) {
+export function concatRuns(a: RunList, b: RunList) {
   return normalizeRuns([...(a ?? []), ...(b ?? [])]);
 }
 
-export function splitRunsAtOffset(runs, offset) {
+export function splitRunsAtOffset(runs: RunList, offset: number) {
   const total = runsLength(runs);
   const pos = Math.max(0, Math.min(total, offset));
   return {
@@ -348,7 +386,7 @@ export function splitRunsAtOffset(runs, offset) {
   };
 }
 
-export function insertNodesIntoRuns(runs, start, end, nodes) {
+export function insertNodesIntoRuns(runs: RunList, start: number, end: number, nodes: RunList) {
   const total = runsLength(runs);
   const s = Math.max(0, Math.min(total, start));
   const e = Math.max(s, Math.min(total, end));
@@ -357,22 +395,22 @@ export function insertNodesIntoRuns(runs, start, end, nodes) {
   return { runs: next, caret: Math.min(runsLength(next), s + runsLength(middle)) };
 }
 
-export function insertTextIntoRuns(runs, start, end, text, marks = EMPTY_MARKS) {
+export function insertTextIntoRuns(runs: RunList, start: number, end: number, text: string, marks: Partial<Marks> = EMPTY_MARKS) {
   const str = stripChipChars(text);
   return insertNodesIntoRuns(runs, start, end, str ? [{ type: "text", text: str, ...normalizeMarks(marks) }] : []);
 }
 
-export function deleteRangeFromRuns(runs, start, end) {
+export function deleteRangeFromRuns(runs: RunList, start: number, end: number) {
   return insertNodesIntoRuns(runs, start, end, []);
 }
 
-export function rangeHasMark(runs, start, end, markKey) {
+export function rangeHasMark(runs: RunList, start: number, end: number, markKey: MarkKey) {
   const texts = sliceRuns(runs, start, end).filter(r => !isChip(r));
   if (!texts.length) return false;
   return texts.every(r => (markKey === "link" ? Boolean(r.link) : Boolean(r[markKey])));
 }
 
-export function setMarkOnRange(runs, start, end, markKey, markValue) {
+export function setMarkOnRange(runs: RunList, start: number, end: number, markKey: MarkKey, markValue: boolean | string | null) {
   const total = runsLength(runs);
   const s = Math.max(0, Math.min(total, start));
   const e = Math.max(s, Math.min(total, end));
@@ -381,23 +419,23 @@ export function setMarkOnRange(runs, start, end, markKey, markValue) {
   return normalizeRuns([...sliceRuns(runs, 0, s), ...mid, ...sliceRuns(runs, e, total)]);
 }
 
-export function toggleMarkOnRange(runs, start, end, markKey, markValue = true) {
+export function toggleMarkOnRange(runs: RunList, start: number, end: number, markKey: MarkKey, markValue: boolean | string = true) {
   const allHave = rangeHasMark(runs, start, end, markKey);
   const nextVal = allHave ? (markKey === "link" ? null : false) : markValue;
   return setMarkOnRange(runs, start, end, markKey, nextVal);
 }
 
-export function clearFormattingOnRange(runs, start, end) {
+export function clearFormattingOnRange(runs: RunList, start: number, end: number) {
   const total = runsLength(runs);
   const s = Math.max(0, Math.min(total, start));
   const e = Math.max(s, Math.min(total, end));
   if (s === e) return normalizeRuns(runs);
-  const mid = sliceRuns(runs, s, e).map(r => (isChip(r) ? r : { type: "text", text: r.text, ...EMPTY_MARKS }));
+  const mid = sliceRuns(runs, s, e).map((r): Run => (isChip(r) ? r : { type: "text", text: r.text, ...EMPTY_MARKS }));
   return normalizeRuns([...sliceRuns(runs, 0, s), ...mid, ...sliceRuns(runs, e, total)]);
 }
 
-function splitTokensKeepingWhitespace(str) {
-  const out = [];
+function splitTokensKeepingWhitespace(str: string) {
+  const out: string[] = [];
   const re = /\S+|[ \t]+|\n/g;
   let m;
   while ((m = re.exec(str)) !== null) {
@@ -406,7 +444,20 @@ function splitTokensKeepingWhitespace(str) {
   return out;
 }
 
-function caretOnlyToken(offset) {
+/** Piece of text, line break or chip to draw. */
+export interface RenderToken {
+  text: string;
+  marks: Marks;
+  selected: boolean;
+  startOffset: number;
+  endOffset: number;
+  hasCaret: boolean;
+  caretLocalOffset: number;
+  isNewline: boolean;
+  chip: Chip | null;
+}
+
+function caretOnlyToken(offset: number): RenderToken {
   return {
     text: "",
     marks: { ...EMPTY_MARKS },
@@ -420,7 +471,7 @@ function caretOnlyToken(offset) {
   };
 }
 
-export function segmentRunsForRender(runs, selStart = -1, selEnd = -1, caretPos = -1) {
+export function segmentRunsForRender(runs: RunList, selStart = -1, selEnd = -1, caretPos = -1) {
   const list = normalizeRuns(runs);
   const total = runsLength(list);
   const hasSel = selStart >= 0 && selEnd > selStart;
@@ -429,10 +480,10 @@ export function segmentRunsForRender(runs, selStart = -1, selEnd = -1, caretPos 
     return [{ ...caretOnlyToken(0), hasCaret: caretPos === 0 }];
   }
 
-  const tokens = [];
+  const tokens: RenderToken[] = [];
   let pos = 0;
 
-  const pushSlice = (text, marks, sOff, eOff) => {
+  const pushSlice = (text: string, marks: Marks, sOff: number, eOff: number) => {
     if (!text.length) return;
     if (text === "\n") {
       tokens.push({
@@ -510,9 +561,9 @@ export function segmentRunsForRender(runs, selStart = -1, selEnd = -1, caretPos 
   return tokens;
 }
 
-export function segmentRunsByLines(runs, selStart = -1, selEnd = -1, caretPos = -1) {
+export function segmentRunsByLines(runs: RunList, selStart = -1, selEnd = -1, caretPos = -1) {
   const flat = segmentRunsForRender(runs, selStart, selEnd, caretPos);
-  const lines = [[]];
+  const lines: RenderToken[][] = [[]];
   for (const tok of flat) {
     if (tok.isNewline) {
       if (tok.hasCaret) {
@@ -530,23 +581,23 @@ export function segmentRunsByLines(runs, selStart = -1, selEnd = -1, caretPos = 
   return lines;
 }
 
-export function createEmptyDoc(title = "Untitled Note") {
+export function createEmptyDoc(title = "Untitled Note"): NoteDoc {
   return {
     title,
     blocks: [{ id: makeBlockId(), type: "paragraph", children: [] }],
   };
 }
 
-function headerCellRuns(c) {
+function headerCellRuns(c: number): TextRun[] {
   return [{ type: "text", text: `Col ${c + 1}`, ...EMPTY_MARKS, bold: true }];
 }
 
-export function createTableBlock(rows = 3, cols = 3) {
+export function createTableBlock(rows = 3, cols = 3): TableBlock {
   const rCount = Math.max(2, rows);
   const cCount = Math.max(1, cols);
-  const grid = [];
+  const grid: Run[][][] = [];
   for (let r = 0; r < rCount; r++) {
-    const row = [];
+    const row: Run[][] = [];
     for (let c = 0; c < cCount; c++) {
       row.push(r === 0 ? headerCellRuns(c) : []);
     }
@@ -555,16 +606,16 @@ export function createTableBlock(rows = 3, cols = 3) {
   return { id: makeBlockId(), type: "table", rows: grid, colWidths: Array(cCount).fill(null), cellWrap: "wrap" };
 }
 
-export function createHeaderCell(colIndex) {
+export function createHeaderCell(colIndex: number) {
   return headerCellRuns(colIndex);
 }
 
-export function getExtension(path) {
+export function getExtension(path: Name) {
   if (!path || !path.includes(".")) return "";
-  return path.split(".").pop().toLowerCase();
+  return lastExtension(path);
 }
 
-export function slugifyTitle(title) {
+export function slugifyTitle(title: Name) {
   const cleaned = String(title ?? "")
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -575,7 +626,7 @@ export function slugifyTitle(title) {
   return cleaned || "note";
 }
 
-export function sanitizeAssetName(name, fallbackExt = "png") {
+export function sanitizeAssetName(name: Name, fallbackExt = "png") {
   const raw = String(name ?? "").split(/[\\/]/).pop() || "";
   const dot = raw.lastIndexOf(".");
   const rawExt = dot > 0 ? raw.slice(dot + 1).toLowerCase() : fallbackExt;
@@ -591,7 +642,7 @@ export function sanitizeAssetName(name, fallbackExt = "png") {
 }
 
 /** Associated files may use any extension, unlike media chips. */
-export function sanitizeFileName(name, fallbackExt = "bin") {
+export function sanitizeFileName(name: Name, fallbackExt = "bin") {
   const raw = String(name ?? "").split(/[\\/]/).pop() || "";
   const dot = raw.lastIndexOf(".");
   const rawExt = dot > 0 ? raw.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, "") : "";
@@ -606,7 +657,7 @@ export function sanitizeFileName(name, fallbackExt = "bin") {
   return `${base}.${ext}`;
 }
 
-function uniqueName(name, used) {
+function uniqueName(name: string, used: Set<string>) {
   if (!used.has(name)) {
     used.add(name);
     return name;
@@ -624,7 +675,7 @@ function uniqueName(name, used) {
   return candidate;
 }
 
-export function forEachNodeList(blocks, fn) {
+export function forEachNodeList(blocks: Blocks, fn: (runs: Run[], block: Block) => void) {
   for (const b of blocks ?? []) {
     if (isTextBlock(b)) fn(b.children ?? [], b);
     else if (b?.type === "table") {
@@ -633,33 +684,40 @@ export function forEachNodeList(blocks, fn) {
   }
 }
 
-export function listImageChips(blocks) {
-  const chips = [];
+export function listImageChips(blocks: Blocks): Chip[] {
+  const chips: Chip[] = [];
   forEachNodeList(blocks, list => {
     for (const n of list) if (isChip(n)) chips.push(n);
   });
   return chips;
 }
 
-export function computeChipOrdinals(blocks) {
-  const map = new Map();
+export function computeChipOrdinals(blocks: Blocks) {
+  const map = new Map<string, number>();
   listImageChips(blocks).forEach((chip, i) => map.set(chip.id, i + 1));
   return map;
 }
 
-export function computeAssetPlan(blocks) {
-  const map = new Map();
-  const firstByStaged = new Map();
+/** Names in the archive for a chip and its files; null keeps a file that is not stored. */
+export interface AssetPlan {
+  main: string;
+  files: { file: AssociatedFile; exportName: string | null }[];
+}
+
+export function computeAssetPlan(blocks: Blocks) {
+  const map = new Map<string, AssetPlan>();
+  const firstByStaged = new Map<string, string>();
   listImageChips(blocks).forEach((chip, i) => {
     const prefix = String(i + 1).padStart(2, "0");
     const clean = sanitizeAssetName(chip.image.assetName || chip.image.stagedName || "image.png");
     const staged = chip.image.stagedName;
-    const main = staged && firstByStaged.has(staged) ? firstByStaged.get(staged) : `${prefix}-${clean}`;
+    const main = (staged && firstByStaged.get(staged)) || `${prefix}-${clean}`;
     if (staged && !firstByStaged.has(staged)) firstByStaged.set(staged, main);
     const used = new Set([main]);
     const files = (chip.image.files ?? []).map((file) => {
       if (!file.stagedName) return { file, exportName: null };
-      if (firstByStaged.has(file.stagedName)) return { file, exportName: firstByStaged.get(file.stagedName) };
+      const known = firstByStaged.get(file.stagedName);
+      if (known) return { file, exportName: known };
       const cleanFile = sanitizeFileName(file.assetName || file.archivePath || "file.bin");
       const exportName = uniqueName(`${prefix}-${cleanFile}`, used);
       firstByStaged.set(file.stagedName, exportName);
@@ -670,17 +728,23 @@ export function computeAssetPlan(blocks) {
   return map;
 }
 
-export function computeOrderedAssets(blocks) {
-  const map = new Map();
+export function computeOrderedAssets(blocks: Blocks) {
+  const map = new Map<string, string>();
   for (const [id, plan] of computeAssetPlan(blocks)) map.set(id, plan.main);
   return map;
 }
 
-function escapeMdAlt(text) {
+function escapeMdAlt(text: string) {
   return String(text ?? "").replace(/[\r\n]+/g, " ").replace(/([\[\]])/g, "\\$1").trim();
 }
 
-export function serializeRunsToMarkdown(runs, { assetMap = null, imagePathPrefix = "assets/" } = {}) {
+interface MarkdownOptions {
+  /** Names in the archive by chip id; a chip without a name is left out. */
+  assetMap?: ReadonlyMap<string, string> | null;
+  imagePathPrefix?: string;
+}
+
+export function serializeRunsToMarkdown(runs: RunList, { assetMap = null, imagePathPrefix = "assets/" }: MarkdownOptions = {}) {
   const list = normalizeRuns(runs);
   let out = "";
   for (const r of list) {
@@ -707,21 +771,21 @@ export function serializeRunsToMarkdown(runs, { assetMap = null, imagePathPrefix
   return out;
 }
 
-function resolveImageRef(rawRef, assetLookup) {
+function resolveImageRef(rawRef: string, assetLookup?: AssetLookup | null) {
   const ref = String(rawRef ?? "").trim().replace(/^\.\//, "");
-  return assetLookup?.get(ref) ?? assetLookup?.get(ref.split("/").pop()) ?? null;
+  return assetLookup?.get(ref) ?? assetLookup?.get(ref.slice(ref.lastIndexOf("/") + 1)) ?? null;
 }
 
-export function parseInlineMarkdownToRuns(mdLine, assetLookup = null) {
+export function parseInlineMarkdownToRuns(mdLine: Name, assetLookup: AssetLookup | null = null): Run[] {
   const src = String(mdLine ?? "");
   if (!src) return [];
-  const runs = [];
+  const runs: Run[] = [];
   let i = 0;
 
-  const pushPlain = (text, marks = EMPTY_MARKS) => {
+  const pushPlain = (text: string, marks: Marks = EMPTY_MARKS) => {
     if (text) runs.push({ type: "text", text, ...marks });
   };
-  const nested = text => parseInlineMarkdownToRuns(text, assetLookup);
+  const nested = (text: string) => parseInlineMarkdownToRuns(text, assetLookup);
 
   while (i < src.length) {
     if (src.startsWith("![", i)) {
@@ -793,22 +857,22 @@ export function parseInlineMarkdownToRuns(mdLine, assetLookup = null) {
   return normalizeRuns(runs);
 }
 
-function escapeTableCell(md) {
+function escapeTableCell(md: string) {
   return md.replace(/\|/g, "\\|").replace(/\n/g, " ").trim() || " ";
 }
 
-export function serializeToMarkdown(doc, { imagePathPrefix = "assets/", includeTitle = false } = {}) {
+export function serializeToMarkdown(doc: Partial<NoteDoc> | null | undefined, { imagePathPrefix = "assets/", includeTitle = false } = {}) {
   const blocks = doc?.blocks ?? [];
   const assetMap = computeOrderedAssets(blocks);
-  const inline = runs => serializeRunsToMarkdown(runs, { assetMap, imagePathPrefix });
-  const parts = [];
+  const inline = (runs: RunList) => serializeRunsToMarkdown(runs, { assetMap, imagePathPrefix });
+  const parts: string[] = [];
   const title = String(doc?.title ?? "").trim() || "Untitled Note";
   let listNum = 0;
 
   for (const b of blocks) {
     if (!b) continue;
     if (b.type !== "numbered") listNum = 0;
-    const pad = "  ".repeat(Math.max(0, Math.min(4, Number(b.indent) || 0)));
+    const pad = "  ".repeat(Math.max(0, Math.min(4, Number(isTextBlock(b) && b.indent) || 0)));
 
     if (b.type === "paragraph") {
       const md = inline(b.children).trim();
@@ -834,7 +898,7 @@ export function serializeToMarkdown(doc, { imagePathPrefix = "assets/", includeT
       const rows = b.rows ?? [];
       if (!rows.length) continue;
       const cols = Math.max(1, ...rows.map(r => r.length));
-      const formatRow = row => `| ${Array.from({ length: cols }, (_, c) => escapeTableCell(inline(row[c] ?? []))).join(" | ")} |`;
+      const formatRow = (row: Run[][]) => `| ${Array.from({ length: cols }, (_, c) => escapeTableCell(inline(row[c] ?? []))).join(" | ")} |`;
       parts.push([
         formatRow(rows[0]),
         `| ${Array.from({ length: cols }, () => "---").join(" | ")} |`,
@@ -855,18 +919,18 @@ export function serializeToMarkdown(doc, { imagePathPrefix = "assets/", includeT
   return body ? `${body}\n` : "";
 }
 
-function serializeNodeFile(file, exportName) {
-  const { stagedName: _stagedName, stagedSize: _stagedSize, ...rest } = file ?? {};
+function serializeNodeFile(file: AssociatedFile, exportName: string | null | undefined): Fields {
+  const { stagedName: _stagedName, stagedSize: _stagedSize, ...rest } = file;
   if (!exportName) return rest;
   const fallbackName = exportName.replace(/^\d{2}-/, "");
   return {
     ...rest,
     archivePath: `assets/${exportName}`,
-    assetName: file?.assetName || fallbackName,
+    assetName: file.assetName || fallbackName,
   };
 }
 
-function serializeNodes(list, assetPlan) {
+function serializeNodes(list: RunList, assetPlan: ReadonlyMap<string, AssetPlan>) {
   return normalizeRuns(list).map(n => {
     if (!isChip(n)) return n;
     const plan = assetPlan.get(n.id);
@@ -875,7 +939,7 @@ function serializeNodes(list, assetPlan) {
       const fileExport = plan?.files?.[index]?.exportName;
       return serializeNodeFile(file, fileExport);
     });
-    const out = {
+    const out: Fields = {
       ...(n.image.extra ?? {}),
       type: "chip",
       id: n.id,
@@ -894,7 +958,7 @@ function serializeNodes(list, assetPlan) {
   });
 }
 
-export function serializeDocJson(doc) {
+export function serializeDocJson(doc: Partial<NoteDoc> | null | undefined) {
   const assetPlan = computeAssetPlan(doc?.blocks ?? []);
   const blocks = (doc?.blocks ?? []).map(b => {
     if (b.type === "table") {
@@ -924,35 +988,40 @@ export function serializeDocJson(doc) {
 }
 
 /** Visits every chip of a parsed `doc.json`, before hydration. */
-export function forEachRawChip(rawBlocks, fn) {
-  const visit = (raw) => { if (raw?.type === "chip" || raw?.type === "image") fn(raw); };
-  const visitList = (list) => { if (Array.isArray(list)) list.forEach(visit); };
+export function forEachRawChip(rawBlocks: unknown, fn: (chip: RawChip) => void) {
+  const visit = (raw: RawChip | null | undefined) => { if (raw?.type === "chip" || raw?.type === "image") fn(raw); };
+  const visitList = (list: unknown) => { if (Array.isArray(list)) list.forEach((raw) => visit(raw)); };
   for (const raw of Array.isArray(rawBlocks) ? rawBlocks : []) {
     visit(raw);
     if (raw?.type === "table" && Array.isArray(raw.rows)) {
-      for (const row of raw.rows) if (Array.isArray(row)) row.forEach(visitList);
+      for (const row of raw.rows) if (Array.isArray(row)) row.forEach((cell) => visitList(cell));
     } else {
       visitList(raw?.children ?? raw?.runs);
     }
   }
 }
 
-function collectChipPaths(rawBlocks) {
-  const paths = new Set();
+function collectChipPaths(rawBlocks: unknown) {
+  const paths = new Set<string>();
   forEachRawChip(rawBlocks, ({ archivePath }) => {
     if (typeof archivePath === "string" && archivePath) paths.add(archivePath);
   });
   return paths;
 }
 
-function hydrateFiles(rawFiles, assetLookup, budget) {
+/** Paths that are the image of some chip, which an associated file cannot take. */
+interface FileBudget {
+  chipPaths: Set<string>;
+}
+
+function hydrateFiles(rawFiles: unknown, assetLookup: AssetLookup | null | undefined, budget: FileBudget): AssociatedFile[] | undefined {
   if (!Array.isArray(rawFiles) || !rawFiles.length) return undefined;
-  const files = [];
-  const seenInChip = new Set();
-  for (const raw of rawFiles) {
+  const files: AssociatedFile[] = [];
+  const seenInChip = new Set<string>();
+  for (const raw of rawFiles as (AssociatedFile | null)[]) {
     if (!raw || typeof raw !== "object") continue;
     const { archivePath: rawPath, assetName: rawName, stagedName: _drop, ...rest } = raw;
-    const meta = assetLookup?.get(rawPath) ?? assetLookup?.get(rawName);
+    const meta = assetLookup?.get(rawPath ?? "") ?? assetLookup?.get(rawName ?? "");
     const archivePath = rawPath || (meta?.assetName ? `assets/${meta.assetName}` : "");
     if (!archivePath) continue;
     if (budget.chipPaths.has(archivePath) || seenInChip.has(archivePath)) continue;
@@ -968,15 +1037,16 @@ function hydrateFiles(rawFiles, assetLookup, budget) {
   return files.length ? files : undefined;
 }
 
-function hydrateNodes(rawList, assetLookup, budget) {
-  const out = [];
-  for (const raw of Array.isArray(rawList) ? rawList : []) {
+function hydrateNodes(rawList: unknown, assetLookup: AssetLookup | null | undefined, budget: FileBudget): Run[] {
+  const out: RunInput[] = [];
+  for (const raw of (Array.isArray(rawList) ? rawList : []) as (RawChip | null)[]) {
     if (!raw) continue;
     if (raw.type !== "chip") {
-      out.push(raw);
+      // `normalizeRuns` leaves out what has no text.
+      out.push(raw as RunInput);
       continue;
     }
-    const meta = assetLookup?.get(raw.archivePath) ?? assetLookup?.get(raw.assetName);
+    const meta = assetLookup?.get(raw.archivePath ?? "") ?? assetLookup?.get(raw.assetName ?? "");
     if (!meta) continue;
     const chip = makeImageChip({
       ...meta,
@@ -988,18 +1058,19 @@ function hydrateNodes(rawList, assetLookup, budget) {
       extra: chipExtraFields(raw),
     }, raw.caption);
     if (raw.id) chip.id = String(raw.id);
-    chip.image.assetName = raw.assetName || meta.assetName;
+    chip.image.assetName = raw.assetName || meta.assetName || chip.image.assetName;
     out.push(chip);
   }
   return normalizeRuns(out);
 }
 
-export function hydrateDocJson(parsed, assetLookup) {
-  if (typeof parsed === "string") {
-    try { parsed = JSON.parse(parsed); } catch { parsed = null; }
+export function hydrateDocJson(source: unknown, assetLookup?: AssetLookup | null): NoteDoc {
+  let parsed = source as Fields | null | undefined;
+  if (typeof source === "string") {
+    try { parsed = JSON.parse(source); } catch { parsed = null; }
   }
-  const rawBlocks = Array.isArray(parsed?.blocks) ? parsed.blocks : [];
-  const blocks = [];
+  const rawBlocks: (RawBlock | null)[] = Array.isArray(parsed?.blocks) ? parsed.blocks : [];
+  const blocks: Block[] = [];
   const budget = { chipPaths: collectChipPaths(rawBlocks) };
 
   for (const raw of rawBlocks) {
@@ -1020,7 +1091,7 @@ export function hydrateDocJson(parsed, assetLookup) {
       blocks.push({ id: raw.id || makeBlockId(), type: "divider", ...extraFields(raw) });
       continue;
     }
-    if (isTextBlock(raw)) {
+    if (isTextBlockType(raw.type)) {
       blocks.push({
         id: raw.id || makeBlockId(),
         type: raw.type,
@@ -1040,7 +1111,7 @@ export function hydrateDocJson(parsed, assetLookup) {
   };
 }
 
-export function serializeSnapshot(doc) {
+export function serializeSnapshot(doc: Partial<NoteDoc> | null | undefined) {
   const norm = (doc?.blocks ?? []).map(b => {
     if (b.type === "table") return { t: "tb", r: b.rows };
     if (b.type === "divider") return { t: "d" };
@@ -1049,10 +1120,10 @@ export function serializeSnapshot(doc) {
   return JSON.stringify({ title: doc?.title || "", blocks: norm });
 }
 
-export function parseMarkdownToBlocks(markdown, assetLookup) {
+export function parseMarkdownToBlocks(markdown: Name, assetLookup?: AssetLookup | null): Block[] {
   const lines = String(markdown ?? "").replace(/\r\n/g, "\n").split("\n");
-  const blocks = [];
-  const inline = text => parseInlineMarkdownToRuns(text, assetLookup);
+  const blocks: Block[] = [];
+  const inline = (text: string) => parseInlineMarkdownToRuns(text, assetLookup);
   let i = 0;
 
   while (i < lines.length) {
@@ -1061,7 +1132,7 @@ export function parseMarkdownToBlocks(markdown, assetLookup) {
     if (!trimmed) { i += 1; continue; }
 
     if (trimmed.startsWith("```")) {
-      const codeLines = [];
+      const codeLines: string[] = [];
       i += 1;
       while (i < lines.length && !lines[i].trim().startsWith("```")) {
         codeLines.push(lines[i]);
@@ -1079,8 +1150,8 @@ export function parseMarkdownToBlocks(markdown, assetLookup) {
     }
 
     if (trimmed.startsWith("|") && i + 1 < lines.length && /^\|\s*[-:|\s]+\|$/.test(lines[i + 1].trim())) {
-      const rows = [];
-      const parsePipeRow = rowStr =>
+      const rows: Run[][][] = [];
+      const parsePipeRow = (rowStr: string) =>
         rowStr.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => inline(c.trim()));
       rows.push(parsePipeRow(line));
       i += 2;
@@ -1148,19 +1219,19 @@ export function parseMarkdownToBlocks(markdown, assetLookup) {
   return blocks;
 }
 
-export function fitImageDimensions(width, height, maxW = 560, maxH = 340) {
+export function fitImageDimensions(width: unknown, height: unknown, maxW = 560, maxH = 340) {
   const w = Number(width) > 0 ? Number(width) : maxW;
   const h = Number(height) > 0 ? Number(height) : maxH;
   const scale = Math.min(1, maxW / w, maxH / h);
   return { w: Math.max(48, Math.round(w * scale)), h: Math.max(48, Math.round(h * scale)) };
 }
 
-function readU16BE(b, off) { return (b[off] << 8) | b[off + 1]; }
-function readU16LE(b, off) { return b[off] | (b[off + 1] << 8); }
-function readU32BE(b, off) { return ((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) >>> 0; }
-function readU32LE(b, off) { return (b[off] | (b[off + 1] << 8) | (b[off + 2] << 16) | (b[off + 3] << 24)) >>> 0; }
+function readU16BE(b: Uint8Array, off: number) { return (b[off] << 8) | b[off + 1]; }
+function readU16LE(b: Uint8Array, off: number) { return b[off] | (b[off + 1] << 8); }
+function readU32BE(b: Uint8Array, off: number) { return ((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) >>> 0; }
+function readU32LE(b: Uint8Array, off: number) { return (b[off] | (b[off + 1] << 8) | (b[off + 2] << 16) | (b[off + 3] << 24)) >>> 0; }
 
-export function readImageDimensionsFromBytes(bytes, ext) {
+export function readImageDimensionsFromBytes(bytes: Uint8Array | null | undefined, ext: Name) {
   const fallback = { width: 640, height: 400 };
   if (!bytes || bytes.length < 16) return fallback;
   const lower = String(ext ?? "").toLowerCase();

@@ -1,8 +1,8 @@
 // UI language for the editor package. Spanish text is the source and the lookup key, so a
-// translation call reads like the UI it renders; English lives in locales/en.js.
+// translation call reads like the UI it renders; English lives in locales/en.ts.
 import { createSubscriber } from "svelte/reactivity";
-import en from "@/locales/en.js";
-import messagesEn from "@/locales/messages.en.js";
+import en from "@/locales/en.ts";
+import messagesEn from "@/locales/messages.en.ts";
 
 const DICTS = { en };
 const MESSAGE_DICTS = { en: messagesEn };

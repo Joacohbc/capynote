@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fontStack, followFonts, isFontInstalled, isFontName } from "@/fonts.js";
-import { setLang } from "@/i18n.js";
+import { fontStack, followFonts, isFontInstalled, isFontName } from "@/fonts.ts";
+import { setLang } from "@/i18n.ts";
 import PreferencesDialog from "@/PreferencesDialog.svelte";
-import { createPreferences } from "@/preferences.js";
+import { createPreferences } from "@/preferences.ts";
 
 const root = () => document.documentElement.style;
 

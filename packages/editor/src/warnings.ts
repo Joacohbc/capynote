@@ -1,7 +1,7 @@
 // Warning details for open (inspect) and editing threshold crossings. Every warning is a
 // confirmation the user must see; nothing here can mark a warning as silenced.
-import { formatBytes } from "@/media.js";
-import { translateMessage } from "@/i18n.js";
+import { formatBytes } from "@/media.ts";
+import { translateMessage } from "@/i18n.ts";
 
 const mb = (bytes) => (Number(bytes) / (1024 * 1024)).toFixed(1);
 

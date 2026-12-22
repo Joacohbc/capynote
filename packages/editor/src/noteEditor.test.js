@@ -5,15 +5,15 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import Annotator from "@/annotate/Annotator.svelte";
 import ChipView from "@/ChipView.svelte";
-import { assetBytes, defaultCore, initCore, open as coreOpen, bundleBytes } from "@/core.js";
-import { formatHistoryTime } from "@/history.js";
-import { setLang, t } from "@/i18n.js";
+import { assetBytes, defaultCore, initCore, open as coreOpen, bundleBytes } from "@/core.ts";
+import { formatHistoryTime } from "@/history.ts";
+import { setLang, t } from "@/i18n.ts";
 import NoteEditor from "@/NoteEditor.svelte";
-import { createPreferences, followLanguage } from "@/preferences.js";
+import { createPreferences, followLanguage } from "@/preferences.ts";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.js";
 
 const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn(), exportStoredScene: vi.fn(), sceneFromMermaid: vi.fn() }));
-vi.mock("@/excalidraw/render.js", () => excalidrawRender);
+vi.mock("@/excalidraw/render.ts", () => excalidrawRender);
 
 const packageDir = join(import.meta.dirname, "..");
 const fixturesDir = join(packageDir, "../../crates/capynote-core/tests/fixtures");

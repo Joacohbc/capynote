@@ -1,6 +1,6 @@
 // Shared chip image for diagrams: rendered SVG plus its source as an associated file.
-import { sanitizeAssetName } from "@/doc.js";
-import { SOURCE_ROLE } from "@/mermaid/source.js";
+import { sanitizeAssetName } from "@/doc.ts";
+import { SOURCE_ROLE } from "@/mermaid/source.ts";
 
 const DEFAULT_IMAGE_NAME = "diagrama.svg";
 

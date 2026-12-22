@@ -1,7 +1,7 @@
 // Resolves chip staged names to bytes and blob URLs. Existing archive assets are read through
 // core.assetBytes by entry index; newly staged assets are read through NoteHost.readAsset.
 // Blob URLs are revoked on dispose; bytes are never encoded as base64 or JSON.
-import { mimeFor } from "@/media.js";
+import { mimeFor } from "@/media.ts";
 
 export function safeStagedComponent(name) {
   const cleaned = String(name ?? "")

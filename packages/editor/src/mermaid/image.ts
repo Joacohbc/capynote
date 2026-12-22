@@ -1,7 +1,7 @@
 // Chip image of a Mermaid diagram: the rendered SVG plus its code as an associated Markdown file.
-import { diagramChipImage } from "@/editor/diagramImage.js";
-import { diagramTheme, renderDiagram } from "@/mermaid/render.js";
-import { diagramField, fencedMermaid } from "@/mermaid/source.js";
+import { diagramChipImage } from "@/editor/diagramImage.ts";
+import { diagramTheme, renderDiagram } from "@/mermaid/render.ts";
+import { diagramField, fencedMermaid } from "@/mermaid/source.ts";
 
 const SOURCE_NAME = "diagrama.md";
 

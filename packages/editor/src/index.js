@@ -5,12 +5,12 @@ export { default as NoteEditor } from "@/NoteEditor.svelte";
 export { default as Icon } from "@/Icon.svelte";
 export { default as IconButton } from "@/IconButton.svelte";
 export { default as PreferencesDialog } from "@/PreferencesDialog.svelte";
-export { defaultCore, initCore, isCoreReady, limits, open, inspect, pack, assetBytes, bundleBytes, thresholdWarnings, checkArchiveSize } from "@/core.js";
-export { t, tn, setLang, getLang, resolveLang, createTranslator, translateMessage, translateError, LANGUAGES } from "@/i18n.js";
-export { createPreferences, followLanguage } from "@/preferences.js";
-export { createShortcuts, menuAccelerators } from "@/shortcuts.js";
-export { followFonts } from "@/fonts.js";
-export { followTheme } from "@/themes.js";
+export { defaultCore, initCore, isCoreReady, limits, open, inspect, pack, assetBytes, bundleBytes, thresholdWarnings, checkArchiveSize } from "@/core.ts";
+export { t, tn, setLang, getLang, resolveLang, createTranslator, translateMessage, translateError, LANGUAGES } from "@/i18n.ts";
+export { createPreferences, followLanguage } from "@/preferences.ts";
+export { createShortcuts, menuAccelerators } from "@/shortcuts.ts";
+export { followFonts } from "@/fonts.ts";
+export { followTheme } from "@/themes.ts";
 export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.js";
 export {
   hydrateDocJson,
@@ -20,4 +20,4 @@ export {
   parseMetaJson,
   isReadOnlyVersion,
   thresholdWarnings as modelThresholdWarnings,
-} from "@/doc.js";
+} from "@/doc.ts";

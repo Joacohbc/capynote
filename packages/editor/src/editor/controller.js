@@ -10,13 +10,13 @@ import {
   removeChipNode,
   renderBlocks,
 } from "@/dom.js";
-import { normalizeLinkTarget } from "@/doc.js";
+import { normalizeLinkTarget } from "@/doc.ts";
 import {
   AUTO_PAIRS,
   isOvertypeCloser,
   shouldAutoClose,
-} from "@/editing.js";
-import { chipInfo } from "@/media.js";
+} from "@/editing.ts";
+import { chipInfo } from "@/media.ts";
 import { clearResizeFocus, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.js";
 import {
   currentCell,
@@ -31,9 +31,9 @@ import { createClipboardTools } from "@/editor/clipboard.js";
 import { createImageTools } from "@/editor/images.js";
 import { createTableTools } from "@/editor/tables.js";
 import { createUndoStack } from "@/editor/undo.js";
-import { isEditableDiagram } from "@/excalidraw/source.js";
-import { mermaidCode } from "@/mermaid/source.js";
-import { bindingOf, createShortcuts } from "@/shortcuts.js";
+import { isEditableDiagram } from "@/excalidraw/source.ts";
+import { mermaidCode } from "@/mermaid/source.ts";
+import { bindingOf, createShortcuts } from "@/shortcuts.ts";
 
 const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", strike: "strikeThrough" };
 const OWN_SHORTCUTS = new Set([

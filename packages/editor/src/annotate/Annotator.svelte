@@ -1,9 +1,9 @@
 <script>
   import { onMount, tick, untrack } from "svelte";
   import Icon from "@/Icon.svelte";
-  import { keepFocusInside } from "@/focus.js";
-  import { hexColor } from "@/annotate/color.js";
-  import { areaFromDrag, blockSize, cropLayers, edgeColor, editedBase, spaceOn } from "@/annotate/edits.js";
+  import { keepFocusInside } from "@/focus.ts";
+  import { hexColor } from "@/annotate/color.ts";
+  import { areaFromDrag, blockSize, cropLayers, edgeColor, editedBase, spaceOn } from "@/annotate/edits.ts";
   import {
     ANNOTATION_VERSION,
     LINE_HEIGHT,
@@ -18,9 +18,9 @@
     moveLayer,
     nextNumber,
     shapeFromDrag,
-  } from "@/annotate/layers.js";
-  import { ANNOTATE_TOOLS } from "@/annotate/tools.js";
-  import { createShortcuts } from "@/shortcuts.js";
+  } from "@/annotate/layers.ts";
+  import { ANNOTATE_TOOLS } from "@/annotate/tools.ts";
+  import { createShortcuts } from "@/shortcuts.ts";
 
   let { image, width, height, layers, t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel } = $props();
 

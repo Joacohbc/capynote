@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { chipFiles, chipInfo, extensionOf, formatBytes, mediaLabel, mimeFor } from "@/media.js";
+import { chipFiles, chipInfo, extensionOf, formatBytes, mediaLabel, mimeFor } from "@/media.ts";
 
 describe("media helpers", () => {
   it("finds extensions and MIME types", () => {

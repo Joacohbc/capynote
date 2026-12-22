@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyHistoryStatus, formatHistoryTime, normalizeHistoryStatus } from "@/history.js";
+import { emptyHistoryStatus, formatHistoryTime, normalizeHistoryStatus } from "@/history.ts";
 
 describe("history helpers", () => {
   it("normalizes core status and accepts legacy hash/at shapes", () => {

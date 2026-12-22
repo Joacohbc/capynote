@@ -1,9 +1,9 @@
 // Opens a chip image for annotation and turns the edited layers into the chip's next image.
-import { editedBase } from "@/annotate/edits.js";
-import { ANNOTATION_VERSION, ORIGINAL_ROLE, drawLayers, editableLayers, originalFile } from "@/annotate/layers.js";
-import { sanitizeAssetName } from "@/doc.js";
-import { decodeImage, encodeCanvas } from "@/imageCopy.js";
-import { mimeFor } from "@/media.js";
+import { editedBase } from "@/annotate/edits.ts";
+import { ANNOTATION_VERSION, ORIGINAL_ROLE, drawLayers, editableLayers, originalFile } from "@/annotate/layers.ts";
+import { sanitizeAssetName } from "@/doc.ts";
+import { decodeImage, encodeCanvas } from "@/imageCopy.ts";
+import { mimeFor } from "@/media.ts";
 
 const JPEG_QUALITY = 0.92;
 

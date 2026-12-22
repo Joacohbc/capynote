@@ -1,6 +1,6 @@
 // Chip image of an Excalidraw scene: the exported SVG plus the scene as an associated .excalidraw file.
-import { diagramChipImage } from "@/editor/diagramImage.js";
-import { sceneField } from "@/excalidraw/source.js";
+import { diagramChipImage } from "@/editor/diagramImage.ts";
+import { sceneField } from "@/excalidraw/source.ts";
 
 const SOURCE_NAME = "diagrama.excalidraw";
 

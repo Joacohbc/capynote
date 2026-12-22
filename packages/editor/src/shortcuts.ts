@@ -1,6 +1,6 @@
 // Single source of truth for keyboard shortcuts: defaults, conflicts, labels and
 // preference overrides. No DOM access here so hosts and tests can share it.
-import { ANNOTATE_TOOLS } from "@/annotate/tools.js";
+import { ANNOTATE_TOOLS } from "@/annotate/tools.ts";
 
 const SIGN_KEYS = new Set(["\\", "[", "]", ";", "'", ",", ".", "/", "-", "=", "`"]);
 const RESERVED = new Set(["Mod+C", "Mod+X", "Mod+V", "Mod+A"]);

@@ -7,7 +7,7 @@ import {
   materializeColumnWidths,
   resetColumn,
   resizeColumn,
-} from "@/tableWidths.js";
+} from "@/tableWidths.ts";
 import {
   applyTableColumnWidths,
   applyTableCellWrap,

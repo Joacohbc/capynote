@@ -1,5 +1,5 @@
 // History of a single attachment: which checkpoints belong to it and how to read it from one.
-import { forEachRawChip, hydrateDocJson, isReadOnlyVersion, listImageChips } from "@/doc.js";
+import { forEachRawChip, hydrateDocJson, isReadOnlyVersion, listImageChips } from "@/doc.ts";
 
 const ASSET_TRAILER = "Asset";
 const ASSET_PREFIX = "assets/";

@@ -1,7 +1,7 @@
 <script>
   import Icon from "@/Icon.svelte";
   import IconButton from "@/IconButton.svelte";
-  import { formatBytes, mediaLabel } from "@/media.js";
+  import { formatBytes, mediaLabel } from "@/media.ts";
 
   let {
     mode = "preview",

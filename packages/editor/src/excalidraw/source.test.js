@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.js";
+import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.ts";
 
 const SOURCE = {
   archivePath: "assets/diagrama.excalidraw",

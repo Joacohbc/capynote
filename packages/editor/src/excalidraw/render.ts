@@ -3,8 +3,8 @@ import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { CaptureUpdateAction, Excalidraw, MainMenu, convertToExcalidrawElements, exportToSvg, getCommonBounds, restore, serializeAsJSON } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
-import { mermaidSkeletons } from "@/excalidraw/fromMermaid.js";
-import { DEFAULT_LOOK, darkenSvg, lookFields, sceneLook } from "@/excalidraw/look.js";
+import { mermaidSkeletons } from "@/excalidraw/fromMermaid.ts";
+import { DEFAULT_LOOK, darkenSvg, lookFields, sceneLook } from "@/excalidraw/look.ts";
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   window.EXCALIDRAW_ASSET_PATH = new URL("./", document.baseURI).href;

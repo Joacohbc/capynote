@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { archiveStagedName, createAssetStore, safeStagedComponent } from "@/assetStore.js";
-import { initCore, limits } from "@/core.js";
-import { makeImageChip, serializeDocJson } from "@/doc.js";
-import { buildPayload, checkpointRequestOf, collectPayloadAssets, packInputOf } from "@/payload.js";
+import { archiveStagedName, createAssetStore, safeStagedComponent } from "@/assetStore.ts";
+import { initCore, limits } from "@/core.ts";
+import { makeImageChip, serializeDocJson } from "@/doc.ts";
+import { buildPayload, checkpointRequestOf, collectPayloadAssets, packInputOf } from "@/payload.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
 beforeAll(async () => { await initCore(wasmBytes); });

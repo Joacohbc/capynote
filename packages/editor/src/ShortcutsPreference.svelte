@@ -1,8 +1,8 @@
 <script>
   import Icon from "@/Icon.svelte";
   import { onMount } from "svelte";
-  import { t } from "@/i18n.js";
-  import { SHORTCUTS, bindingOf, checkBinding, isMacPlatform, resolveShortcuts, shortcutLabel } from "@/shortcuts.js";
+  import { t } from "@/i18n.ts";
+  import { SHORTCUTS, bindingOf, checkBinding, isMacPlatform, resolveShortcuts, shortcutLabel } from "@/shortcuts.ts";
 
   let { preferences, onSaveFailed = () => {} } = $props();
 

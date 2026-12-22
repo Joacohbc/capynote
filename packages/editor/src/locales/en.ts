@@ -1,4 +1,4 @@
-// English for the Spanish source text (see ../i18n.js). Keys are the exact Spanish strings.
+// English for the Spanish source text (see ../i18n.ts). Keys are the exact Spanish strings.
 export default {
   "Cargando…": "Loading…",
   "Cancelar": "Cancel",

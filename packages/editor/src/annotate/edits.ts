@@ -1,6 +1,6 @@
 // Edits that change the original itself: pixelating, cropping and adding space. They exist only while annotating;
 // applying them replaces the original, so what they hide cannot be recovered from the chip.
-import { layerBounds, moveLayer } from "@/annotate/layers.js";
+import { layerBounds, moveLayer } from "@/annotate/layers.ts";
 
 const MIN_SIDE = 4;
 const MAX_EXPANDED_SIDE = 8192;

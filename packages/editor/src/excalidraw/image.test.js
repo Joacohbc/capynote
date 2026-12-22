@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { initCore } from "@/core.js";
-import { sceneImage } from "@/excalidraw/image.js";
+import { initCore } from "@/core.ts";
+import { sceneImage } from "@/excalidraw/image.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
 

@@ -1,8 +1,8 @@
 <script>
-  import { getLang } from "@/i18n.js";
+  import { getLang } from "@/i18n.ts";
   import Icon from "@/Icon.svelte";
   import IconButton from "@/IconButton.svelte";
-  import { createShortcuts } from "@/shortcuts.js";
+  import { createShortcuts } from "@/shortcuts.ts";
 
   let {
     title = "",

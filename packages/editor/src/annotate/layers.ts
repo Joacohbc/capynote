@@ -1,6 +1,6 @@
 // Vector layers of an annotated image, in pixels of the original. They come from a note file, so
 // nothing is drawn or edited until every layer has been validated.
-import { isDarkColor } from "@/editor/theme.js";
+import { isDarkColor } from "@/editor/theme.ts";
 
 export const ANNOTATION_VERSION = 1;
 export const ORIGINAL_ROLE = "original";

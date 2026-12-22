@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { MAX_COL_WIDTH, MIN_COL_WIDTH, scaleWidthsToFit } from "@/tableWidths.js";
+import { MAX_COL_WIDTH, MIN_COL_WIDTH, scaleWidthsToFit } from "@/tableWidths.ts";
 import {
   applyTableCellWrap,
   applyTableColumnWidths,

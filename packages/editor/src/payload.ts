@@ -1,7 +1,7 @@
 // Pure payload builders for saving and history checkpoints. They mirror capy's `payloadOf`:
 // document text, asset plan and deduplicated staged/export pairs. Binaries are resolved by the
 // caller through core-wasm/NoteHost and never cross JSON.
-import { MEDIA_DOC_VERSION, computeAssetPlan, hasMedia, listImageChips, serializeDocJson, serializeToMarkdown } from "@/doc.js";
+import { MEDIA_DOC_VERSION, computeAssetPlan, hasMedia, listImageChips, serializeDocJson, serializeToMarkdown } from "@/doc.ts";
 
 /** Deduplicated assets in document order, keeping a chip and its associated files together. */
 export function collectPayloadAssets(doc) {

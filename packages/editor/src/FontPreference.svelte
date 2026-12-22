@@ -1,6 +1,6 @@
 <script>
-  import { FALLBACKS, fontStack, isBuiltInFont, isFontInstalled, isFontName } from "@/fonts.js";
-  import { t } from "@/i18n.js";
+  import { FALLBACKS, fontStack, isBuiltInFont, isFontInstalled, isFontName } from "@/fonts.ts";
+  import { t } from "@/i18n.ts";
 
   let { preference, value, label, nameLabel, sample, suggestions, onNaming, onChange } = $props();
 

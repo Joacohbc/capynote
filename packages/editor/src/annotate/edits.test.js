@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
-import { areaFromDrag, blockSize, cropLayers, editedBase, middleColor, spaceOn } from "@/annotate/edits.js";
+import { areaFromDrag, blockSize, cropLayers, editedBase, middleColor, spaceOn } from "@/annotate/edits.ts";
 
 afterEach(() => vi.restoreAllMocks());
 

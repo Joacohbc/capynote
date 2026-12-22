@@ -41,7 +41,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
 }));
 
 import { Excalidraw } from "@excalidraw/excalidraw";
-import { exportStoredScene, mountScene, sceneFromMermaid } from "@/excalidraw/render.js";
+import { exportStoredScene, mountScene, sceneFromMermaid } from "@/excalidraw/render.ts";
 
 describe("mountScene", () => {
   beforeEach(() => {
