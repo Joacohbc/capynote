@@ -75,6 +75,7 @@
 // @property {(message: string) => void|Promise<void>} system.notice Shows a short notice.
 // @property {(request: {message: string, detail?: string, action?: string, cancel?: string}) => Promise<boolean>} [system.confirm] Host-native confirmation, used only when features.nativeConfirm is true.
 // @property {(url: string) => void|Promise<void>} [system.openUrl] Opens an already-normalized http(s) or mailto URL (new tab with noopener in web, system browser on desktop/capy).
+// @property {() => Promise<string[]>} [system.listFonts] Font families installed on this computer, to suggest them in Preferences; missing when the host cannot list them.
 // @property {() => void|Promise<void>} [system.openCancelled] Alias for bytes.openCancelled.
 // @property {"es"|"en"} [system.lang] UI language for host-translated views such as the history panel timestamps.
 // @property {(title: string) => string} [system.defaultFilename] Optional host override for the suggested default `.capynote` filename; falls back to `t("sin-titulo.capynote")`.
