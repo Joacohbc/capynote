@@ -115,6 +115,11 @@ describe("static web build output", () => {
     expect(fontData).toEqual([]);
   });
 
+  it("cannot show the HTML that an iframe element of a drawing carries", () => {
+    const scripts = [singlePath, ...allFiles(join(distDir, "assets")).filter((file) => file.endsWith(".js"))];
+    for (const file of scripts) expect(readFileSync(file, "utf8").includes("Excalidraw Embedded Content"), file).toBe(false);
+  });
+
   it("leaves out Liberation Sans, whose bundled version is not under a permissive license", () => {
     const names = allFiles(distDir).filter((file) => /liberation/i.test(file));
     expect(names).toEqual([]);
