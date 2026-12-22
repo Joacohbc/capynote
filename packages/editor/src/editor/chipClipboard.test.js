@@ -218,3 +218,24 @@ describe("copy, cut and paste chips", () => {
     expect(model(host)[0]).toEqual(["codeblock", `abc${data["text/plain"]}`]);
   });
 });
+
+describe("chips and code blocks", () => {
+  const ids = (children) => children.filter((run) => run.id).map((run) => run.id);
+
+  it("moves the chips below when their paragraphs become code and undoes it", () => {
+    const host = mountController([
+      block("a", "paragraph", [text("uno "), chip("c1", { files: [{ assetName: "x.md", role: "source" }] }), text(" dos"), chip("c2")]),
+      block("b", "paragraph", [text("tres")]),
+      block("c", "paragraph", [text("fin")]),
+    ]);
+    const before = host.controller.blocks();
+    select(host.root.firstChild.firstChild, 0, host.root.children[1].firstChild, 4);
+    host.controller.setBlockType("codeblock");
+    const blocks = host.controller.blocks();
+    expect(blocks.map((b) => b.type)).toEqual(["codeblock", "paragraph", "codeblock", "paragraph"]);
+    expect(blocks[0].children.map((run) => run.text)).toEqual(["uno  dos"]);
+    expect(blocks[1].children).toEqual(before[0].children.filter((run) => run.id));
+    host.controller.undo();
+    expect(ids(host.controller.blocks()[0].children)).toEqual(["c1", "c2"]);
+  });
+});

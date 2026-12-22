@@ -9,6 +9,7 @@ import {
   isEmptyBlock,
   isChipNode,
   LIST_TYPES,
+  rawCode,
   rawCodeText,
   removeChipNode,
   renderBlock,
@@ -76,7 +77,20 @@ export function createBlockTools({
     else next.append(...el.childNodes);
     ensureCaretSlot(next);
     el.replaceWith(next);
+    if (type === "codeblock") keepChipsBelow(el, next);
     return next;
+  }
+
+  /** A code block only holds text, so the chips of the converted block go to a paragraph after it. */
+  function keepChipsBelow(el, code) {
+    const chips = el.querySelectorAll(".nchip");
+    if (!chips.length) return;
+    const doc = root.ownerDocument;
+    const holder = blockElement(doc, "paragraph");
+    // The zero-width spaces let the caret rest around each chip in WebKit.
+    for (const chip of chips) holder.append(doc.createTextNode("\u200b"), chip);
+    holder.append(doc.createTextNode("\u200b"));
+    code.after(holder);
   }
 
   function setBlockType(type, level = 1, toggle = false) {
@@ -87,10 +101,14 @@ export function createBlockTools({
     const allSame = selected.every((b) => blockTypeOf(b) === type && (type !== "heading" || Number(b.tagName[1]) === level));
     const target = toggle && allSame ? "paragraph" : type;
     for (const b of selected) {
-      convert(b, target, {
+      const total = root.children.length;
+      const next = convert(b, target, {
         level,
         indent: target === blockTypeOf(b) ? 0 : Number(b.dataset.indent) || 0,
       });
+      if (root.children.length === total) continue;
+      const index = [...root.children].indexOf(next);
+      for (const point of [saved?.a, saved?.f]) if (point && point[0] > index) point[0] += 1;
     }
     restoreSelRoot(saved);
     refreshState();
@@ -146,8 +164,7 @@ export function createBlockTools({
   }
 
   function writeCodeText(pre, text, caret) {
-    const raw = text.endsWith("\n") ? `${text}\n` : text;
-    pre.textContent = raw;
+    pre.textContent = rawCode(text);
     const node = pre.firstChild;
     if (node) placeCaretRoot(node, Math.min(caret, node.data.length));
     else placeCaretRoot(pre, 0);
