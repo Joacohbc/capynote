@@ -4,7 +4,7 @@
   import { MAX_CODE_CHARS } from "@/mermaid/source.js";
   import { createShortcuts } from "@/shortcuts.js";
 
-  let { code, t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel } = $props();
+  let { code, t, shortcuts = null, busy = false, label = t("Editar diagrama"), action = t("Aplicar"), failure = "", onDirty = () => {}, onApply, onCancel } = $props();
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
@@ -20,6 +20,7 @@
   let error = $state("");
   let timer = 0;
   let latest = 0;
+  const isBlank = $derived(!text.trim());
 
   onMount(() => {
     input.focus();
@@ -34,6 +35,10 @@
   /** The last valid drawing stays while the code has errors. */
   async function preview() {
     const run = ++latest;
+    if (isBlank) {
+      error = "";
+      return;
+    }
     const outcome = await renderDiagram(text, diagramTheme(dialog)).catch((cause) => ({ cause }));
     if (run !== latest) return;
     error = outcome.cause ? String(outcome.cause.message ?? outcome.cause) : "";
@@ -50,7 +55,7 @@
   }
 
   function apply() {
-    if (!busy) onApply(text);
+    if (!busy && !isBlank) onApply(text);
   }
 
   function onKeyDown(event) {
@@ -64,12 +69,12 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="diagram" role="dialog" aria-modal="true" aria-label={t("Editar diagrama")} tabindex="-1" bind:this={dialog} onkeydown={onKeyDown}>
+<div class="diagram" role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={dialog} onkeydown={onKeyDown}>
   <div class="tools">
     <span>{t("Diagrama Mermaid")}</span>
     <div class="finish">
       <button disabled={busy} onclick={onCancel}>{t("Cancelar")}</button>
-      <button class="apply" disabled={busy || Boolean(error)} onclick={apply}>{t("Aplicar")}</button>
+      <button class="apply" disabled={busy || isBlank || Boolean(error)} onclick={apply}>{action}</button>
     </div>
   </div>
   <div class="panes">
@@ -80,6 +85,8 @@
   </div>
   {#if error}
     <p class="error" role="status"><strong>{t("El código tiene un error")}</strong>{"\n"}{error}</p>
+  {:else if failure}
+    <p class="error" role="status">{failure}</p>
   {/if}
 </div>
 

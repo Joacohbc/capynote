@@ -890,6 +890,51 @@ describe("NoteEditor with a memory NoteHost", () => {
       });
     });
 
+    describe("inserting Mermaid in the drawing", () => {
+      async function openInsert(insertMermaid) {
+        const scene = fakeScene();
+        const mountedScene = await excalidrawRender.mountScene();
+        excalidrawRender.mountScene.mockReset();
+        excalidrawRender.mountScene.mockResolvedValue({ ...mountedScene, insertMermaid });
+        const editor = await openEditor();
+        editor.target.querySelector('button[title="Dibujar un diagrama"]').click();
+        const dialog = await openedScene(editor.target);
+        await waitFor(() => !button(dialog, "Insertar Mermaid").disabled, "scene ready");
+        button(dialog, "Insertar Mermaid").click();
+        const code = await waitFor(() => editor.target.querySelector('[aria-label="Insertar Mermaid"]'), "code dialog");
+        const type = (value) => {
+          const input = code.querySelector("textarea");
+          input.value = value;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          flushSync();
+        };
+        return { ...editor, ...scene, code, type };
+      }
+
+      it("adds the shapes and returns to the drawing", async () => {
+        const insertMermaid = vi.fn();
+        const { target, root, code, type, destroy } = await openInsert(insertMermaid);
+        expect(button(code, "Insertar").disabled).toBe(true);
+        expect(code.querySelector(".error")).toBeNull();
+        type("flowchart TD\n  A[Hola] --> B");
+        button(code, "Insertar").click();
+        await waitFor(() => insertMermaid.mock.calls.length === 1, "inserted");
+        expect(insertMermaid.mock.calls[0][0]).toMatch(/^<svg/);
+        expect(destroy).not.toHaveBeenCalled();
+        expect(root.querySelector(".nchip")).toBeNull();
+      });
+
+      it("keeps the code when it cannot be converted and asks before discarding it", async () => {
+        const { target, code, type } = await openInsert(vi.fn(() => { throw new Error("boom"); }));
+        type("flowchart TD\n  A --> B");
+        button(code, "Insertar").click();
+        await waitFor(() => code.textContent.includes("No se pudo convertir el diagrama"), "failure");
+        expect(code.querySelector("textarea").value).toContain("A --> B");
+        button(code, "Cancelar").click();
+        await waitFor(() => target.textContent.includes("¿Descartar los cambios del diagrama?"), "question");
+      });
+    });
+
     describe("importing a file", () => {
       const STORED = JSON.stringify({ type: "excalidraw", version: 2, elements: [{ id: "a", type: "rectangle", link: "javascript:alert(1)" }], appState: {}, files: {} });
       const fileOf = (name, body, type = "") => new File([body], name, { type });

@@ -4,7 +4,7 @@
   import { mountScene } from "@/excalidraw/render.js";
   import { createShortcuts } from "@/shortcuts.js";
 
-  let { t, lang, scene = null, isApplied = true, busy = false, shortcuts = null, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
+  let { t, lang, scene = null, isApplied = true, busy = false, shortcuts = null, loadMermaid = null, confirmDiscard = async () => true, onDirty = () => {}, onApply = () => {}, onCancel = () => {}, onOpenLink = () => {} } = $props();
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
@@ -15,6 +15,10 @@
   let dirty = $state(false);
   let exporting = $state(false);
   let error = $state("");
+  let mermaid = $state.raw(null);
+  let mermaidDirty = false;
+  let mermaidError = $state("");
+  let inserting = $state(false);
   let instance = null;
   let disposed = false;
 
@@ -97,6 +101,50 @@
     };
   });
 
+  async function openMermaid() {
+    if (inserting || !instance) return;
+    inserting = true;
+    error = "";
+    try {
+      const tools = await loadMermaid();
+      if (disposed) return;
+      mermaidError = "";
+      mermaidDirty = false;
+      mermaid = tools;
+    } catch {
+      if (!disposed) error = t("No se pudo abrir el diagrama");
+    } finally {
+      inserting = false;
+    }
+  }
+
+  function closeMermaid() {
+    mermaid = null;
+    dialog?.querySelector(".excalidraw")?.focus();
+  }
+
+  async function cancelMermaid() {
+    if (mermaidDirty && !(await confirmDiscard())) return;
+    if (!disposed) closeMermaid();
+  }
+
+  async function insertMermaid(code) {
+    inserting = true;
+    mermaidError = "";
+    try {
+      // Without the colors of the note, as when a Mermaid diagram is converted.
+      const { svg } = await mermaid.renderDiagram(code);
+      if (disposed) return;
+      await instance.insertMermaid(svg);
+      if (disposed) return;
+      closeMermaid();
+    } catch {
+      if (!disposed) mermaidError = t("No se pudo convertir el diagrama");
+    } finally {
+      inserting = false;
+    }
+  }
+
   async function apply() {
     if (busy || exporting || !instance) return;
     if (scene !== null && isApplied && !dirty) return onCancel();
@@ -132,6 +180,9 @@
 <div class="scene" role="dialog" aria-modal="true" aria-label={t("Diagrama")} tabindex="-1" bind:this={dialog} use:guardKeys>
   <div class="tools">
     <span>{t("Diagrama")}</span>
+    {#if loadMermaid}
+      <button class="insert" disabled={busy || exporting || inserting || !ready} title={t("Agregar las figuras de un diagrama Mermaid")} onclick={openMermaid}>{t("Insertar Mermaid")}</button>
+    {/if}
     <div class="finish">
       <button disabled={busy || exporting} onclick={onCancel}>{t("Cancelar")}</button>
       <button class="apply" disabled={busy || exporting || !ready} onclick={apply}>{t("Aplicar")}</button>
@@ -140,6 +191,22 @@
   <div class="stage" bind:this={stage}></div>
   {#if error}<p class="error" role="status">{error}</p>{/if}
 </div>
+
+<!-- Outside the dialog above, which keeps the keys for Excalidraw. -->
+{#if mermaid}
+  <mermaid.DiagramEditor
+    code=""
+    {t}
+    {shortcuts}
+    busy={inserting}
+    label={t("Insertar Mermaid")}
+    action={t("Insertar")}
+    failure={mermaidError}
+    onDirty={(value) => { mermaidDirty = value; }}
+    onApply={insertMermaid}
+    onCancel={cancelMermaid}
+  />
+{/if}
 
 <style>
   .scene {
@@ -160,6 +227,7 @@
     font-size: 12px;
     color: var(--cn-fg-muted);
   }
+  .tools .insert { margin-left: 8px; }
   .finish { display: flex; gap: 4px; margin-left: auto; }
   .tools button {
     height: 26px;
