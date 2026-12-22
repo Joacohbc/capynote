@@ -3,15 +3,15 @@
 const TOKENS = ["--cn-bg-card", "--cn-bg-raised", "--cn-fg", "--cn-fg-muted"];
 
 /** Resolves the editor color tokens a diagram is drawn with, or null outside a themed page. */
-export function diagramPalette(element) {
+export function diagramPalette(element: Element): { background: string; raised: string; fg: string; muted: string } | null {
   const style = getComputedStyle(element);
-  const token = (name) => style.getPropertyValue(name).trim();
+  const token = (name: string): string => style.getPropertyValue(name).trim();
   const [background, raised, fg, muted] = TOKENS.map(token);
   if (!background || !raised || !fg || !muted) return null;
   return { background, raised, fg, muted };
 }
 
-export function isDarkColor(color) {
+export function isDarkColor(color: unknown): boolean {
   const rgb = parseColor(color);
   if (!rgb) return false;
   const [r, g, b] = rgb.map((channel) => {
@@ -22,7 +22,7 @@ export function isDarkColor(color) {
 }
 
 /** Whether the element's resolved background is dark; falls back to the card token. */
-export function isDarkBackground(element) {
+export function isDarkBackground(element: Element): boolean {
   const style = getComputedStyle(element);
   const background = style.backgroundColor;
   const color = background && background !== "transparent" && !/^rgba?\([^)]*,\s*0\)$/.test(background)
@@ -31,7 +31,7 @@ export function isDarkBackground(element) {
   return isDarkColor(color);
 }
 
-function parseColor(value) {
+function parseColor(value: unknown): number[] | null {
   const color = String(value ?? "").trim().toLowerCase();
   const hex = /^#([0-9a-f]{3,8})$/.exec(color)?.[1];
   if (hex) {

@@ -1,6 +1,7 @@
 // Single source of truth for keyboard shortcuts: defaults, conflicts, labels and
 // preference overrides. No DOM access here so hosts and tests can share it.
 import { ANNOTATE_TOOLS } from "@/annotate/tools.ts";
+import type { NoteHostPreferences } from "@/host.ts";
 
 const SIGN_KEYS = new Set(["\\", "[", "]", ";", "'", ",", ".", "/", "-", "=", "`"]);
 const RESERVED = new Set(["Mod+C", "Mod+X", "Mod+V", "Mod+A"]);
@@ -17,7 +18,7 @@ const CODE_KEYS = new Map([
   ["Equal", "="],
   ["Backquote", "`"],
 ]);
-const ACCELERATOR_KEYS = {
+const ACCELERATOR_KEYS: Record<string, string> = {
   "\\": "Backslash",
   "[": "BracketLeft",
   "]": "BracketRight",
@@ -31,7 +32,18 @@ const ACCELERATOR_KEYS = {
   "`": "Backquote",
 };
 
-export const SHORTCUTS = [
+export type ShortcutScope = "note" | "annotator";
+export type ShortcutId = string;
+export type ShortcutOverrides = Record<string, string>;
+
+interface Shortcut {
+  id: ShortcutId;
+  group: string;
+  scope: ShortcutScope;
+  keys: string[];
+}
+
+export const SHORTCUTS: Shortcut[] = [
   { id: "save", group: "app", scope: "note", keys: ["Mod+S"] },
   { id: "saveAs", group: "app", scope: "note", keys: ["Mod+Shift+S"] },
   { id: "open", group: "app", scope: "note", keys: ["Mod+O"] },
@@ -61,7 +73,7 @@ export const SHORTCUTS = [
   { id: "check", group: "blocks", scope: "note", keys: ["Mod+Shift+9"] },
   { id: "indent", group: "blocks", scope: "note", keys: ["Mod+]"] },
   { id: "outdent", group: "blocks", scope: "note", keys: ["Mod+["] },
-  ...ANNOTATE_TOOLS.map((tool) => ({
+  ...ANNOTATE_TOOLS.map((tool): Shortcut => ({
     id: `tool.${tool.id}`,
     group: "annotator",
     scope: "annotator",
@@ -69,24 +81,31 @@ export const SHORTCUTS = [
   })),
 ];
 
-export function isPlainObject(value) {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
 
-function isFunctionKey(key) {
+function isFunctionKey(key: string): boolean {
   return /^F([1-9]|1[0-2])$/.test(key);
 }
 
-function isKey(key) {
+function isKey(key: string): boolean {
   return /^[A-Z]$/.test(key) || /^[0-9]$/.test(key) || isFunctionKey(key) || SIGN_KEYS.has(key);
 }
 
-function parseBinding(text) {
+interface ParsedBinding {
+  mod: boolean;
+  alt: boolean;
+  shift: boolean;
+  key: string;
+}
+
+function parseBinding(text: unknown): ParsedBinding | null {
   if (typeof text !== "string" || text === "") return null;
   const parts = text.split("+");
-  const key = parts.pop();
+  const key = parts.pop() as string;
   if (!isKey(key)) return null;
   let mod = false;
   let alt = false;
@@ -108,7 +127,7 @@ function parseBinding(text) {
   return { mod, alt, shift, key };
 }
 
-function formatBinding({ mod, alt, shift, key }) {
+function formatBinding({ mod, alt, shift, key }: ParsedBinding): string {
   let out = "";
   if (mod) out += "Mod+";
   if (alt) out += "Alt+";
@@ -116,7 +135,7 @@ function formatBinding({ mod, alt, shift, key }) {
   return out + key;
 }
 
-function codeKey(code) {
+function codeKey(code: string): string | null {
   if (!code) return null;
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
@@ -124,17 +143,17 @@ function codeKey(code) {
   return CODE_KEYS.get(code) ?? null;
 }
 
-function validForScope(scope, parsed) {
+function validForScope(scope: ShortcutScope, parsed: ParsedBinding): boolean {
   if (scope === "annotator") return !parsed.mod && !parsed.alt && !parsed.shift;
   return parsed.mod || parsed.alt || isFunctionKey(parsed.key);
 }
 
-export function bindingOf(event) {
+export function bindingOf(event: KeyboardEvent): string | null {
   if (!event || typeof event !== "object" || event.isComposing) return null;
   if (typeof event.getModifierState === "function" && event.getModifierState("AltGraph")) return null;
   const key = typeof event.key === "string" ? event.key : "";
   const code = typeof event.code === "string" ? event.code : "";
-  let name = null;
+  let name: string | null = null;
   if (/^[A-Za-z]$/.test(key)) name = key.toUpperCase();
   else name = codeKey(code);
   if (!name && isKey(key)) name = key;
@@ -146,16 +165,16 @@ export function bindingOf(event) {
   return out + name;
 }
 
-export function resolveShortcuts(overrides) {
-  const current = new Map();
+export function resolveShortcuts(overrides: unknown) {
+  const current = new Map<string, string[]>();
   for (const shortcut of SHORTCUTS) current.set(shortcut.id, [...shortcut.keys]);
-  const applied = new Map();
+  const applied = new Map<string, string[]>();
   if (isPlainObject(overrides)) {
     for (const shortcut of SHORTCUTS) {
       if (!Object.prototype.hasOwnProperty.call(overrides, shortcut.id)) continue;
       const raw = overrides[shortcut.id];
       if (typeof raw !== "string") continue;
-      let keys;
+      let keys: string[];
       if (raw === "") {
         keys = [];
       } else {
@@ -174,11 +193,11 @@ export function resolveShortcuts(overrides) {
     changed = false;
     for (const shortcut of SHORTCUTS) {
       if (!applied.has(shortcut.id)) continue;
-      const keys = current.get(shortcut.id);
+      const keys = current.get(shortcut.id) as string[];
       if (!keys.length) continue;
       const clash = SHORTCUTS.some((other) => {
         if (other.id === shortcut.id || other.scope !== shortcut.scope) return false;
-        const otherKeys = current.get(other.id);
+        const otherKeys = current.get(other.id) as string[];
         return keys.some((key) => otherKeys.includes(key));
       });
       if (!clash) continue;
@@ -187,16 +206,19 @@ export function resolveShortcuts(overrides) {
       changed = true;
     }
   }
-  const lookup = { note: new Map(), annotator: new Map() };
+  const lookup: Record<ShortcutScope, Map<string, ShortcutId>> = {
+    note: new Map<string, ShortcutId>(),
+    annotator: new Map<string, ShortcutId>(),
+  };
   for (const shortcut of SHORTCUTS) {
     const table = lookup[shortcut.scope];
-    for (const key of current.get(shortcut.id)) table.set(key, shortcut.id);
+    for (const key of current.get(shortcut.id) as string[]) table.set(key, shortcut.id);
   }
   return {
-    keysOf(id) {
+    keysOf(id: ShortcutId): string[] {
       return [...(current.get(id) ?? [])];
     },
-    actionFor(event, scope = "note") {
+    actionFor(event: KeyboardEvent, scope: ShortcutScope = "note"): ShortcutId | null {
       const binding = bindingOf(event);
       if (!binding) return null;
       return lookup[scope]?.get(binding) ?? null;
@@ -204,7 +226,7 @@ export function resolveShortcuts(overrides) {
   };
 }
 
-export function checkBinding(id, binding, overrides = {}) {
+export function checkBinding(id: ShortcutId, binding: string, overrides: unknown = {}) {
   const shortcut = SHORTCUTS.find((entry) => entry.id === id);
   if (!shortcut) return { ok: false, reason: "unknown" };
   if (binding === "") return { ok: true };
@@ -223,7 +245,7 @@ export function checkBinding(id, binding, overrides = {}) {
   return { ok: true };
 }
 
-export function shortcutLabel(binding, { isMac = false } = {}) {
+export function shortcutLabel(binding: unknown, { isMac = false }: { isMac?: boolean } = {}): string {
   const parsed = parseBinding(binding);
   if (!parsed) return typeof binding === "string" ? binding : "";
   const { mod, alt, shift, key } = parsed;
@@ -234,7 +256,7 @@ export function shortcutLabel(binding, { isMac = false } = {}) {
     if (mod) out += "⌘";
     return out + key;
   }
-  const parts = [];
+  const parts: string[] = [];
   if (mod) parts.push("Ctrl");
   if (alt) parts.push("Alt");
   if (shift) parts.push("Shift");
@@ -242,10 +264,10 @@ export function shortcutLabel(binding, { isMac = false } = {}) {
   return parts.join("+");
 }
 
-function menuKey(binding) {
+function menuKey(binding: unknown): string | null {
   const parsed = parseBinding(binding);
   if (!parsed) return null;
-  const parts = [];
+  const parts: string[] = [];
   if (parsed.mod) parts.push("CmdOrCtrl");
   if (parsed.alt) parts.push("Alt");
   if (parsed.shift) parts.push("Shift");
@@ -253,10 +275,10 @@ function menuKey(binding) {
   return parts.join("+");
 }
 
-export function menuAccelerators(overrides) {
+export function menuAccelerators(overrides: unknown) {
   const resolved = resolveShortcuts(overrides);
   const entries = [["new", "new"], ["open", "open"], ["save", "save"], ["save-as", "saveAs"]];
-  const out = {};
+  const out: Record<string, string | null> = {};
   for (const [name, id] of entries) {
     const keys = resolved.keysOf(id);
     out[name] = keys.length ? menuKey(keys[0]) : null;
@@ -264,16 +286,16 @@ export function menuAccelerators(overrides) {
   return out;
 }
 
-export function isMacPlatform() {
+export function isMacPlatform(): boolean {
   const nav = globalThis.navigator;
   const text = `${nav?.platform ?? ""} ${nav?.userAgent ?? ""}`;
   return /mac/i.test(text);
 }
 
-export function createShortcuts(preferences = null) {
+export function createShortcuts(preferences: Pick<NoteHostPreferences, "get"> | null = null) {
   const isMac = isMacPlatform();
   let initialized = false;
-  let lastSource = null;
+  let lastSource: unknown = null;
   let resolved = resolveShortcuts(null);
   function refresh() {
     const source = preferences && typeof preferences.get === "function"
@@ -285,18 +307,20 @@ export function createShortcuts(preferences = null) {
     resolved = resolveShortcuts(source);
     return resolved;
   }
-  function label(id) {
+  function label(id: ShortcutId): string {
     const [first] = refresh().keysOf(id);
     return first ? shortcutLabel(first, { isMac }) : "";
   }
   return {
-    actionFor(event, scope = "note") {
+    actionFor(event: KeyboardEvent, scope: ShortcutScope = "note"): ShortcutId | null {
       return refresh().actionFor(event, scope);
     },
     label,
-    title(text, id) {
+    title(text: string, id: ShortcutId): string {
       const keys = label(id);
       return keys ? `${text} (${keys})` : text;
     },
   };
 }
+
+export type Shortcuts = ReturnType<typeof createShortcuts>;

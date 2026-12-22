@@ -6,18 +6,19 @@ import { fontStack } from "@/fonts.ts";
 import { LANGUAGES, getLang, resolveLang, setLang } from "@/i18n.ts";
 import { isPlainObject } from "@/shortcuts.ts";
 import { THEMES } from "@/themes.ts";
+import type { Language, NoteHostPreferences } from "@/host.ts";
 
-const LANGUAGE_IDS = new Set(LANGUAGES.map((language) => language.id));
+const LANGUAGE_IDS: Set<unknown> = new Set(LANGUAGES.map((language) => language.id));
 
-const isFont = (value) => value === null || fontStack(value, "") !== null;
+const isFont = (value: unknown): boolean => value === null || fontStack(value, "") !== null;
 
 const DRAWING_THEMES = ["light", "dark"];
-const isOneOf = (options) => (value) => value === null || options.includes(value);
+const isOneOf = (options: readonly unknown[]) => (value: unknown): boolean => value === null || options.includes(value);
 
 const KNOWN = {
   language: {
     initial: null,
-    isValid: (value) => value === null || LANGUAGE_IDS.has(value),
+    isValid: (value: unknown): boolean => value === null || LANGUAGE_IDS.has(value),
   },
   bodyFont: { initial: null, isValid: isFont },
   codeFont: { initial: null, isValid: isFont },
@@ -25,15 +26,22 @@ const KNOWN = {
   drawingTheme: { initial: null, isValid: isOneOf(DRAWING_THEMES) },
   // No value is the dark theme; the colors are checked when they are used.
   theme: { initial: null, isValid: isOneOf(THEMES) },
-  themeColors: { initial: null, isValid: (value) => value === null || isPlainObject(value) },
+  themeColors: { initial: null, isValid: (value: unknown): boolean => value === null || isPlainObject(value) },
   drawingLook: { initial: null, isValid: isOneOf(LOOKS.map((look) => look.id)) },
-  shortcuts: { initial: null, isValid: (value) => value === null || isPlainObject(value) },
+  shortcuts: { initial: null, isValid: (value: unknown): boolean => value === null || isPlainObject(value) },
 };
 
-function parseObject(text) {
+type PreferenceKey = keyof typeof KNOWN;
+
+interface PreferenceEntry {
+  initial: null;
+  isValid: (value: unknown) => boolean;
+}
+
+function parseObject(text: unknown): Record<string, unknown> {
   if (typeof text !== "string") return {};
   try {
-    const parsed = JSON.parse(text);
+    const parsed: unknown = JSON.parse(text);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     return { ...parsed };
   } catch {
@@ -41,52 +49,57 @@ function parseObject(text) {
   }
 }
 
-function isKnown(key) {
+function isKnown(key: string): key is PreferenceKey {
   return Object.prototype.hasOwnProperty.call(KNOWN, key);
 }
 
-function entryFor(key) {
+function entryFor(key: string): PreferenceEntry {
   if (!isKnown(key)) throw new Error(`preferencia desconocida: ${key}`);
   return KNOWN[key];
 }
 
-export function createPreferences({ read, write } = {}) {
-  let values = {};
-  const pending = new Map();
+interface PendingEntry {
+  value: unknown;
+  revision: number;
+}
+
+export function createPreferences({ read, write }: { read?: () => unknown; write?: (text: string) => unknown } = {}) {
+  let values: Record<string, unknown> = {};
+  const pending = new Map<string, PendingEntry>();
   let revision = 0;
-  const listeners = new Set();
-  const updates = new Set();
+  const listeners = new Set<() => void>();
+  const updates = new Set<() => void>();
   const subscribeReactive = createSubscriber((update) => {
     updates.add(update);
     return () => updates.delete(update);
   });
-  let queue = Promise.resolve();
+  let queue: Promise<unknown> = Promise.resolve();
 
-  async function readStorage() {
+  async function readStorage(): Promise<Record<string, unknown>> {
     const text = await read?.();
     return parseObject(text);
   }
 
-  function notify() {
+  function notify(): void {
     for (const listener of [...listeners]) listener();
     for (const update of [...updates]) update();
   }
 
-  function applyLocal(key, value) {
+  function applyLocal(key: string, value: unknown): void {
     if (value === null) delete values[key];
     else values[key] = value;
   }
 
-  async function persist() {
-    const snapshot = new Map([...pending].map(([key, entry]) => [key, { ...entry }]));
+  async function persist(): Promise<boolean> {
+    const snapshot = new Map([...pending].map(([key, entry]): [string, PendingEntry] => [key, { ...entry }]));
     if (!snapshot.size) return true;
-    let base;
+    let base: Record<string, unknown>;
     try {
       base = await readStorage();
     } catch {
       return false;
     }
-    const next = { ...base };
+    const next: Record<string, unknown> = { ...base };
     for (const [key, entry] of snapshot) {
       if (entry.value === null) delete next[key];
       else next[key] = entry.value;
@@ -102,14 +115,14 @@ export function createPreferences({ read, write } = {}) {
     return true;
   }
 
-  function enqueueWrite() {
+  function enqueueWrite(): Promise<boolean> {
     const run = () => persist();
     const task = queue.then(run, run);
     queue = task.catch(() => false);
     return task.catch(() => false);
   }
 
-  async function load() {
+  async function load(): Promise<void> {
     try {
       values = await readStorage();
     } catch {
@@ -117,7 +130,7 @@ export function createPreferences({ read, write } = {}) {
     }
   }
 
-  function get(key) {
+  function get(key: string): ReturnType<NoteHostPreferences["get"]> {
     subscribeReactive();
     const entry = entryFor(key);
     const value = Object.prototype.hasOwnProperty.call(values, key)
@@ -126,7 +139,7 @@ export function createPreferences({ read, write } = {}) {
     return entry.isValid(value) ? value : entry.initial;
   }
 
-  function set(key, value) {
+  function set(key: string, value: unknown): Promise<boolean> {
     const entry = entryFor(key);
     if (!entry.isValid(value)) throw new Error(`valor de preferencia inválido: ${key}`);
     applyLocal(key, value);
@@ -136,7 +149,7 @@ export function createPreferences({ read, write } = {}) {
     return enqueueWrite();
   }
 
-  function reset() {
+  function reset(): Promise<boolean> {
     for (const key of Object.keys(KNOWN)) {
       delete values[key];
       revision += 1;
@@ -146,7 +159,7 @@ export function createPreferences({ read, write } = {}) {
     return enqueueWrite();
   }
 
-  function subscribe(listener) {
+  function subscribe(listener: () => void): () => void {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -157,8 +170,11 @@ export function createPreferences({ read, write } = {}) {
 }
 
 /** Keeps the editor language in sync with the stored preference and the system language. */
-export function followLanguage(preferences, { systemLang = () => globalThis.navigator?.language ?? "", onLanguage = () => {} } = {}) {
-  const apply = () => {
+export function followLanguage(
+  preferences: Pick<NoteHostPreferences, "get" | "subscribe">,
+  { systemLang = () => globalThis.navigator?.language ?? "", onLanguage = () => {} }: { systemLang?: () => string; onLanguage?: (lang: Language) => void } = {},
+): () => void {
+  const apply = (): void => {
     setLang(resolveLang(preferences.get("language"), systemLang()));
     onLanguage(getLang());
   };

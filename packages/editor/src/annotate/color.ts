@@ -1,4 +1,4 @@
-export function hexColor(text) {
+export function hexColor(text: unknown): string | null {
   if (typeof text !== "string") return null;
   const match = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(text.trim());
   if (!match) return null;
