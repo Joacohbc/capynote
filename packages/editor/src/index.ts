@@ -11,6 +11,7 @@ export { t, tn, setLang, getLang, resolveLang, createTranslator, translateMessag
 export { createPreferences, followLanguage } from "@/preferences.ts";
 export { createShortcuts, menuAccelerators } from "@/shortcuts.ts";
 export { followFonts } from "@/fonts.ts";
+export { followAppIcon, showTabIcon } from "@/appIcons.ts";
 export { followTheme } from "@/themes.ts";
 export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.ts";
 export {
@@ -24,6 +25,7 @@ export {
 } from "@/doc.ts";
 
 export type * from "@/host.ts";
+export type { AppIcon } from "@/appIcons.ts";
 export type { Core } from "@/core.ts";
 export type { Shortcuts } from "@/shortcuts.ts";
 

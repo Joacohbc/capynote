@@ -1,5 +1,5 @@
 import { mount } from "svelte";
-import { followFonts, followLanguage, followTheme } from "capynote-editor";
+import { followAppIcon, followFonts, followLanguage, followTheme, showTabIcon } from "capynote-editor";
 import App from "@/App.svelte";
 import { createWebPreferences } from "@/lib/preferences.ts";
 import "@/app.css";
@@ -10,6 +10,7 @@ async function main(): Promise<void> {
   followLanguage(preferences, { systemLang: () => globalThis.navigator?.language ?? "" });
   followFonts(preferences);
   followTheme(preferences);
+  followAppIcon(preferences, showTabIcon);
 
   const target = document.getElementById("app") as HTMLElement;
   mount(App, { target, props: { preferences } });

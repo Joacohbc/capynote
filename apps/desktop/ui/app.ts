@@ -4,7 +4,7 @@
 // changes and shows host notices.
 
 import { flushSync, mount, unmount } from "svelte";
-import { Icon, NoteEditor, createShortcuts, defaultCore, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
+import { Icon, NoteEditor, createShortcuts, defaultCore, followAppIcon, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
 import type {
   Core,
   Language,
@@ -108,6 +108,7 @@ export function createDesktopApp({
   let stopLanguage: (() => void) | null = null;
   let stopFonts: (() => void) | null = null;
   let stopTheme: (() => void) | null = null;
+  let stopAppIcon: (() => void) | null = null;
   let stopWindow: (() => void) | null = null;
   let titleBar: TitleBar | null = null;
   const systemLang = host.lang ?? host.system?.lang ?? getLang();
@@ -513,6 +514,9 @@ export function createDesktopApp({
       stopLanguage = followLanguage(host.preferences, { systemLang: () => systemLang, onLanguage });
       stopFonts = followFonts(host.preferences);
       stopTheme = followTheme(host.preferences);
+      stopAppIcon = followAppIcon(host.preferences, (icon) => {
+        host.setAppIcon?.(icon).catch((error: unknown) => { if (!disposed) notify((error as { message?: unknown })?.message ?? error); });
+      });
     } else {
       await onLanguage(systemLang);
     }
@@ -550,6 +554,8 @@ export function createDesktopApp({
     stopFonts = null;
     stopTheme?.();
     stopTheme = null;
+    stopAppIcon?.();
+    stopAppIcon = null;
     if (updateTimeout != null) clearTimeout(updateTimeout);
     if (updateInterval != null) clearInterval(updateInterval);
     updateTimeout = null;

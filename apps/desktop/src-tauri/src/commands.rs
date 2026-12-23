@@ -531,6 +531,18 @@ pub async fn exports_clear(state: SharedState<'_>) -> Result<usize, String> {
 }
 
 #[tauri::command]
+pub async fn app_icon_set(window: tauri::WebviewWindow, icon: String) -> Result<(), String> {
+    let png = crate::app_icon::png(&icon)?;
+    let image = tauri::image::Image::from_bytes(png).map_err(|error| error.to_string())?;
+    window.set_icon(image).map_err(|error| error.to_string())?;
+    #[cfg(target_os = "linux")]
+    if let Some(data_dir) = dirs::data_dir() {
+        blocking(move || crate::app_icon::replace_launcher_icon(&data_dir, png)).await?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn note_copy_export(
     app: tauri::AppHandle,
     state: SharedState<'_>,

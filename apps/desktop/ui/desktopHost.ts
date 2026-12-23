@@ -12,6 +12,7 @@ import { listen as tauriListen } from "@tauri-apps/api/event";
 import type { Event as TauriEvent } from "@tauri-apps/api/event";
 import { createPreferences, t, translateError, translateMessage } from "capynote-editor";
 import type {
+  AppIcon,
   CheckpointRequest,
   DraftAsset,
   HistoryStatus,
@@ -150,6 +151,7 @@ export interface DesktopHost extends NoteHost {
   platform: Platform;
   readonly lang: Language;
   setLocale(next?: Language, accelerators?: Record<string, string | null> | null): Promise<Language>;
+  setAppIcon(icon: AppIcon): Promise<void>;
   modKey: string;
   features: DesktopHostFeatures;
   preferences: NoteHostPreferences;
@@ -781,6 +783,8 @@ export function createDesktopHost({
     listFonts: () => invoke("system_fonts"),
     // Only WebKitGTK paints without the GPU by default.
     hasGpuChoice: platform === "linux",
+    // Tauri cannot change the icon of the macOS dock.
+    hasIconChoice: platform === "linux" || platform === "windows",
     async saveExport({ name, bytes }) {
       const path = await invoke("note_save_export", toBody(bytes), { headers: { name: encodeURIComponent(name), locale: currentLang } });
       return path ? { path } : { cancelled: true };
@@ -802,6 +806,9 @@ export function createDesktopHost({
       return currentLang;
     },
     setLocale,
+    async setAppIcon(icon) {
+      if (system.hasIconChoice) await invoke("app_icon_set", { icon });
+    },
     modKey: platform === "macos" ? "Meta" : "Control",
     features: { history: true, clipboardImage: true, clipboardImageWrite: true, drafts: true, codecTable: true },
     preferences,

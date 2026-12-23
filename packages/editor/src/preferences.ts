@@ -1,6 +1,7 @@
 // Stored user preferences (P0/N10). This module is host-agnostic: hosts inject how the JSON
 // text is read and written, and can be sync, async or fail.
 import { createSubscriber } from "svelte/reactivity";
+import { APP_ICONS } from "@/appIcons.ts";
 import { LOOKS } from "@/excalidraw/look.ts";
 import { fontStack } from "@/fonts.ts";
 import { LANGUAGES, getLang, resolveLang, setLang } from "@/i18n.ts";
@@ -31,6 +32,8 @@ const KNOWN = {
   // No value is on.
   typingAnimations: { initial: null, isValid: isOneOf(["off"]) },
   pastedLinkChips: { initial: null, isValid: isOneOf(["off"]) },
+  // No value is the first icon.
+  appIcon: { initial: null, isValid: isOneOf(APP_ICONS) },
   // No value is off; the desktop app reads it before it creates the window.
   gpuCompositing: { initial: null, isValid: isOneOf(["on"]) },
   shortcuts: { initial: null, isValid: (value: unknown): boolean => value === null || isPlainObject(value) },

@@ -1596,7 +1596,7 @@
   {/each}
 
   {#if showPreferences && host?.preferences}
-    <PreferencesDialog preferences={host.preferences} listFonts={host.system?.listFonts} hasGpuChoice={host.system?.hasGpuChoice} clearExports={host.system?.clearExports} onClose={() => { showPreferences = false; }} />
+    <PreferencesDialog preferences={host.preferences} listFonts={host.system?.listFonts} hasGpuChoice={host.system?.hasGpuChoice} hasIconChoice={host.system?.hasIconChoice} clearExports={host.system?.clearExports} onClose={() => { showPreferences = false; }} />
   {/if}
 
   {#if documentDoc}

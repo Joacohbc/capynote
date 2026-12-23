@@ -275,6 +275,7 @@ export function createWebHost({
       notice,
       confirm: systemConfirm,
       listFonts: createFontLister(env),
+      hasIconChoice: true,
       async saveExport(file) {
         download(env as WebEnv & Required<Pick<WebEnv, "document" | "Blob">>, file);
         return { path: file.name };

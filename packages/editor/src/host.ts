@@ -195,6 +195,8 @@ export interface NoteHostSystem {
   listFonts?(): Promise<string[]>;
   /** Whether the user can choose to paint with the GPU (`gpuCompositing`), which needs a restart. */
   hasGpuChoice?: boolean;
+  /** Whether the host shows the icon chosen by the user (`appIcon`) outside the page. */
+  hasIconChoice?: boolean;
   /** Deletes the folders left by `copyAsExport` and returns how many there were. */
   clearExports?(): Promise<number>;
   /** Alias for `bytes.openCancelled`. */

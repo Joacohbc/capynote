@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { keepFocusInside } from "@/focus.ts";
   import { LANGUAGES, t, tn, translateError } from "@/i18n.ts";
+  import AppIconPreference from "@/AppIconPreference.svelte";
   import InfoTip from "@/InfoTip.svelte";
   import FontPreference from "@/FontPreference.svelte";
   import { fontSuggestions } from "@/fonts.ts";
@@ -15,11 +16,12 @@
     preferences: NoteHostPreferences;
     listFonts?: NoteHostSystem["listFonts"];
     hasGpuChoice?: boolean;
+    hasIconChoice?: boolean;
     clearExports?: NoteHostSystem["clearExports"];
     onClose?: () => void;
   }
 
-  let { preferences, listFonts = undefined, hasGpuChoice = false, clearExports = undefined, onClose = () => {} }: Props = $props();
+  let { preferences, listFonts = undefined, hasGpuChoice = false, hasIconChoice = false, clearExports = undefined, onClose = () => {} }: Props = $props();
 
   const FONT_LIST_ID = "cn-pref-font-names";
 
@@ -149,6 +151,9 @@
         </select>
       </div>
       <ThemePreference {preferences} onChange={(key, setting) => { void update(key, setting); }} />
+      {#if hasIconChoice}
+        <AppIconPreference {preferences} onChange={(icon) => { void update("appIcon", icon); }} />
+      {/if}
       <FontPreference
         bind:this={bodyRow}
         preference="bodyFont"

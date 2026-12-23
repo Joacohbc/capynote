@@ -124,6 +124,7 @@ export interface Commands {
   clipboard_read_text: string;
   system_fonts: string[];
   exports_clear: number;
+  app_icon_set: void;
   take_pending_open: string[];
   preferences_read: string | null;
   preferences_write: void;

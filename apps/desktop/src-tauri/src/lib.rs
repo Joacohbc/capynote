@@ -3,6 +3,7 @@
 //! The webview runs the editor and the `.capynote` format through WASM; this crate only moves
 //! bytes, checks versions and resources, manages staging/drafts and hosts native history.
 
+mod app_icon;
 mod atomic;
 mod codecs;
 mod commands;
@@ -19,8 +20,8 @@ use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 
 use commands::{
-    app_info, clipboard_read_image, clipboard_read_text, clipboard_write_image, codec_table,
-    discard_staged, document_bytes, document_close, document_new, document_open,
+    app_icon_set, app_info, clipboard_read_image, clipboard_read_text, clipboard_write_image,
+    codec_table, discard_staged, document_bytes, document_close, document_new, document_open,
     document_prepare_save, document_save_bytes, draft_asset_read, draft_asset_save, draft_read,
     draft_save, exports_clear, file_pick_media, file_pick_open, file_pick_save, history_checkpoint,
     history_export, history_jump, history_read_doc, history_stage_assets, history_status,
@@ -197,6 +198,7 @@ pub fn run() {
             history_stage_assets,
             history_export,
             exports_clear,
+            app_icon_set,
             note_copy_export,
             note_print,
             note_save_export,

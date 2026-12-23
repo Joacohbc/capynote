@@ -1,6 +1,7 @@
 // English for the Spanish messages returned by the Rust crates (core, history, wasm and desktop).
 // Keys are the exact Rust string literals; values use positional placeholders ({1}, {2}...).
 export default {
+  "icono desconocido": "unknown icon",
   // capynote-core
   "cadena JSON incompleta": "incomplete JSON string",
   "meta.json demasiado anidado": "meta.json is nested too deeply",

@@ -1,11 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="capynote">
-  <clipPath id="tile"><rect x="2" y="2" width="60" height="60" rx="14"/></clipPath>
-  <g clip-path="url(#tile)">
-    <path d="M2 2h60v60H2z" fill="#7aa2f7"/>
-    <path d="M12 21c-3-7-1-12 4-12s8 4 8 10z" fill="#6b3f24"/>
-    <path d="M9 64V30c0-9 6-15 15-15h22c6 0 10 4 10 10v10c0 6-4 10-10 10h-6v19z" fill="#b9793f"/>
-    <path d="M46 15c6 0 10 4 10 10v10c0 6-4 10-10 10z" fill="#6b3f24"/>
-    <circle cx="33" cy="25" r="3.500" fill="#18181b"/>
-    <path d="M17 40h15M17 51h9" fill="none" stroke="#fafafa" stroke-width="5" stroke-linecap="round"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<clipPath id="p">
+<rect x="7" y="8" width="50" height="54" rx="7"/>
+</clipPath>
+<g clip-path="url(#p)">
+<path d="M7 8h50v54H7z" fill="#262a3d"/>
+<g transform="translate(6 11.500) scale(.79)">
+<path d="M18 19c-3-7-1-11 4-11s7 4 7 9z" fill="#8f5a36"/>
+<path d="M10 54V29c0-9 6-14 14-14h21c6 0 10 4 10 10v9c0 6-4 10-10 10v10z" fill="#b9793f"/>
+<path d="M45 15c6 0 10 4 10 10v9c0 6-4 10-10 10z" fill="#8f5a36"/>
+<circle cx="33" cy="25" r="3.8" fill="#18181b"/>
+</g>
+<path d="M7 44q6.250-5 12.500 0t12.500 0 12.500 0 12.500 0v18H7z" fill="#3d63b8"/>
+<path d="M16 51h32M16 57h19" fill="none" stroke="#fafafa" stroke-width="3.5" stroke-linecap="round"/>
+<path d="M7 8h50v8H7z" fill="#7aa2f7"/>
+</g>
+<path d="M18 4v9" stroke="#c9ccd6" stroke-width="5" stroke-linecap="round"/>
+<path d="M32 4v9" stroke="#c9ccd6" stroke-width="5" stroke-linecap="round"/>
+<path d="M46 4v9" stroke="#c9ccd6" stroke-width="5" stroke-linecap="round"/>
 </svg>

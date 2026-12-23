@@ -395,6 +395,19 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("exports_clear");
   });
 
+  it("changes the app icon only where the system allows it", async () => {
+    for (const platform of ["linux", "windows"]) {
+      const { host, invoke } = makeHost({ platform });
+      expect(host.system.hasIconChoice).toBe(true);
+      await host.setAppIcon("sheetLight");
+      expect(invoke).toHaveBeenCalledWith("app_icon_set", { icon: "sheetLight" });
+    }
+    const { host, invoke } = makeHost({ platform: "macos" });
+    expect(host.system.hasIconChoice).toBe(false);
+    await host.setAppIcon("sheetLight");
+    expect(invoke).not.toHaveBeenCalledWith("app_icon_set", expect.anything());
+  });
+
   it("lets the user choose the GPU only on Linux", () => {
     expect(makeHost({ platform: "linux" }).host.system.hasGpuChoice).toBe(true);
     expect(makeHost({ platform: "windows" }).host.system.hasGpuChoice).toBe(false);

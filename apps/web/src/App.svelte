@@ -225,7 +225,7 @@
   </main>
 
   {#if showPreferences && preferences}
-    <PreferencesDialog {preferences} listFonts={createFontLister(env)} onClose={() => { showPreferences = false; }} />
+    <PreferencesDialog {preferences} listFonts={createFontLister(env)} hasIconChoice onClose={() => { showPreferences = false; }} />
   {/if}
 </div>
 
