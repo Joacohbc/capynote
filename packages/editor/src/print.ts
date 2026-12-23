@@ -1,5 +1,6 @@
 // Printable copy of the note. The system print dialog turns it into a PDF, so there is no PDF
 // library to load. Images are always <img> elements with a blob URL, also the SVG ones.
+import { clearSelectionMarks } from "@/tableDom.ts";
 
 export interface PrintableOptions {
   title: string;
@@ -15,6 +16,7 @@ export async function printableNote(content: HTMLElement, { title, urlFor }: Pri
   for (const handle of copy.querySelectorAll(".col-resize, .table-measure-clone")) handle.remove();
   for (const table of copy.querySelectorAll(".cells-truncate")) table.classList.replace("cells-truncate", "cells-wrap");
   for (const text of copy.querySelectorAll<HTMLElement>("pre[data-paste-label]")) text.dataset.open = "true";
+  clearSelectionMarks(copy);
   for (const link of copy.querySelectorAll(".linkchip.selected")) link.classList.remove("selected");
   await Promise.all([...copy.querySelectorAll<HTMLElement>(".nchip")].map(async (chip) => {
     chip.classList.remove("selected", "flash");

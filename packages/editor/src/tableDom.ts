@@ -320,6 +320,13 @@ export function keepLeadingNewlines(clone: Element): void {
   for (const pre of clone.querySelectorAll?.("pre") ?? []) if (opensWithNewline(pre)) pre.prepend("\n");
 }
 
+/** On the chips inside the selected text, which the browser does not highlight. */
+export const IN_SELECTION_CLASS = "in-selection";
+
+export function clearSelectionMarks(root: ParentNode): void {
+  for (const el of root.querySelectorAll(`.${IN_SELECTION_CLASS}`)) el.classList.remove(IN_SELECTION_CLASS);
+}
+
 /** Serializes `root` without transient focus marks or hover tooltips, leaving the live DOM intact. */
 export function snapshotInnerHtml(root: HTMLElement | null | undefined): string {
   if (!root) return "";
@@ -332,9 +339,11 @@ export function snapshotInnerHtml(root: HTMLElement | null | undefined): string 
       break;
     }
   }
+  const hasSelectionMark = Boolean(root.querySelector?.(`.${IN_SELECTION_CLASS}`));
   const hasLeadingNewline = [...(root.querySelectorAll?.("pre") ?? [])].some(opensWithNewline);
-  if (!hasFocusMark && !hasHover && !hasLeadingNewline) return root.innerHTML;
+  if (!hasFocusMark && !hasHover && !hasSelectionMark && !hasLeadingNewline) return root.innerHTML;
   const clone = root.cloneNode(true) as HTMLElement;
+  clearSelectionMarks(clone);
   keepLeadingNewlines(clone);
   const liveCells = [...(root.querySelectorAll?.<HTMLTableCellElement>("th, td") ?? [])];
   const cloneCells = [...(clone.querySelectorAll?.<HTMLTableCellElement>("th, td") ?? [])];

@@ -777,7 +777,7 @@ describe("NoteEditor with a memory NoteHost", () => {
       click(chip);
       await waitFor(() => host.calls.notices.includes("No se pudo abrir el diagrama"), "notice");
       expect(excalidrawRender.mountScene).not.toHaveBeenCalled();
-      expect(root.innerHTML.replace(" selected", "")).toBe(before);
+      expect(root.innerHTML.replace(" selected", "").replace(" in-selection", "")).toBe(before);
       expect(component.isDirty()).toBe(false);
     });
 

@@ -11,7 +11,7 @@ import {
 import { isChip, makeBlockId, makeNodeId, parseMarkdownToBlocks, serializeToMarkdown } from "@/doc.ts";
 import { collectPayloadAssets } from "@/payload.ts";
 import { planPaste } from "@/editing.ts";
-import { clearResizeFocus, keepLeadingNewlines } from "@/tableDom.ts";
+import { clearResizeFocus, clearSelectionMarks, keepLeadingNewlines } from "@/tableDom.ts";
 import { caretBlock, topOf } from "@/editor/selection.ts";
 import { mermaidCandidate } from "@/mermaid/source.ts";
 import { addressTarget, linkAddresses, pastedLinkRun } from "@/pasteLinks.ts";
@@ -426,6 +426,7 @@ export function createClipboardTools({
     const holder = root.ownerDocument.createElement("div");
     holder.append(sel.getRangeAt(0).cloneContents());
     clearResizeFocus(holder);
+    clearSelectionMarks(holder);
     for (const cell of holder.querySelectorAll("th, td")) cell.removeAttribute("title");
     const doc = { title: t("Nota"), blocks: blocksFromDom(holder, { token }) };
     let markdown = serializeToMarkdown(doc).trimEnd();

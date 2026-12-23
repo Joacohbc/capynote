@@ -259,6 +259,32 @@ describe("link chips in the editor", () => {
     expect(other.runs().at(-1)).toMatchObject({ text: "Repo", linkChip: { icon: "video" } });
   });
 
+  it("marks the chips inside the selected text, and only on screen", () => {
+    const { root, controller, chip } = setup([text("antes "), chipRun(), text(" después")]);
+    controller.start();
+    const change = () => document.dispatchEvent(new Event("selectionchange"));
+    const paragraph = root.querySelector("p");
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    change();
+    expect(chip().classList.contains("in-selection")).toBe(true);
+    const data = {};
+    controller.onCopy({ preventDefault() {}, clipboardData: { setData: (type, value) => { data[type] = value; } } });
+    expect(data["text/html"]).not.toContain("in-selection");
+
+    controller.setBlockType("quote");
+    controller.undo();
+    expect(root.querySelector("p .linkchip")).toBeTruthy();
+    select(root.querySelector("p").firstChild, 2);
+    change();
+    expect(root.querySelector(".in-selection")).toBeNull();
+    select(root.querySelector("p").firstChild, 0, 4);
+    change();
+    expect(root.querySelector(".in-selection")).toBeNull();
+  });
+
   it("leaves the caret where a bold chip was", () => {
     const { root, controller, chip } = setup([text("antes"), { ...chipRun(), bold: true }, text("después")]);
     controller.onMouseDown(mouse(chip()));

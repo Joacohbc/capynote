@@ -461,5 +461,7 @@
     color: var(--cn-fg-faint);
   }
   .doc :global(pre[data-extra*='"paste":true'].flash) { border-color: var(--cn-accent); }
+  /* The browser does not highlight what cannot be selected by hand; the shadow also covers a picture. */
+  .doc :global(.in-selection) { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--cn-accent) 30%, transparent); }
   .doc :global(::selection) { background: color-mix(in srgb, var(--cn-accent) 30%, transparent); }
 </style>

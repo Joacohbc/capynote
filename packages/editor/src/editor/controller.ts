@@ -20,7 +20,7 @@ import {
   shouldAutoClose,
 } from "@/editing.ts";
 import { chipInfo } from "@/media.ts";
-import { clearResizeFocus, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.ts";
+import { IN_SELECTION_CLASS, clearResizeFocus, clearSelectionMarks, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.ts";
 import {
   currentCell,
   placeCaret,
@@ -169,6 +169,9 @@ export interface EditorControllerOptions {
   isLinkChipOnPaste?: EditorServices["isLinkChipOnPaste"];
   shortcuts?: Shortcuts | null;
 }
+
+/** Chips and folded pastes. */
+const UNSELECTABLE = '.nchip, .linkchip, pre[data-extra*=\'"paste":true\']:not([data-open="true"])';
 
 export function createEditorController({
   root,
@@ -1286,8 +1289,19 @@ export function createEditorController({
     emitState();
   }
 
+  /** Marks what is inside the selected text but the browser does not highlight. */
+  function markSelection(sel: Selection | null): void {
+    clearSelectionMarks(root);
+    if (!sel || sel.isCollapsed) return;
+    const range = sel.getRangeAt(0);
+    for (const el of root.querySelectorAll(UNSELECTABLE)) {
+      if (!el.classList.contains("selected") && range.intersectsNode(el)) el.classList.add(IN_SELECTION_CLASS);
+    }
+  }
+
   function onSelectionChange(): void {
     const sel = selection();
+    markSelection(sel);
     if (!sel) return;
     if (linkChip && (sel.isCollapsed || !sel.getRangeAt(0).intersectsNode(linkChip))) closeLinkBar();
     refreshState();
