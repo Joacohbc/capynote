@@ -645,10 +645,12 @@ describe("desktop UI", () => {
     const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
     const { target, app } = mountApp(host, { updateCheckDelayMs: 40, updateCheckIntervalMs: 20 });
     await waitFor(() => target.querySelector(".doc"), "editor mount");
-    await settle(10);
+    // On a slow computer the first check may already have run; what matters is that none follows.
+    const checks = () => invoke.mock.calls.filter(([cmd]) => cmd === "update_check").length;
     app.dispose();
+    const before = checks();
     await new Promise((resolve) => setTimeout(resolve, 80));
-    expect(invoke.mock.calls.some(([cmd]) => cmd === "update_check")).toBe(false);
+    expect(checks()).toBe(before);
   });
 
   it("guards window close with close-requested and closes directly only when clean or discarded", async () => {
