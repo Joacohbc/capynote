@@ -359,6 +359,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_packages_and_the_installer_declare_the_same_note_type() {
+        let packaged = include_str!("../linux/carpinote.xml");
+        assert!(include_str!("../../../../install.sh").contains(packaged));
+        for extension in NOTE_EXTENSIONS {
+            assert!(packaged.contains(&format!("<glob pattern=\"*.{extension}\"/>")));
+        }
+    }
+
+    #[test]
     fn margins_follow_the_documented_formulas() {
         assert_eq!(free_space_margin(100 * MIB), 512 * MIB);
         assert_eq!(free_space_margin(20 * 1024 * MIB), 512 * MIB);

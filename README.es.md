@@ -48,7 +48,7 @@ El mismo editor es el panel de notas de [capy](https://github.com/Joacohbc/capy)
 | Sistema | Cómo |
 | --- | --- |
 | **Navegador** | Abre [joacohbc.github.io/carpinote](https://joacohbc.github.io/carpinote/), o descarga `carpinote.html` y ábrelo con doble clic |
-| **Linux** `x86_64` | Usa el instalador de abajo, o descarga el `.AppImage` o el `.deb` |
+| **Linux** `x86_64` | Usa el instalador de abajo, o descarga el `.AppImage`, el `.deb` o el `.rpm` |
 | **macOS** (universal) | Descarga el `.dmg` y arrastra `carpinote.app` a Aplicaciones, o descomprime el `.zip` y ábrela con doble clic |
 | **Windows** | Ejecuta el instalador `-setup.exe`, o abre con doble clic el `-portable.exe`, que no se instala |
 

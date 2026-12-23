@@ -34,7 +34,7 @@ jobs:
         include:
           - name: linux
             os: ubuntu-24.04
-            bundle_args: "--bundles appimage,deb --ci"
+            bundle_args: "--bundles appimage,deb,rpm --ci"
             artifact: release-linux
           - name: windows
             os: windows-latest
@@ -136,7 +136,7 @@ jobs:
           old="capynote-${version}-linux-x86_64.AppImage"
           cp "release-files/carpinote-${version}-linux-x86_64.AppImage" "release-files/$old"
           (cd release-files && sha256sum "$old" > "$old.sha256")
-          cp target/release/bundle/deb/*.deb release-files/
+          cp target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm release-files/
 
       - name: Collect release files (Windows)
         if: matrix.name == 'windows'
