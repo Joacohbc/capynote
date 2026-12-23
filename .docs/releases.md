@@ -39,13 +39,13 @@ En `build-desktop`, el paso `Mark release build` escribe `CAPYNOTE_RELEASE=$vers
 | Sistema | Runner | Comando de empaquetado | Artefactos publicados |
 | --- | --- | --- | --- |
 | Linux | `ubuntu-24.04` (GLIBC 2.39+) | `pnpm tauri build --bundles appimage,deb --ci` | `*.deb`, `capynote-<versión>-linux-x86_64.AppImage` y `capynote-<versión>-linux-x86_64.AppImage.sha256` |
-| Windows | `windows-latest` | `pnpm tauri build --bundles nsis --ci` | Instalador NSIS `*.exe` de `target/release/bundle/nsis/` |
+| Windows | `windows-latest` | `pnpm tauri build --bundles nsis --ci` | Instalador NSIS `*.exe` de `target/release/bundle/nsis/` y `capynote-<versión>-windows-x86_64-portable.exe`, el mismo programa sin instalar |
 | macOS | `macos-latest` | `pnpm tauri build --target universal-apple-darwin --bundles app,dmg --ci` | `*.dmg` universal y `capynote_<versión>_universal.zip` con el `.app` universal comprimido con `ditto` |
 | Web | `ubuntu-latest` | `pnpm -r build` | `capynote.html` autocontenido y `capynote-web.zip` con `apps/web/dist/` |
 
 En Linux, el job de escritorio se compila en `ubuntu-24.04` (GLIBC 2.39) para que el AppImage y el `.deb` funcionen en Ubuntu 24.04 LTS, Linux Mint 22.x y distribuciones más nuevas. `Collect release files (Linux)` copia el AppImage generado por Tauri (`target/release/bundle/appimage/*.AppImage`) a `release-files/capynote-<versión>-linux-x86_64.AppImage`, genera su `.sha256` con el nombre relativo para que `sha256sum -c` funcione en el mismo directorio y conserva `release-files/*.deb`. El AppImage incluye el binario y las bibliotecas de Tauri (WebKitGTK, GTK), así que el equipo no necesita esas dependencias instaladas.
 
-El bundle de macOS se compila para `universal-apple-darwin` (requiere los objetivos `aarch64-apple-darwin` y `x86_64-apple-darwin`, que el workflow instala). Los builds de macOS y Windows salen sin firmar en v1 ([D12](architecture.md#6-decisiones)): no se configuran certificados ni cuentas de Apple.
+El bundle de macOS se compila para `universal-apple-darwin` (requiere los objetivos `aarch64-apple-darwin` y `x86_64-apple-darwin`, que el workflow instala). Los builds de macOS y Windows salen sin un certificado de pago en v1 ([D12](architecture.md#6-decisiones)): no se configuran certificados ni cuentas de Apple.
 
 ### Instalación y desinstalación (Linux x86_64)
 
@@ -68,8 +68,8 @@ La implementa `apps/desktop/src-tauri/src/update.rs` y la interfaz de `apps/desk
 
 ### Cómo abrir builds sin firmar
 
-- **macOS:** descomprimir el `.zip` o abrir el `.dmg` y arrastrar `capynote.app` a Aplicaciones. La primera vez, hacer clic derecho sobre la app y elegir «Abrir» (o «Abrir» en Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente»). Si Gatekeeper marca el archivo descargado como dañado, quitar la cuarentena con `xattr -dr com.apple.quarantine /Applications/capynote.app` y volver a abrir.
-- **Windows:** ejecutar el `.exe` NSIS. Si SmartScreen muestra «Windows protegió tu PC», entrar en «Más información» y elegir «Ejecutar de todas formas»; el instalador no está firmado.
+- **macOS:** descomprimir el `.zip` o abrir el `.dmg` y arrastrar `capynote.app` a Aplicaciones. La app lleva una firma local (`signingIdentity: "-"`), sin certificado de Apple: macOS bloquea la primera apertura y se permite en Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente». Si aun así no abre, quitar la cuarentena con `xattr -dr com.apple.quarantine /Applications/capynote.app`.
+- **Windows:** ejecutar el instalador NSIS, o el `-portable.exe` con doble clic. El portable no asocia los archivos `.capynote`, no crea accesos directos y necesita WebView2, que viene con Windows 11 y con casi todos los Windows 10 (el instalador lo agrega si falta). Si SmartScreen muestra «Windows protegió tu PC», entrar en «Más información» y elegir «Ejecutar de todas formas»: ninguno de los dos está firmado.
 - **Linux:** para el `.AppImage`, dar permiso de ejecución (`chmod +x capynote_*.AppImage`) y ejecutarlo (o `APPIMAGE_EXTRACT_AND_RUN=1 ./capynote_*.AppImage` si no hay FUSE 2), o usar `install.sh`; para el `.deb`, instalarlo con `sudo apt install ./capynote_*.deb`.
 
 ### GitHub Pages

@@ -49,8 +49,8 @@ El mismo editor es el panel de notas de [capy](https://github.com/Joacohbc/capy)
 | --- | --- |
 | **Navegador** | Abre [joacohbc.github.io/capynote](https://joacohbc.github.io/capynote/), o descarga `capynote.html` y ábrelo con doble clic |
 | **Linux** `x86_64` | Usa el instalador de abajo, o descarga el `.AppImage` o el `.deb` |
-| **macOS** (universal) | Descarga el `.dmg` y arrastra `capynote.app` a Aplicaciones |
-| **Windows** | Descarga y ejecuta el instalador `.exe` |
+| **macOS** (universal) | Descarga el `.dmg` y arrastra `capynote.app` a Aplicaciones, o descomprime el `.zip` y ábrela con doble clic |
+| **Windows** | Ejecuta el instalador `-setup.exe`, o abre con doble clic el `-portable.exe`, que no se instala |
 
 Todas las descargas están en [GitHub Releases](https://github.com/Joacohbc/capynote/releases/latest).
 
@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh |
 
 El instalador descarga la última versión, verifica su `sha256`, instala `capynote` en `~/.local/bin` y crea una entrada en el menú que abre los archivos `.capynote`. Ejecútalo de nuevo para actualizar. Nunca usa `sudo`; si falta algo, muestra el comando exacto de `apt`, `dnf` o `pacman` (`... | sh -s -- --check` solo comprueba las dependencias).
 
-> Las versiones de macOS y Windows no están firmadas. En macOS, si no abre, ejecuta `xattr -dr com.apple.quarantine /Applications/capynote.app`. En Windows, elige «Más información» → «Ejecutar de todas formas» en SmartScreen.
+> La primera vez, macOS y Windows avisan que no conocen al desarrollador. En macOS, ve a Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente». En Windows, elige «Más información» → «Ejecutar de todas formas». La versión portable no asocia los archivos `.capynote`.
 
 <details>
 <summary><b>Opciones del instalador y desinstalación (Linux)</b></summary>

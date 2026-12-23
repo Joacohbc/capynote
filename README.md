@@ -49,8 +49,8 @@ The same editor is the notes panel of [capy](https://github.com/Joacohbc/capy), 
 | --- | --- |
 | **Browser** | Open [joacohbc.github.io/capynote](https://joacohbc.github.io/capynote/), or download `capynote.html` and double-click it |
 | **Linux** `x86_64` | Run the installer below, or download the `.AppImage` or `.deb` |
-| **macOS** (universal) | Download the `.dmg` and drag `capynote.app` to Applications |
-| **Windows** | Download and run the `.exe` installer |
+| **macOS** (universal) | Download the `.dmg` and drag `capynote.app` to Applications, or unzip the `.zip` and double-click it |
+| **Windows** | Run the `-setup.exe` installer, or double-click the `-portable.exe`, which needs no installation |
 
 All downloads are in [GitHub Releases](https://github.com/Joacohbc/capynote/releases/latest).
 
@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh |
 
 The installer downloads the latest release, verifies its `sha256`, installs `capynote` into `~/.local/bin`, and creates a menu entry that opens `.capynote` files. Re-run it to update. It never runs `sudo`; if something is missing, it prints the exact `apt`, `dnf`, or `pacman` command (`... | sh -s -- --check` only checks dependencies).
 
-> The macOS and Windows builds are not signed. On macOS, run `xattr -dr com.apple.quarantine /Applications/capynote.app` if it refuses to open. On Windows, choose "More info" → "Run anyway" in SmartScreen.
+> The first time, macOS and Windows warn that they do not know the developer. On macOS, go to System Settings → Privacy & Security → "Open Anyway". On Windows, choose "More info" → "Run anyway". The portable version does not associate `.capynote` files.
 
 <details>
 <summary><b>Installer options and uninstall (Linux)</b></summary>

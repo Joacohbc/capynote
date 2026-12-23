@@ -134,6 +134,12 @@ fn curl(url: &str, dest: Option<&Path>) -> Result<Vec<u8>, String> {
         "capynote-updater",
         url,
     ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     if let Some(dest) = dest {
         cmd.arg("-o").arg(dest);
     }

@@ -140,6 +140,14 @@ jobs:
         run: |
           mkdir -p release-files
           cp target/release/bundle/nsis/*.exe release-files/
+          portable="release-files/capynote-${GITHUB_REF_NAME#v}-windows-x86_64-portable.exe"
+          cp target/release/capynote.exe "$portable"
+          # Subsystem 2 is a program with windows; with 3, Windows also opens a console.
+          node -e '
+            const exe = require("node:fs").readFileSync(process.argv[1]);
+            const subsystem = exe.readUInt16LE(exe.readUInt32LE(0x3c) + 24 + 68);
+            if (subsystem !== 2) throw new Error(`unexpected Windows subsystem: ${subsystem}`);
+          ' "$portable"
 
       - name: Collect release files (macOS)
         if: matrix.name == 'macos'
@@ -152,6 +160,7 @@ jobs:
             echo "universal .app bundle not found" >&2
             exit 1
           fi
+          codesign --verify --deep --strict "$app_path"
           version="${GITHUB_REF_NAME#v}"
           ditto -c -k --sequesterRsrc --keepParent "$app_path" "release-files/capynote_${version}_universal.zip"
 
