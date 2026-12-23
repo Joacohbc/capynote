@@ -389,6 +389,12 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("system_fonts");
   });
 
+  it("deletes the exported copies", async () => {
+    const { host, invoke } = makeHost();
+    await host.system.clearExports();
+    expect(invoke).toHaveBeenCalledWith("exports_clear");
+  });
+
   it("lets the user choose the GPU only on Linux", () => {
     expect(makeHost({ platform: "linux" }).host.system.hasGpuChoice).toBe(true);
     expect(makeHost({ platform: "windows" }).host.system.hasGpuChoice).toBe(false);

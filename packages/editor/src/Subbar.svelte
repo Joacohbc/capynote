@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import IconButton from "@/IconButton.svelte";
   import { mediaLabel } from "@/media.ts";
   import { isKnownIcon } from "@/linkIcons.ts";
@@ -71,6 +72,13 @@
     ["folder", t("Carpeta")],
   ]);
 
+  let titleInput = $state<HTMLInputElement>();
+  let urlInput = $state<HTMLInputElement>();
+  const isBarForKeys = $derived(Boolean(linkBar && !linkBar.selected));
+  $effect(() => {
+    if (isBarForKeys) untrack(() => (linkBar?.chip ? titleInput : urlInput)?.focus());
+  });
+
   function onLinkKey(event: KeyboardEvent): void {
     if (event.key === "Enter") { event.preventDefault(); onApplyLink(); }
     else if (event.key === "Escape") onCancelLink();
@@ -85,6 +93,7 @@
     {#if linkBar.chip}
       <input
         class="link-title"
+        bind:this={titleInput}
         value={linkBar.title}
         disabled={readOnly}
         aria-label={t("Título del enlace")}
@@ -93,12 +102,11 @@
         onkeydown={onLinkKey}
       />
     {/if}
-    <!-- svelte-ignore a11y_autofocus -->
     <input
       value={linkBar.url}
       disabled={readOnly}
       aria-label={t("Dirección")}
-      autofocus={!linkBar.selected}
+      bind:this={urlInput}
       oninput={(e) => onLinkUrl(e.currentTarget.value)}
       onkeydown={onLinkKey}
     />
@@ -111,7 +119,7 @@
       </select>
     {/if}
     {#if linkBar.canBeChip}<IconButton icon="globe" label={t("Mostrar como chip")} on={linkBar.chip} disabled={readOnly} onclick={() => onLinkChange({ chip: !linkBar.chip })} />{/if}
-    {#if linkBar.editing}<IconButton icon="open" label={t("Abrir enlace")} onclick={onOpenLink} />{/if}
+    {#if linkBar.editing}<IconButton icon="externalLink" label={t("Abrir enlace")} onclick={onOpenLink} />{/if}
     <IconButton icon="check" label={t("Aplicar")} disabled={readOnly} onclick={onApplyLink} />
     {#if linkBar.editing}<IconButton icon="unlink" label={t("Quitar link")} disabled={readOnly} onclick={onRemoveLink} />{/if}
     <IconButton icon="close" label={t("Cancelar")} onclick={onCancelLink} />

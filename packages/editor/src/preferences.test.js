@@ -209,6 +209,40 @@ describe("preferences dialog", () => {
     close();
   });
 
+  it("explains an option behind an information icon, by pointer, focus or click", async () => {
+    const { dialog, close } = await open(storage(), { hasGpuChoice: true });
+    for (const control of ["#cn-pref-gpu", "#cn-pref-theme"]) {
+      const id = dialog.querySelector(control).getAttribute("aria-describedby");
+      const tip = dialog.querySelector(`#${id}`);
+      const button = tip.previousElementSibling;
+      expect(tip.textContent.length).toBeGreaterThan(10);
+      expect(tip.hidden).toBe(true);
+      for (const [enter, leave] of [["mouseenter", "mouseleave"], ["focus", "blur"], ["click", "mouseleave"]]) {
+        button.dispatchEvent(new Event(enter, { bubbles: enter === "click" }));
+        await settle();
+        expect(tip.hidden).toBe(false);
+        button.dispatchEvent(new Event(leave));
+        await settle();
+        expect(tip.hidden).toBe(true);
+      }
+    }
+    close();
+  });
+
+  it("deletes the exported copies only where there are any, and says how it went", async () => {
+    const web = await open();
+    expect(web.dialog.querySelector("#cn-pref-exports")).toBeNull();
+    web.close();
+    const clearExports = vi.fn().mockResolvedValueOnce(3).mockResolvedValueOnce(1).mockResolvedValueOnce(0).mockRejectedValueOnce("falló");
+    const { dialog, close } = await open(storage(), { clearExports });
+    for (const result of ["Se borraron 3 exportaciones.", "Se borró 1 exportación.", "No había exportaciones.", "falló"]) {
+      dialog.querySelector("#cn-pref-exports").click();
+      await settle();
+      expect(dialog.querySelector(".result").textContent).toBe(result);
+    }
+    close();
+  });
+
   it("says when a change could not be stored", async () => {
     const { dialog, file, close } = await open();
     expect(dialog.querySelector('[role="alert"]')).toBeNull();

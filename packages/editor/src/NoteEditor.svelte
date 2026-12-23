@@ -1478,13 +1478,13 @@
       <IconButton icon="history" label={`${tr("Historial")} (${historyStatus?.total ?? 0})`} title={shortcuts.title(tr("Checkpoints guardados en la nota"), "history")} on={showHistory} onclick={toggleHistory}>{historyStatus?.total ?? 0}</IconButton>
     {/if}
     {#if canCopyAsExport}
-      <IconButton icon="folderOutput" label={tr("Copiar como exportación")} title={shortcuts.title(tr("Copia la nota, o lo seleccionado, con sus imágenes y recursos en una carpeta de la app"), "copyExport")} disabled={exporting || loading || Boolean(error)} onmousedown={(event) => event.preventDefault()} onclick={copyAsExport} />
+      <IconButton icon="copy" label={tr("Copiar como exportación")} title={shortcuts.title(tr("Copia la nota, o lo seleccionado, con sus imágenes y recursos en una carpeta de la app"), "copyExport")} disabled={exporting || loading || Boolean(error)} onmousedown={(event) => event.preventDefault()} onclick={copyAsExport}><span class="action-name">{tr("Copiar")}</span></IconButton>
     {/if}
     {#if canPrint}
-      <IconButton icon="filePdf" label={tr("Exportar como PDF")} title={shortcuts.title(tr("Abre la impresión del sistema para guardar la nota como PDF"), "exportPdf")} disabled={exporting || loading || Boolean(error)} onclick={exportPdf} />
+      <IconButton icon="download" label={tr("Exportar como PDF")} title={shortcuts.title(tr("Abre la impresión del sistema para guardar la nota como PDF"), "exportPdf")} disabled={exporting || loading || Boolean(error)} onclick={exportPdf}>{tr("PDF")}</IconButton>
     {/if}
     {#if canSaveExport}
-      <IconButton icon="fileZip" label={tr("Exportar como ZIP")} title={shortcuts.title(tr("Guarda la nota en Markdown y sus archivos en un ZIP"), "exportZip")} disabled={exporting || loading || Boolean(error)} onclick={exportZip} />
+      <IconButton icon="download" label={tr("Exportar como ZIP")} title={shortcuts.title(tr("Guarda la nota en Markdown y sus archivos en un ZIP"), "exportZip")} disabled={exporting || loading || Boolean(error)} onclick={exportZip}>{tr("ZIP")}</IconButton>
     {/if}
     <span class="spacer"></span>
     {#each hostActions as action (action.id)}
@@ -1596,7 +1596,7 @@
   {/each}
 
   {#if showPreferences && host?.preferences}
-    <PreferencesDialog preferences={host.preferences} listFonts={host.system?.listFonts} hasGpuChoice={host.system?.hasGpuChoice} onClose={() => { showPreferences = false; }} />
+    <PreferencesDialog preferences={host.preferences} listFonts={host.system?.listFonts} hasGpuChoice={host.system?.hasGpuChoice} clearExports={host.system?.clearExports} onClose={() => { showPreferences = false; }} />
   {/if}
 
   {#if documentDoc}
@@ -1708,7 +1708,9 @@
     border-bottom: 1px solid var(--cn-line);
     flex-shrink: 0;
     overflow: hidden;
+    container-type: inline-size;
   }
+  @container (max-width: 480px) { .action-name { display: none; } }
   .actions-bar button {
     display: inline-flex;
     align-items: center;

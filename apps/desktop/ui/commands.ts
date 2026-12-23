@@ -123,6 +123,7 @@ export interface Commands {
   clipboard_read_image: unknown;
   clipboard_read_text: string;
   system_fonts: string[];
+  exports_clear: number;
   take_pending_open: string[];
   preferences_read: string | null;
   preferences_write: void;

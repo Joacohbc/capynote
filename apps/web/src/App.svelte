@@ -192,7 +192,7 @@
   {#if notice}
     <div class="notice">
       <span role="status">{notice}</span>
-      <IconButton icon="close" label={tr("Cerrar aviso")} size={14} onclick={() => { notice = ""; }} />
+      <IconButton icon="close" label={tr("Cerrar aviso")} small onclick={() => { notice = ""; }} />
     </div>
   {/if}
 

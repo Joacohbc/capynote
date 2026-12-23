@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LOGOS } from "@/icons.ts";
 import { SITES, linkTitle, siteOf } from "@/sites.ts";
 
 describe("sites", () => {
@@ -21,7 +22,7 @@ describe("sites", () => {
       expect(id).toMatch(/^[a-z0-9]+$/);
       expect(site.name).toBeTruthy();
       expect(site.domains.length).toBeGreaterThan(0);
-      expect(site.path).toMatch(/^[Mm][\d\s.,a-zA-Z-]+$/);
+      expect(LOGOS[id]).toMatch(/^<path d="[Mm][\d\s.,a-zA-Z-]+" \/>$/);
     }
   });
 

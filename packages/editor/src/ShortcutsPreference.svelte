@@ -267,7 +267,7 @@
                 title={t("Restaurar")}
                 aria-label={t("Restaurar")}
                 onclick={() => { void restore(action.id); }}
-              ><Icon name="reset" size={13} /></button>
+              ><Icon name="reset" small /></button>
             {/if}
           </span>
           {#if alert?.id === action.id}

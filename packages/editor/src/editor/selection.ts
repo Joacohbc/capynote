@@ -87,6 +87,45 @@ export function placeCaret(node: Node, offset: number = 0, view: SelectionView =
   sel.addRange(range);
 }
 
+const ZWSP = "\u200b";
+const CHIPS = ".nchip, .linkchip";
+/** Inline elements a chip can be inside of without anything else beside it. */
+const INLINE = "strong, b, em, i, u, s, a, code";
+
+/** The place for the caret right before (`dir` -1) or after (1) `chip`; creates its slot when there is none. */
+export function pointBesideChip(chip: Element, dir: number): [Text, number] {
+  const beside = (node: Node): Node | null => (dir < 0 ? node.previousSibling : node.nextSibling);
+  let edge = chip;
+  while (!beside(edge) && edge.parentElement?.matches(INLINE)) edge = edge.parentElement;
+  let near = beside(edge);
+  while (near?.nodeType === 1 && !isAtom(near) && near.firstChild) near = dir < 0 ? near.lastChild : near.firstChild;
+  if (near?.nodeType !== 3) {
+    near = chip.ownerDocument.createTextNode(ZWSP);
+    if (dir < 0) edge.before(near);
+    else edge.after(near);
+  }
+  const text = near as Text;
+  if (dir < 0) return [text, text.data.length];
+  return [text, text.data.startsWith(ZWSP) ? 1 : 0];
+}
+
+/** Editing can remove the slots, and a line break beside a chip leaves no place either. */
+export function ensureChipSlots(within: Element): void {
+  for (const chip of within.querySelectorAll(CHIPS)) {
+    pointBesideChip(chip, -1);
+    pointBesideChip(chip, 1);
+  }
+}
+
+/** Where the caret goes to leave behind the slots at its side, which are not a step of their own. */
+export function pastSlot(node: Node, offset: number, dir: number): number {
+  if (node.nodeType !== 3) return offset;
+  const { data } = node as Text;
+  let next = offset;
+  while ((dir < 0 ? data[next - 1] : data[next]) === ZWSP) next += dir;
+  return next;
+}
+
 export function selectedBlocks(root: Element, view: SelectionView = globalThis): Element[] {
   const sel = selectionInside(root, view);
   if (!sel) return [];

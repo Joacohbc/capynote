@@ -9,16 +9,16 @@
     label: string;
     title?: string;
     on?: boolean;
-    size?: number;
+    small?: boolean;
     children?: Snippet;
   }
 
   /** `label` names the button; `title` can add its shortcut or explain it. */
-  let { icon, label, title = label, on = undefined, size = 15, children = undefined, ...rest }: Props = $props();
+  let { icon, label, title = label, on = undefined, small = false, children = undefined, ...rest }: Props = $props();
 </script>
 
 <button type="button" class="icon-button" class:on={on === true} class:wide={Boolean(children)} aria-pressed={on} aria-label={label} {title} {...rest}>
-  <Icon name={icon} {size} />{@render children?.()}
+  <Icon name={icon} {small} />{@render children?.()}
 </button>
 
 <style>

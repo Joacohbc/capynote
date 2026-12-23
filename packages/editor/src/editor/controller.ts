@@ -1,6 +1,7 @@
 // Contenteditable controller: selection, DOM blocks, editing commands, undo, paste/drop/copy
 // and chips. It is host-agnostic and receives every host/core capability as a callback.
 import {
+  adjacentChip,
   appendRuns,
   blockElement,
   blockTypeOf,
@@ -10,6 +11,7 @@ import {
   ensureCaretSlot,
   fillLinkChip,
   linkChipOf,
+  isLinkChip,
   removeChipNode,
   renderBlocks,
 } from "@/dom.ts";
@@ -20,7 +22,7 @@ import {
   shouldAutoClose,
 } from "@/editing.ts";
 import { chipInfo } from "@/media.ts";
-import { clearResizeFocus, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.ts";
+import { IN_SELECTION_CLASS, clearResizeFocus, clearSelectionMarks, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.ts";
 import {
   currentCell,
   placeCaret,
@@ -28,6 +30,9 @@ import {
   saveSel,
   selectionInside,
   topOf,
+  ensureChipSlots,
+  pastSlot,
+  pointBesideChip,
 } from "@/editor/selection.ts";
 import { createBlockTools } from "@/editor/blocks.ts";
 import { createClipboardTools } from "@/editor/clipboard.ts";
@@ -170,6 +175,9 @@ export interface EditorControllerOptions {
   shortcuts?: Shortcuts | null;
 }
 
+/** Chips and folded pastes. */
+const UNSELECTABLE = '.nchip, .linkchip, pre[data-extra*=\'"paste":true\']:not([data-open="true"])';
+
 export function createEditorController({
   root,
   token,
@@ -222,6 +230,7 @@ export function createEditorController({
   let linkBar: EditorLinkBar | null = null;
   /** Link chip whose bar is open. */
   let linkChip: HTMLAnchorElement | null = null;
+  let crossedChip: HTMLElement | null = null;
   /** The selected link chip as it was, once the open bar has changed it. */
   let linkChipBefore: { title: string; chip: LinkChip } | null = null;
   let chipBar: ChipBarSelection | null = null;
@@ -324,6 +333,7 @@ export function createEditorController({
   function show(blocksToShow: readonly Block[]): void {
     contentGeneration += 1;
     renderBlocks(root, blocksToShow, token);
+    ensureChipSlots(root);
     images.loadImages();
     decorate();
     decorateTables();
@@ -602,7 +612,14 @@ export function createEditorController({
   function openLinkBar(): void {
     const sel = selection();
     if (!sel) return;
-    if (linkChip?.isConnected) return selectLinkChip(linkChip);
+    const chip = linkChip?.isConnected ? linkChip : linkChipBesideCaret(sel);
+    if (chip) {
+      selectLinkChip(chip);
+      // Opened to edit it, so the bar takes the focus; with a click, the keys still act on the chip.
+      linkBar = { ...(linkBar as unknown as EditorLinkBar), selected: false };
+      emitState();
+      return;
+    }
     savedRange = sel.getRangeAt(0).cloneRange();
     const anchor = (sel.anchorNode as Node).parentElement?.closest("a");
     const range = savedRange;
@@ -618,6 +635,15 @@ export function createEditorController({
       selected: false,
     };
     emitState();
+  }
+
+  /** Between two chips, the one that the arrows have just crossed. */
+  function linkChipBesideCaret(sel: Selection): HTMLAnchorElement | null {
+    if (!sel.isCollapsed || !sel.anchorNode) return null;
+    const { anchorNode, anchorOffset } = sel;
+    const slot = slotOf(anchorNode);
+    const beside = [-1, 1].map((dir) => adjacentChip(slot, anchorNode, anchorOffset, dir)).filter(isLinkChip);
+    return beside.find((chip) => chip === crossedChip) ?? beside[0] ?? null;
   }
 
   /** The table cell or the block that holds a node. */
@@ -661,8 +687,11 @@ export function createEditorController({
       undoStack.dropLast();
       syncUndoFlags();
     }
+    const chip = linkChip;
     closeLinkBar();
     root.focus();
+    // Otherwise the chip stays selected, and typing would replace it.
+    if (chip?.isConnected) placeCaretRoot(...pointBesideChip(chip, 1));
     emitState();
   }
 
@@ -813,7 +842,8 @@ export function createEditorController({
       closeLinkBar();
       root.focus();
       record("format");
-      replaceWithRun(el, { type: "text", text: el.textContent as string });
+      // The name can be only part of the address, which would be lost.
+      replaceWithRun(el, { type: "text", text: el.getAttribute("href") as string });
       changed("Link");
       emitState();
       return;
@@ -1108,6 +1138,8 @@ export function createEditorController({
 
   function onInput(e: InputEvent): void {
     decorate();
+    const block = topOf(root, selection()?.anchorNode);
+    if (block) ensureChipSlots(block);
     if (ownCommand) {
       refreshState();
       return;
@@ -1212,6 +1244,28 @@ export function createEditorController({
       if (linkChip?.isConnected) return run(removeLinkChip);
       return key === "Backspace" ? blockTools.backspace(e) : blockTools.forwardDelete(e);
     }
+    if ((key === "ArrowLeft" || key === "ArrowRight") && !ctrl && !e.altKey) moveBesideChip(e, key === "ArrowLeft" ? -1 : 1);
+  }
+
+  /** A chip is one step for the arrows, also at the edge of its line. */
+  function moveBesideChip(e: KeyboardEvent, dir: number): void {
+    const sel = selection();
+    if (!sel?.focusNode) return;
+    const clicked = chipBar?.img ?? linkChip;
+    if (!e.shiftKey && !clicked && !sel.isCollapsed) return;
+    const place = currentCell(root, view) ?? topOf(root, sel.focusNode);
+    const chip = clicked && !e.shiftKey ? clicked : adjacentChip(place, sel.focusNode, sel.focusOffset, dir);
+    const [node, offset] = chip ? pointBesideChip(chip, dir) : [sel.focusNode, pastSlot(sel.focusNode, sel.focusOffset, dir)];
+    crossedChip = chip;
+    if (chip) e.preventDefault();
+    else if (offset === sel.focusOffset) return;
+    if (clicked) {
+      setChipBar(null);
+      closeLinkBar();
+    }
+    if (e.shiftKey) sel.extend(node, offset);
+    else placeCaretRoot(node, offset);
+    refreshState();
   }
 
   function onMouseDown(e: MouseEvent): void {
@@ -1286,8 +1340,19 @@ export function createEditorController({
     emitState();
   }
 
+  /** Marks what is inside the selected text but the browser does not highlight. */
+  function markSelection(sel: Selection | null): void {
+    clearSelectionMarks(root);
+    if (!sel || sel.isCollapsed) return;
+    const range = sel.getRangeAt(0);
+    for (const el of root.querySelectorAll(UNSELECTABLE)) {
+      if (!el.classList.contains("selected") && range.intersectsNode(el)) el.classList.add(IN_SELECTION_CLASS);
+    }
+  }
+
   function onSelectionChange(): void {
     const sel = selection();
+    markSelection(sel);
     if (!sel) return;
     if (linkChip && (sel.isCollapsed || !sel.getRangeAt(0).intersectsNode(linkChip))) closeLinkBar();
     refreshState();

@@ -121,7 +121,7 @@
     {#if media === "video"}
       <video src={url} muted autoplay loop></video>
     {:else if media === "audio"}
-      <div class="audio"><Icon name="music" size={14} /> {t("Doble clic para escuchar")}</div>
+      <div class="audio"><Icon name="music" small /> {t("Doble clic para escuchar")}</div>
     {:else}
       <img src={url} alt="" />
     {/if}

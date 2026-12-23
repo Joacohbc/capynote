@@ -525,6 +525,12 @@ pub fn note_print(window: tauri::WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn exports_clear(state: SharedState<'_>) -> Result<usize, String> {
+    let state = state.inner().clone();
+    blocking(move || state.clear_exports()).await
+}
+
+#[tauri::command]
 pub async fn note_copy_export(
     app: tauri::AppHandle,
     state: SharedState<'_>,

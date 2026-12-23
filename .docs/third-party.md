@@ -26,7 +26,7 @@ Desde el PR #22 de capy (2026-12-21) capy consume `crates/capynote-core`, `crate
 
 S4 no agrega dependencias externas: `packages/editor` depende del paquete del workspace `capynote-core-wasm` y usa las versiones de Svelte, Vite, Vitest y happy-dom ya registradas en §2. S5 tampoco agrega dependencias externas: `apps/web` usa esos mismos paquetes y los del workspace `capynote-editor` y `capynote-core-wasm`; el service worker, el manifiesto y los iconos son propios.
 
-Los iconos de `packages/editor/src/icons.ts` adaptan la geometría de Lucide, salvo los heredados de capy (tabla de arriba) y los propios `number`, `expand`, `pixelate`, `rowAdd`, `rowRemove`, `columnAdd` y `columnRemove` (licencia ISC, © Lucide Contributors; `pencil` deriva de Feather, MIT, © Cole Bemis).
+Los iconos de `packages/editor/src/icons/*.svg` son las figuras sin cambios de `lucide-static` 1.96.0, con el grosor de trazo de la app (licencia ISC en `icons/LICENSE`, © Lucide Contributors; algunos derivan de Feather, MIT, © Cole Bemis). El paquete no es una dependencia: solo se usó para extraerlos. Son propios: `restore`, `pixelate`, `number`, `rowAdd`, `rowRemove`, `columnAdd` y `columnRemove`.
 
 ## 1.2 Dependencias agregadas en N5
 
@@ -294,7 +294,7 @@ Versiones fijadas en `package.json` de la raíz y `pnpm-lock.yaml`; sus transiti
 
 ## 8. Catálogo de sitios de enlaces (N20)
 
-Los trazados de `packages/editor/src/sites.ts` se copiaron sin cambios de los iconos de `simple-icons` 16.41.0 (uno por sitio, 24×24 y un solo `path` de relleno). El paquete no se agrega como dependencia: solo se usó para extraer los trazados. `simple-icons` se distribuye bajo CC0-1.0, pero algunos logos tienen licencia propia en su `data/simple-icons.json`: al agregar un sitio hay que comprobarla. Rust quedó fuera por eso (CC-BY-SA-4.0). Los logotipos siguen siendo marcas registradas de sus respectivos titulares.
+Los trazados de `packages/editor/src/icons/sites/*.svg` se copiaron sin cambios de los iconos de `simple-icons` 16.41.0 (uno por sitio, 24×24 y un solo `path` de relleno). El paquete no se agrega como dependencia: solo se usó para extraer los trazados. `simple-icons` se distribuye bajo CC0-1.0, pero algunos logos tienen licencia propia en su `data/simple-icons.json`: al agregar un sitio hay que comprobarla. Rust quedó fuera por eso (CC-BY-SA-4.0). Los logotipos siguen siendo marcas registradas de sus respectivos titulares.
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |
