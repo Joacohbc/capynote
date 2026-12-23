@@ -82,6 +82,42 @@ describe("link chips in the editor", () => {
     expect(runs()[0].linkChip).toEqual({ x: 1 });
   });
 
+  it("shows the icon and title at once, as one undo step with the rest of the edit", () => {
+    const { controller, runs, chip, state } = setup([chipRun("Repo", { x: 1 })]);
+    controller.onMouseDown(mouse(chip()));
+    const drawn = () => chip().querySelector("path").getAttribute("d");
+    const before = drawn();
+    controller.updateLinkBar({ icon: "video" });
+    expect(drawn()).not.toBe(before);
+    controller.updateLinkBar({ title: "Otro" });
+    controller.setLinkUrl("https://exam");
+    expect(chip().classList.contains("selected")).toBe(true);
+    expect(state().linkBar).toMatchObject({ icon: "video", title: "Otro" });
+    expect(runs()[0]).toMatchObject({ text: "Otro", link: URL_A, linkChip: { icon: "video", x: 1 } });
+    controller.setLinkUrl("https://example.com/x");
+    controller.applyLink();
+    expect(runs()[0]).toMatchObject({ text: "Otro", link: "https://example.com/x" });
+    controller.undo();
+    expect(runs()[0]).toMatchObject({ text: "Repo", link: URL_A, linkChip: { x: 1 } });
+    expect(state().canUndo).toBe(false);
+  });
+
+  it("keeps the shown icon when the bar is left, and takes it back when it is cancelled", () => {
+    const { root, controller, runs, chip, state } = setup([chipRun(), text("fin")]);
+    controller.onMouseDown(mouse(chip()));
+    controller.updateLinkBar({ icon: "video", title: "Otro" });
+    controller.cancelLinkBar();
+    expect(runs()[0]).toMatchObject({ text: "Repo", linkChip: {} });
+    expect(runs()[0].linkChip).not.toHaveProperty("icon");
+    expect(state().canUndo).toBe(false);
+
+    controller.onMouseDown(mouse(chip()));
+    controller.updateLinkBar({ icon: "video" });
+    controller.onMouseDown(mouse(root.querySelector("p")));
+    expect(runs()[0].linkChip).toEqual({ icon: "video" });
+    expect(chip().classList.contains("selected")).toBe(false);
+  });
+
   it("keeps the chip when the new address is not allowed", () => {
     const { controller, notices, runs, chip } = setup([chipRun()]);
     controller.onMouseDown(mouse(chip()));

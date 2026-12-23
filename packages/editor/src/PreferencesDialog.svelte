@@ -111,6 +111,7 @@
       <div class="row">
         <label for="cn-pref-language">{t("Idioma")}</label>
         <select
+          class="cn-select"
           id="cn-pref-language"
           value={language ?? ""}
           onchange={(event) => { void update("language", event.currentTarget.value === "" ? null : event.currentTarget.value); }}
@@ -213,23 +214,7 @@
     font-size: 12px;
   }
   label { color: var(--cn-fg-muted); }
-  .body :global(select) {
-    min-width: 160px;
-    padding: 4px 24px 4px 8px;
-    font: inherit;
-    font-size: 12px;
-    color: var(--cn-fg);
-    /* WebKitGTK paints a native select in light colors whatever its background is. */
-    appearance: none;
-    -webkit-appearance: none;
-    background:
-      linear-gradient(45deg, transparent 50%, var(--cn-fg-muted) 50%) right 12px center / 5px 5px no-repeat,
-      linear-gradient(-45deg, transparent 50%, var(--cn-fg-muted) 50%) right 7px center / 5px 5px no-repeat,
-      var(--cn-bg-card);
-    border: 1px solid var(--cn-line);
-    border-radius: var(--cn-radius-ctl);
-  }
-  .body :global(select:focus-visible) { border-color: var(--cn-accent); outline: none; }
+  .body :global(select) { min-width: 160px; }
   input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--cn-accent); }
   .alert { margin: 10px 0 0; color: var(--cn-danger); font-size: 12px; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }

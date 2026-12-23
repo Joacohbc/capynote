@@ -46,6 +46,10 @@ export function createUndoStack<T extends { html?: string }>({ max = UNDO_MAX, m
       }
       redoStack = [];
     },
+    /** Forgets the last step, when its change was taken back by other means. */
+    dropLast(): void {
+      undoStack.pop();
+    },
     undo(current: T): UndoEntry<T> | null {
       const entry = undoStack.pop();
       if (!entry) return null;

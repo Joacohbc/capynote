@@ -44,7 +44,7 @@
 <div class="font">
   <div class="row">
     <span class="label">{label}</span>
-    <select aria-label={label} value={choice} onchange={(event) => choose(event.currentTarget.value)}>
+    <select class="cn-select" aria-label={label} value={choice} onchange={(event) => choose(event.currentTarget.value)}>
       <option value="">{t("Predeterminada")}</option>
       <option value="sans">{t("Sans")}</option>
       <option value="serif">{t("Serif")}</option>

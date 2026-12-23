@@ -39,7 +39,7 @@
 <div class="theme">
   <div class="row">
     <label for="cn-pref-theme">{t("Tema")}</label>
-    <select id="cn-pref-theme" value={preferences.get("theme") ?? ""} onchange={(event) => onChange("theme", event.currentTarget.value || null)}>
+    <select class="cn-select" id="cn-pref-theme" value={preferences.get("theme") ?? ""} onchange={(event) => onChange("theme", event.currentTarget.value || null)}>
       <option value="">{t("Oscuro")}</option>
       <option value="light">{t("Claro")}</option>
       <option value="system">{t("Tema del sistema")}</option>

@@ -247,7 +247,7 @@
     <div class="finish">
       <label>
         <span>{t("Imagen")}</span>
-        <select value={look} disabled={busy || exporting} title={t("Cómo se ve la imagen en la nota")} onchange={(event) => chooseLook(event.currentTarget.value)}>
+        <select class="cn-select" value={look} disabled={busy || exporting} title={t("Cómo se ve la imagen en la nota")} onchange={(event) => chooseLook(event.currentTarget.value)}>
           {#each LOOKS as option (option.id)}
             <option value={option.id}>{lookName(option.id)}</option>
           {/each}
@@ -299,22 +299,6 @@
   .tools .insert { margin-left: 8px; }
   .finish { display: flex; align-items: center; gap: 4px; margin-left: auto; }
   label { display: flex; align-items: center; gap: 6px; margin-right: 8px; }
-  select {
-    height: 26px;
-    padding: 2px 22px 2px 8px;
-    font: inherit;
-    color: var(--cn-fg);
-    /* WebKitGTK paints a native select in light colors whatever its background is. */
-    appearance: none;
-    -webkit-appearance: none;
-    background:
-      linear-gradient(45deg, transparent 50%, var(--cn-fg-muted) 50%) right 11px center / 5px 5px no-repeat,
-      linear-gradient(-45deg, transparent 50%, var(--cn-fg-muted) 50%) right 6px center / 5px 5px no-repeat,
-      var(--cn-bg-card);
-    border: 1px solid var(--cn-line);
-    border-radius: var(--cn-radius-ctl);
-  }
-  select:focus-visible { border-color: var(--cn-accent); outline: none; }
   .tools button {
     height: 26px;
     padding: 2px 8px;

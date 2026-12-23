@@ -68,5 +68,24 @@
   :root { --cn-ease: 0s linear; }
 }
 
+/* WebKitGTK paints a native select in light colors whatever its background is. */
+.cn-select {
+  height: 26px;
+  padding: 2px 24px 2px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--cn-fg);
+  appearance: none;
+  -webkit-appearance: none;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--cn-fg-muted) 50%) right 12px center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--cn-fg-muted) 50%) right 7px center / 5px 5px no-repeat,
+    var(--cn-bg-card);
+  border: 1px solid var(--cn-line);
+  border-radius: var(--cn-radius-ctl);
+}
+.cn-select:focus-visible { border-color: var(--cn-accent); outline: none; }
+.cn-select:disabled { opacity: 0.4; }
+
 .note-editor button { font: inherit; }
 .note-editor * { box-sizing: border-box; }

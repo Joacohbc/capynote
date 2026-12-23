@@ -8,6 +8,7 @@ import {
   chipElement,
   codeText,
   ensureCaretSlot,
+  fillLinkChip,
   linkChipOf,
   removeChipNode,
   renderBlocks,
@@ -219,6 +220,8 @@ export function createEditorController({
   let linkBar: EditorLinkBar | null = null;
   /** Link chip whose bar is open. */
   let linkChip: HTMLAnchorElement | null = null;
+  /** The selected link chip as it was, once the open bar has changed it. */
+  let linkChipBefore: { title: string; chip: LinkChip } | null = null;
   let chipBar: ChipBarSelection | null = null;
   let undoDepth = 0;
   let redoDepth = 0;
@@ -506,6 +509,7 @@ export function createEditorController({
     root.innerHTML = entry.html;
     for (const el of root.querySelectorAll(".linkchip.selected")) el.classList.remove("selected");
     linkChip = null;
+    linkChipBefore = null;
     linkBar = null;
     setChipBar(null);
     root.focus();
@@ -622,7 +626,26 @@ export function createEditorController({
   function updateLinkBar(change: Partial<Pick<EditorLinkBar, "url" | "title" | "icon" | "chip">>): void {
     if (!linkBar) return;
     linkBar = { ...linkBar, ...change };
+    if (change.title !== undefined || change.icon !== undefined) showInLinkChip(linkBar);
     emitState();
+  }
+
+  /** Shows the title and the icon while they are chosen; a half-written address waits to be applied. */
+  function showInLinkChip(bar: EditorLinkBar): void {
+    if (readOnly || !linkChip?.isConnected) return;
+    if (!linkChipBefore) {
+      record("format");
+      linkChipBefore = { title: linkChip.textContent ?? "", chip: linkChipOf(linkChip) };
+    }
+    const run = newLinkChip(bar, linkChip.getAttribute("href") as string, linkChipOf(linkChip));
+    drawLinkChip(run.text, run.linkChip as LinkChip);
+  }
+
+  function drawLinkChip(title: string, chip: LinkChip): void {
+    const el = linkChip as HTMLAnchorElement;
+    fillLinkChip(el, title, el.getAttribute("href") as string, chip);
+    el.classList.add("selected");
+    changed("Link");
   }
 
   function setLinkUrl(url: string): void {
@@ -630,6 +653,11 @@ export function createEditorController({
   }
 
   function cancelLinkBar(): void {
+    if (linkChipBefore && linkChip?.isConnected) {
+      drawLinkChip(linkChipBefore.title, linkChipBefore.chip);
+      undoStack.dropLast();
+      syncUndoFlags();
+    }
     closeLinkBar();
     root.focus();
     emitState();
@@ -638,6 +666,7 @@ export function createEditorController({
   function closeLinkBar(): void {
     linkChip?.classList.remove("selected");
     linkChip = null;
+    linkChipBefore = null;
     linkBar = null;
   }
 
@@ -696,9 +725,11 @@ export function createEditorController({
     }
     const run = newLinkChip(bar, url, linkChipOf(el));
     if (!bar.chip) delete run.linkChip;
+    // What the bar already changed is part of the same undo step.
+    const isRecorded = linkChipBefore !== null;
     closeLinkBar();
     root.focus();
-    record("format");
+    if (!isRecorded) record("format");
     replaceWithRun(el, run);
     changed("Link");
     emitState();

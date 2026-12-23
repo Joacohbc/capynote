@@ -103,7 +103,7 @@
       onkeydown={onLinkKey}
     />
     {#if linkBar.chip}
-      <select value={linkBar.icon} disabled={readOnly} aria-label={t("Icono")} title={t("Icono")} onchange={(e) => onLinkChange({ icon: e.currentTarget.value })}>
+      <select class="cn-select" value={linkBar.icon} disabled={readOnly} aria-label={t("Icono")} title={t("Icono")} onchange={(e) => onLinkChange({ icon: e.currentTarget.value })}>
         <option value="">{t("Icono automático")}</option>
         {#if linkBar.icon && !isKnownIcon(linkBar.icon)}<option value={linkBar.icon}>{linkBar.icon}</option>{/if}
         {#each genericIcons as [id, name] (id)}<option value={id}>{name}</option>{/each}
@@ -178,14 +178,6 @@
     padding: 0 8px;
   }
   .subbar .link-title { flex: 0 1 220px; }
-  .subbar select {
-    max-width: 150px;
-    height: 24px;
-    background: var(--cn-bg-raised);
-    border: 1px solid var(--cn-line);
-    border-radius: var(--cn-radius-ctl);
-    color: var(--cn-fg);
-    font: inherit;
-  }
-  .subbar select:focus, .subbar input:focus { border-color: var(--cn-accent); outline: none; }
+  .subbar select { max-width: 150px; height: 24px; }
+  .subbar input:focus { border-color: var(--cn-accent); outline: none; }
 </style>
