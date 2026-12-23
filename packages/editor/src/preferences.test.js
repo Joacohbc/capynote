@@ -131,7 +131,7 @@ describe("preferences store", () => {
 });
 
 describe("preferences dialog", () => {
-  async function open(file = storage()) {
+  async function open(file = storage(), props = {}) {
     const preferences = await loaded(file);
     const stop = followLanguage(preferences, { systemLang: () => "es" });
     const opener = document.createElement("button");
@@ -139,7 +139,7 @@ describe("preferences dialog", () => {
     document.body.append(opener, target);
     opener.focus();
     const onClose = vi.fn();
-    const component = mount(PreferencesDialog, { target, props: { preferences, onClose } });
+    const component = mount(PreferencesDialog, { target, props: { preferences, onClose, ...props } });
     flushSync();
     await Promise.resolve();
     const dialog = target.querySelector('[role="dialog"]');
@@ -177,6 +177,19 @@ describe("preferences dialog", () => {
     await settle();
     expect(preferences.get("language")).toBeNull();
     expect(dialog.querySelector("select").value).toBe("");
+    close();
+  });
+
+  it("turns pasted link chips off, and on again", async () => {
+    const { dialog, file, close } = await open();
+    const toggle = dialog.querySelector("#cn-pref-link-chips");
+    expect(toggle.checked).toBe(true);
+    toggle.click();
+    await settle();
+    expect(JSON.parse(file.text)).toEqual({ pastedLinkChips: "off" });
+    toggle.click();
+    await settle();
+    expect(JSON.parse(file.text)).toEqual({});
     close();
   });
 

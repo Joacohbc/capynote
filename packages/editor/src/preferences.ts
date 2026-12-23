@@ -30,6 +30,7 @@ const KNOWN = {
   drawingLook: { initial: null, isValid: isOneOf(LOOKS.map((look) => look.id)) },
   // No value is on.
   typingAnimations: { initial: null, isValid: isOneOf(["off"]) },
+  pastedLinkChips: { initial: null, isValid: isOneOf(["off"]) },
   shortcuts: { initial: null, isValid: (value: unknown): boolean => value === null || isPlainObject(value) },
 };
 

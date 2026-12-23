@@ -1628,6 +1628,7 @@
       onDestroying={flushDraftOnDestroying}
       {bigImages}
       animations={host?.preferences?.get("typingAnimations") !== "off"}
+      pastedLinkChips={host?.preferences?.get("pastedLinkChips") !== "off"}
       {shortcuts}
     />
   {:else if loading}

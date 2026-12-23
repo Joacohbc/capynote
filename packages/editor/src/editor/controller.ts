@@ -166,6 +166,7 @@ export interface EditorControllerOptions {
   openUrl?: (url: string) => void | Promise<void>;
   exportSelection?: EditorServices["exportSelection"];
   isBigImages?: () => boolean;
+  isLinkChipOnPaste?: EditorServices["isLinkChipOnPaste"];
   shortcuts?: Shortcuts | null;
 }
 
@@ -194,6 +195,7 @@ export function createEditorController({
   openUrl = () => {},
   exportSelection = null,
   isBigImages = () => false,
+  isLinkChipOnPaste = () => true,
   shortcuts = null,
 }: EditorControllerOptions) {
   const view = root.ownerDocument.defaultView ?? globalThis;
@@ -428,6 +430,7 @@ export function createEditorController({
     saveRange,
     restoreRange,
     exportSelection,
+    isLinkChipOnPaste,
   });
 
   function decorateTables() {

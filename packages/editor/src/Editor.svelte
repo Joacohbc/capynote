@@ -19,6 +19,8 @@
     bigImages?: boolean;
     /** Smooth caret and block transitions. */
     animations?: boolean;
+    /** Pasted addresses become chips; otherwise, plain links. */
+    pastedLinkChips?: boolean;
   }
 
   let {
@@ -48,6 +50,7 @@
     onDestroying = null,
     bigImages = false,
     animations = true,
+    pastedLinkChips = true,
     shortcuts = null,
   }: Props = $props();
 
@@ -83,6 +86,7 @@
       openUrl,
       exportSelection,
       isBigImages: () => bigImages,
+      isLinkChipOnPaste: () => pastedLinkChips,
       shortcuts,
     });
     controller.start();

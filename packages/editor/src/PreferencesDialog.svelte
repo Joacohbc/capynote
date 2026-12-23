@@ -28,6 +28,8 @@
   let codeFont = $state<string | null>(preferences.get("codeFont"));
   // svelte-ignore state_referenced_locally
   let areAnimationsOn = $state(preferences.get("typingAnimations") !== "off");
+  // svelte-ignore state_referenced_locally
+  let arePastedLinksChips = $state(preferences.get("pastedLinkChips") !== "off");
   let bodyRow = $state() as ReturnType<typeof FontPreference>;
   let codeRow = $state() as ReturnType<typeof FontPreference>;
   let shortcutsRow = $state() as ReturnType<typeof ShortcutsPreference>;
@@ -55,6 +57,7 @@
       bodyFont = preferences.get("bodyFont");
       codeFont = preferences.get("codeFont");
       areAnimationsOn = preferences.get("typingAnimations") !== "off";
+      arePastedLinksChips = preferences.get("pastedLinkChips") !== "off";
     });
     dialog?.addEventListener("keydown", onKeyDown);
     dialog?.focus();
@@ -152,6 +155,15 @@
           type="checkbox"
           checked={areAnimationsOn}
           onchange={(event) => { void update("typingAnimations", event.currentTarget.checked ? null : "off"); }}
+        />
+      </div>
+      <div class="row">
+        <label for="cn-pref-link-chips">{t("Mostrar como chip los enlaces pegados")}</label>
+        <input
+          id="cn-pref-link-chips"
+          type="checkbox"
+          checked={arePastedLinksChips}
+          onchange={(event) => { void update("pastedLinkChips", event.currentTarget.checked ? null : "off"); }}
         />
       </div>
       <datalist id={FONT_LIST_ID}>

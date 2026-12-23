@@ -29,6 +29,7 @@ export default {
   "Idioma del sistema": "System language",
   "Tipografía del texto": "Text font",
   "Animaciones al escribir": "Typing animations",
+  "Mostrar como chip los enlaces pegados": "Show pasted links as chips",
   "Tipografía del código": "Code font",
   "Nombre de la tipografía del texto": "Name of the text font",
   "Nombre de la tipografía del código": "Name of the code font",
