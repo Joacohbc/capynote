@@ -18,11 +18,7 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 
 ## Backlog
 
-Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de v1, los puntos nuevos son independientes. Los puntos en paralelo corren solo si tocan archivos distintos; si no, se hacen en secuencia.
-
-### En capy (después de v1)
-
-- **K1 — capy adopta v1.** Cambiar los nombres `capynote-*` por `carpinote-*` en sus dependencias e imports, y reconocer `.carpi` además de `.capynote`. Actualizar `.capynote-rev` al commit del tag y adoptar `writeImage` y los trailers del checkpoint en `CapyHost` / `crates/capy-note`. Añadir `excalidrawOffline()` (`carpinote-editor/vite`) a su configuración de Vite: sin él, Excalidraw pide fuentes a un CDN.
+Los puntos son independientes. Corren en paralelo solo si tocan archivos distintos; si no, se hacen en secuencia.
 
 ### Funciones nuevas (después de v1)
 
