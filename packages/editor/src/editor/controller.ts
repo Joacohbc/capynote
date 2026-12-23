@@ -11,6 +11,7 @@ import {
   ensureCaretSlot,
   fillLinkChip,
   linkChipOf,
+  isLinkChip,
   removeChipNode,
   renderBlocks,
 } from "@/dom.ts";
@@ -229,6 +230,7 @@ export function createEditorController({
   let linkBar: EditorLinkBar | null = null;
   /** Link chip whose bar is open. */
   let linkChip: HTMLAnchorElement | null = null;
+  let crossedChip: HTMLElement | null = null;
   /** The selected link chip as it was, once the open bar has changed it. */
   let linkChipBefore: { title: string; chip: LinkChip } | null = null;
   let chipBar: ChipBarSelection | null = null;
@@ -610,7 +612,14 @@ export function createEditorController({
   function openLinkBar(): void {
     const sel = selection();
     if (!sel) return;
-    if (linkChip?.isConnected) return selectLinkChip(linkChip);
+    const chip = linkChip?.isConnected ? linkChip : linkChipBesideCaret(sel);
+    if (chip) {
+      selectLinkChip(chip);
+      // Opened to edit it, so the bar takes the focus; with a click, the keys still act on the chip.
+      linkBar = { ...(linkBar as unknown as EditorLinkBar), selected: false };
+      emitState();
+      return;
+    }
     savedRange = sel.getRangeAt(0).cloneRange();
     const anchor = (sel.anchorNode as Node).parentElement?.closest("a");
     const range = savedRange;
@@ -626,6 +635,15 @@ export function createEditorController({
       selected: false,
     };
     emitState();
+  }
+
+  /** Between two chips, the one that the arrows have just crossed. */
+  function linkChipBesideCaret(sel: Selection): HTMLAnchorElement | null {
+    if (!sel.isCollapsed || !sel.anchorNode) return null;
+    const { anchorNode, anchorOffset } = sel;
+    const slot = slotOf(anchorNode);
+    const beside = [-1, 1].map((dir) => adjacentChip(slot, anchorNode, anchorOffset, dir)).filter(isLinkChip);
+    return beside.find((chip) => chip === crossedChip) ?? beside[0] ?? null;
   }
 
   /** The table cell or the block that holds a node. */
@@ -669,8 +687,11 @@ export function createEditorController({
       undoStack.dropLast();
       syncUndoFlags();
     }
+    const chip = linkChip;
     closeLinkBar();
     root.focus();
+    // Otherwise the chip stays selected, and typing would replace it.
+    if (chip?.isConnected) placeCaretRoot(...pointBesideChip(chip, 1));
     emitState();
   }
 
@@ -821,7 +842,8 @@ export function createEditorController({
       closeLinkBar();
       root.focus();
       record("format");
-      replaceWithRun(el, { type: "text", text: el.textContent as string });
+      // The name can be only part of the address, which would be lost.
+      replaceWithRun(el, { type: "text", text: el.getAttribute("href") as string });
       changed("Link");
       emitState();
       return;
@@ -1234,6 +1256,7 @@ export function createEditorController({
     const place = currentCell(root, view) ?? topOf(root, sel.focusNode);
     const chip = clicked && !e.shiftKey ? clicked : adjacentChip(place, sel.focusNode, sel.focusOffset, dir);
     const [node, offset] = chip ? pointBesideChip(chip, dir) : [sel.focusNode, pastSlot(sel.focusNode, sel.focusOffset, dir)];
+    crossedChip = chip;
     if (chip) e.preventDefault();
     else if (offset === sel.focusOffset) return;
     if (clicked) {

@@ -152,11 +152,13 @@ describe("link chips in the editor", () => {
     expect(runs()).toMatchObject([{ text: "fin" }]);
   });
 
-  it("removes the link and leaves the title", () => {
+  it("removes the link and leaves its address, not only the title", () => {
     const { controller, runs, chip } = setup([text("a "), chipRun()]);
     controller.onMouseDown(mouse(chip()));
     controller.removeLink();
-    expect(runs()).toMatchObject([{ text: "a Repo", link: null }]);
+    expect(runs()).toMatchObject([{ text: `a ${URL_A}`, link: null }]);
+    controller.undo();
+    expect(runs()[1]).toMatchObject({ text: "Repo", link: URL_A, linkChip: {} });
   });
 
   it("turns a pasted address into a chip and never an unsafe one", async () => {
@@ -305,6 +307,34 @@ describe("link chips in the editor", () => {
       select(root.firstElementChild.firstChild, 1);
       controller.onInput({ inputType: "deleteContentBackward" });
       expect(sides()).toEqual([3, 3]);
+    });
+
+    it("opens the bar of the chip beside the caret, the one just crossed when there are two", () => {
+      const { root, controller, state } = setup([text("a "), chipRun("Uno"), chipRun("Dos"), text(" fin")]);
+      const [one] = root.querySelectorAll(".linkchip");
+      const opened = () => {
+        controller.openLinkBar();
+        const { linkBar } = state();
+        controller.cancelLinkBar();
+        return linkBar;
+      };
+      select(root.firstElementChild.firstChild, 2);
+      expect(opened()).toMatchObject({ title: "Uno", url: URL_A, chip: true, editing: true, selected: false });
+      expect(before(root)).toBe("a #");
+      expect(root.querySelector(".linkchip.selected")).toBeNull();
+
+      select(one.nextSibling, 1);
+      press(controller, "ArrowRight");
+      press(controller, "ArrowLeft");
+      expect(before(root)).toBe("a #");
+      expect(opened().title).toBe("Dos");
+      press(controller, "ArrowLeft");
+      press(controller, "ArrowLeft");
+      press(controller, "ArrowRight");
+      expect(opened().title).toBe("Uno");
+
+      select(root.firstElementChild.firstChild, 1);
+      expect(opened()).toMatchObject({ chip: false, editing: false });
     });
 
     it("leaves a clicked chip to the side of the arrow, and Shift extends the selection over it", () => {

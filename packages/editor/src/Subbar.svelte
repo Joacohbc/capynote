@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import IconButton from "@/IconButton.svelte";
   import { mediaLabel } from "@/media.ts";
   import { isKnownIcon } from "@/linkIcons.ts";
@@ -71,6 +72,13 @@
     ["folder", t("Carpeta")],
   ]);
 
+  let titleInput = $state<HTMLInputElement>();
+  let urlInput = $state<HTMLInputElement>();
+  const isBarForKeys = $derived(Boolean(linkBar && !linkBar.selected));
+  $effect(() => {
+    if (isBarForKeys) untrack(() => (linkBar?.chip ? titleInput : urlInput)?.focus());
+  });
+
   function onLinkKey(event: KeyboardEvent): void {
     if (event.key === "Enter") { event.preventDefault(); onApplyLink(); }
     else if (event.key === "Escape") onCancelLink();
@@ -85,6 +93,7 @@
     {#if linkBar.chip}
       <input
         class="link-title"
+        bind:this={titleInput}
         value={linkBar.title}
         disabled={readOnly}
         aria-label={t("Título del enlace")}
@@ -93,12 +102,11 @@
         onkeydown={onLinkKey}
       />
     {/if}
-    <!-- svelte-ignore a11y_autofocus -->
     <input
       value={linkBar.url}
       disabled={readOnly}
       aria-label={t("Dirección")}
-      autofocus={!linkBar.selected}
+      bind:this={urlInput}
       oninput={(e) => onLinkUrl(e.currentTarget.value)}
       onkeydown={onLinkKey}
     />
