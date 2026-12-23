@@ -98,7 +98,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 - Make any network request after load, or load fonts/assets from a CDN.
 - Hardcode colors or user-facing strings.
 - Commit personal data, author machine paths or references to private repositories: the repo is public.
-- Commit generated files: `target/`, `node_modules/`, `dist/`, `pkg/`, `.docs/wayfinder/`.
+- Commit generated files: `target/`, `node_modules/`, `dist/`, `pkg/`, `.scratch/`, `.docs/wayfinder/`. Throwaway work (spikes, captures, one-off scripts) goes in `.scratch/`, never in `target/` or `.docs/`.
 
 ## Languages
 

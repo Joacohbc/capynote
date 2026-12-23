@@ -2,9 +2,21 @@ name: Bench
 
 on:
   pull_request:
+    paths-ignore:
+      - ".docs/**"
+      - ".agents/**"
+      - ".claude/**"
+      - "*.md"
+      - ".gitignore"
   push:
     branches:
       - main
+    paths-ignore:
+      - ".docs/**"
+      - ".agents/**"
+      - ".claude/**"
+      - "*.md"
+      - ".gitignore"
   workflow_dispatch:
 
 permissions:

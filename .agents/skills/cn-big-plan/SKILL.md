@@ -31,4 +31,4 @@ Ask before force-pushing. Repeat upward in topological order.
 
 ## cleanup
 1. `doc-editor` final pass; prune finished points from `.docs/roadmap.md`.
-2. Delete `.docs/wayfinder/<slug>.md`.
+2. Delete `.docs/wayfinder/<slug>.md` and the initiative's folders in `.scratch/`.
