@@ -19,6 +19,8 @@
 
 ## 2. CI
 
+`ci.yml`, `bench.yml` y `pages.yml` no corren cuando **todos** los archivos del cambio son documentación o configuración de agentes: `.docs/**`, `.agents/**`, `.claude/**`, los `.md` de la raíz y `.gitignore` (`paths-ignore`). Un solo archivo fuera de esa lista los ejecuta completos, y una carpeta nueva cuenta como código por defecto. Los `.md` de otras carpetas también cuentan como código, porque pueden ser fixtures. El release siempre corre todos los tests: `paths-ignore` no afecta a `workflow_call`. La lista se repite en los tres workflows; al cambiarla hay que actualizar todos. Si algún día `main` exige checks obligatorios, hay que cambiar este mecanismo: un workflow omitido por rutas deja su check pendiente y bloquea el PR.
+
 La matriz de `ci.yml` corre los mismos pasos en Linux, macOS y Windows para validar lo que el devcontainer no puede compilar (macOS y Windows se prueban solo en CI). Además de los tests, el job comprueba:
 
 1. `cargo check -p carpinote-core --target wasm32-unknown-unknown` y `cargo check -p carpinote-wasm --target wasm32-unknown-unknown`.
