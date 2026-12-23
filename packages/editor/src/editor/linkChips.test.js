@@ -259,6 +259,68 @@ describe("link chips in the editor", () => {
     expect(other.runs().at(-1)).toMatchObject({ text: "Repo", linkChip: { icon: "video" } });
   });
 
+  describe("arrows beside a chip", () => {
+    const imageChip = { type: "chip", id: "n1", image: { stagedName: "a.png", assetName: "a.png", width: 9, height: 9, sizeBytes: 9 } };
+    const press = (controller, name, more = {}) => {
+      const event = new KeyboardEvent("keydown", { key: name, code: name, cancelable: true, ...more });
+      controller.onKeyDown(event);
+      return event.defaultPrevented;
+    };
+    /** Text of the block before the caret, with each chip as `#`. */
+    const before = (root) => {
+      const { focusNode, focusOffset } = window.getSelection();
+      const range = document.createRange();
+      range.setStart(root.firstElementChild, 0);
+      range.setEnd(focusNode, focusOffset);
+      const holder = document.createElement("div");
+      holder.append(range.cloneContents());
+      for (const chip of holder.querySelectorAll(".nchip, .linkchip")) chip.replaceWith("#");
+      return holder.textContent.replace(/\u200b/g, "");
+    };
+
+    it.each([["image", imageChip], ["link", chipRun()], ["bold link", chipRun("Repo", {})]])("crosses a %s chip in one press, also at both edges of the line", (name, run) => {
+      const item = name === "bold link" ? { ...run, bold: true } : run;
+      const { root, controller } = setup([item, text("ab"), item]);
+      select(root.firstElementChild.firstChild, 0);
+      expect(press(controller, "ArrowRight")).toBe(true);
+      expect(before(root)).toBe("#");
+      expect(press(controller, "ArrowLeft")).toBe(true);
+      expect(before(root)).toBe("");
+      const middle = [...root.firstElementChild.childNodes].find((node) => node.data?.includes("ab"));
+      select(middle, middle.data.length);
+      expect(press(controller, "ArrowRight")).toBe(true);
+      expect(before(root)).toBe("#ab#");
+      expect(press(controller, "ArrowLeft")).toBe(true);
+      expect(before(root)).toBe("#ab");
+      expect(press(controller, "ArrowLeft")).toBe(false);
+    });
+
+    it("has a place at both sides after a line break or when typing removed it", () => {
+      const { root, controller } = setup([text("a\n"), imageChip, text("\nb")]);
+      const chip = root.querySelector(".nchip");
+      const sides = () => [chip.previousSibling?.nodeType, chip.nextSibling?.nodeType];
+      expect(sides()).toEqual([3, 3]);
+      chip.previousSibling.remove();
+      chip.nextSibling.remove();
+      select(root.firstElementChild.firstChild, 1);
+      controller.onInput({ inputType: "deleteContentBackward" });
+      expect(sides()).toEqual([3, 3]);
+    });
+
+    it("leaves a clicked chip to the side of the arrow, and Shift extends the selection over it", () => {
+      const { root, controller, state } = setup([imageChip]);
+      controller.onMouseDown(mouse(root.querySelector(".nchip")));
+      expect(press(controller, "ArrowLeft")).toBe(true);
+      expect(state().chipBar).toBeNull();
+      expect(before(root)).toBe("");
+      expect(press(controller, "ArrowRight", { shiftKey: true })).toBe(true);
+      // Not the focus: happy-dom's `extend` reports it at the wrong end.
+      const range = window.getSelection().getRangeAt(0);
+      expect(range.comparePoint(root.firstElementChild, 1)).toBe(0);
+      expect(range.comparePoint(root.firstElementChild, 2)).toBe(0);
+    });
+  });
+
   it("marks the chips inside the selected text, and only on screen", () => {
     const { root, controller, chip } = setup([text("antes "), chipRun(), text(" después")]);
     controller.start();

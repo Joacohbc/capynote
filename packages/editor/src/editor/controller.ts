@@ -1,6 +1,7 @@
 // Contenteditable controller: selection, DOM blocks, editing commands, undo, paste/drop/copy
 // and chips. It is host-agnostic and receives every host/core capability as a callback.
 import {
+  adjacentChip,
   appendRuns,
   blockElement,
   blockTypeOf,
@@ -28,6 +29,9 @@ import {
   saveSel,
   selectionInside,
   topOf,
+  ensureChipSlots,
+  pastSlot,
+  pointBesideChip,
 } from "@/editor/selection.ts";
 import { createBlockTools } from "@/editor/blocks.ts";
 import { createClipboardTools } from "@/editor/clipboard.ts";
@@ -327,6 +331,7 @@ export function createEditorController({
   function show(blocksToShow: readonly Block[]): void {
     contentGeneration += 1;
     renderBlocks(root, blocksToShow, token);
+    ensureChipSlots(root);
     images.loadImages();
     decorate();
     decorateTables();
@@ -1111,6 +1116,8 @@ export function createEditorController({
 
   function onInput(e: InputEvent): void {
     decorate();
+    const block = topOf(root, selection()?.anchorNode);
+    if (block) ensureChipSlots(block);
     if (ownCommand) {
       refreshState();
       return;
@@ -1215,6 +1222,27 @@ export function createEditorController({
       if (linkChip?.isConnected) return run(removeLinkChip);
       return key === "Backspace" ? blockTools.backspace(e) : blockTools.forwardDelete(e);
     }
+    if ((key === "ArrowLeft" || key === "ArrowRight") && !ctrl && !e.altKey) moveBesideChip(e, key === "ArrowLeft" ? -1 : 1);
+  }
+
+  /** A chip is one step for the arrows, also at the edge of its line. */
+  function moveBesideChip(e: KeyboardEvent, dir: number): void {
+    const sel = selection();
+    if (!sel?.focusNode) return;
+    const clicked = chipBar?.img ?? linkChip;
+    if (!e.shiftKey && !clicked && !sel.isCollapsed) return;
+    const place = currentCell(root, view) ?? topOf(root, sel.focusNode);
+    const chip = clicked && !e.shiftKey ? clicked : adjacentChip(place, sel.focusNode, sel.focusOffset, dir);
+    const [node, offset] = chip ? pointBesideChip(chip, dir) : [sel.focusNode, pastSlot(sel.focusNode, sel.focusOffset, dir)];
+    if (chip) e.preventDefault();
+    else if (offset === sel.focusOffset) return;
+    if (clicked) {
+      setChipBar(null);
+      closeLinkBar();
+    }
+    if (e.shiftKey) sel.extend(node, offset);
+    else placeCaretRoot(node, offset);
+    refreshState();
   }
 
   function onMouseDown(e: MouseEvent): void {
