@@ -65,7 +65,7 @@ export function createTitleBar({ platform, controls, t, onClose }: TitleBarOptio
   let close: TitleButton | null = null;
 
   function mountIcon(holder: HTMLElement, iconName: TitleIconName): MountedIcon {
-    const component = mount(Icon, { target: holder, props: { name: iconName, size: 14 } });
+    const component = mount(Icon, { target: holder, props: { name: iconName, small: true } });
     mountedIcons.add(component);
     return component;
   }

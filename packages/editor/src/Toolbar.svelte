@@ -104,7 +104,7 @@
   <!-- One row that scrolls sideways with arrows when the panel is narrow, instead of wrapping. -->
   <div class="fmt-wrap">
     {#if fmtCanLeft}
-      <button class="fmt-arrow" onmousedown={keepSelection} onclick={() => scrollFmt(-1)} aria-label={t("Desplazar barra a la izquierda")} title={t("Desplazar barra a la izquierda")}><Icon name="chevronLeft" size={12} /></button>
+      <button class="fmt-arrow" onmousedown={keepSelection} onclick={() => scrollFmt(-1)} aria-label={t("Desplazar barra a la izquierda")} title={t("Desplazar barra a la izquierda")}><Icon name="chevronLeft" small /></button>
     {/if}
     <div class="fmt" bind:this={fmtEl} onwheel={scrollSideways} onscroll={syncFmtArrows}>
       <button class:on={active.type === "paragraph"} disabled={readOnly} onmousedown={keepSelection} onclick={() => onSetBlockType("paragraph")} title={activeShortcuts.title(t("Texto"), "paragraph")}>P</button>
@@ -133,7 +133,7 @@
       <IconButton icon="minus" label={t("Insertar divisor")} disabled={readOnly} onmousedown={keepSelection} onclick={onInsertDivider} />
     </div>
     {#if fmtCanRight}
-      <button class="fmt-arrow" onmousedown={keepSelection} onclick={() => scrollFmt(1)} aria-label={t("Desplazar barra a la derecha")} title={t("Desplazar barra a la derecha")}><Icon name="chevronRight" size={12} /></button>
+      <button class="fmt-arrow" onmousedown={keepSelection} onclick={() => scrollFmt(1)} aria-label={t("Desplazar barra a la derecha")} title={t("Desplazar barra a la derecha")}><Icon name="chevronRight" small /></button>
     {/if}
   </div>
 </div>

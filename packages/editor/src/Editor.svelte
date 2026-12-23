@@ -373,9 +373,9 @@
     -webkit-user-select: none;
     transition: border-color var(--cn-ease);
   }
-  .doc :global(.linkchip svg) { width: 1em; height: 1em; flex-shrink: 0; }
-  .doc :global(.linkchip svg.filled) { fill: currentColor; }
-  .doc :global(.linkchip svg.stroked) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .doc :global(.linkchip svg), .doc :global(.nchip svg) { width: 1em; height: 1em; flex-shrink: 0; }
+  .doc :global(.linkchip svg.filled), .doc :global(.nchip svg.filled) { fill: currentColor; }
+  .doc :global(.linkchip svg.stroked), .doc :global(.nchip svg.stroked) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .doc :global(.linkchip-title) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
   .doc :global(.linkchip:hover), .doc :global(.linkchip.selected) { border-color: var(--cn-accent); }
   .doc :global(.linkchip.selected) { outline: 1px solid var(--cn-accent); outline-offset: 1px; }
@@ -399,9 +399,10 @@
     white-space: nowrap;
     transition: border-color var(--cn-ease);
   }
+  /* Out of the flow: as the first item, it would set the baseline of the chip and lift it from the line. */
+  .doc :global(.nchip[data-media]) { position: relative; padding-left: calc(14px + 1em); }
+  .doc :global(.nchip svg) { position: absolute; left: 8px; }
   .doc :global(.nchip::before) { content: attr(data-kind) " #" counter(chip); font-variant-numeric: tabular-nums; }
-  .doc :global(.nchip[data-media="video"]::before) { content: "▶ " attr(data-kind) " #" counter(chip); }
-  .doc :global(.nchip[data-media="audio"]::before) { content: "♪ " attr(data-kind) " #" counter(chip); }
   .doc :global(.nchip[data-caption]:not([data-caption=""])::after) {
     content: attr(data-caption);
     color: var(--cn-fg-muted);

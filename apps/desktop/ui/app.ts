@@ -130,7 +130,7 @@ export function createDesktopApp({
   const noticeDismiss = document.createElement("button");
   noticeDismiss.type = "button";
   noticeDismiss.className = "app-notice-dismiss";
-  mount(Icon, { target: noticeDismiss, props: { name: "close", size: 14 } });
+  mount(Icon, { target: noticeDismiss, props: { name: "close", small: true } });
   noticeDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
   noticeDismiss.addEventListener("click", () => notify(null));
   notice.append(noticeText, noticeDismiss);
@@ -145,7 +145,7 @@ export function createDesktopApp({
   const updateDismiss = document.createElement("button");
   updateDismiss.type = "button";
   updateDismiss.className = "app-update-dismiss";
-  mount(Icon, { target: updateDismiss, props: { name: "close", size: 14 } });
+  mount(Icon, { target: updateDismiss, props: { name: "close", small: true } });
   updateDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
   updateDismiss.addEventListener("click", () => {
     updateDismissedVersion = updateState?.info?.latest ?? null;

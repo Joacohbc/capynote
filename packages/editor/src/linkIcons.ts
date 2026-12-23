@@ -1,6 +1,6 @@
 // Icon of a link chip. It comes from the app: asking the site for it would reveal that the note
 // keeps its address.
-import { ICONS } from "@/icons.ts";
+import { ICONS, LOGOS } from "@/icons.ts";
 import type { IconName } from "@/icons.ts";
 import { SITES, siteOf } from "@/sites.ts";
 
@@ -19,7 +19,8 @@ export const GENERIC_ICONS = {
 export type GenericIcon = keyof typeof GENERIC_ICONS;
 
 export interface LinkIcon {
-  path: string;
+  /** What goes inside the `<svg>`; it always comes from the files of the app. */
+  shapes: string;
   /** Site logos are filled shapes; the icons of the app are strokes. */
   filled: boolean;
 }
@@ -35,6 +36,6 @@ export function linkIcon(link: string, chosen?: unknown): LinkIcon {
   const automatic = siteOf(link) ?? (/^mailto:/i.test(link) ? "mail" : "web");
   const id = typeof chosen === "string" && isKnownIcon(chosen) ? chosen : automatic;
   return has(SITES, id)
-    ? { path: SITES[id].path, filled: true }
-    : { path: ICONS[GENERIC_ICONS[id as GenericIcon]], filled: false };
+    ? { shapes: LOGOS[id], filled: true }
+    : { shapes: ICONS[GENERIC_ICONS[id as GenericIcon]], filled: false };
 }

@@ -647,7 +647,7 @@
           onpointerup={onSideUp}
           onpointercancel={onSideCancel}
           onclick={(event) => onSideClick(event, side)}
-        ><Icon name="plus" size={14} /></button>
+        ><Icon name="plus" small /></button>
       {/each}
     {/if}
     {#if draft}

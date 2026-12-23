@@ -2,6 +2,7 @@
 // one element per block; `blocksFromDom` also reads foreign HTML (pastes), flattening lists.
 
 import { CHIP_CHAR, chipExtraFields, isChip, makeBlockId, makeImageChip, normalizeLinkTarget, normalizeRuns, fitImageDimensions } from "@/doc.ts";
+import { ICONS } from "@/icons.ts";
 import { linkIcon } from "@/linkIcons.ts";
 import { normalizeColumnWidths } from "@/tableWidths.ts";
 import { applyTableColumnWidths, applyTableCellWrap } from "@/tableDom.ts";
@@ -106,6 +107,16 @@ export function ensureCaretSlot(el: Element): void {
   if (el.tagName !== "HR" && el.tagName !== "TABLE" && isEmptyBlock(el) && !el.querySelector("br")) el.append(el.ownerDocument.createElement("br"));
 }
 
+function chipIcon(doc: Document, shapes: string, filled = false): SVGSVGElement {
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", filled ? "filled" : "stroked");
+  // Only shapes of the files of the app get here, never of the note.
+  svg.innerHTML = shapes;
+  return svg;
+}
+
 /**
  * An image chip: a non-editable inline box labelled "Imagen #N" by a CSS counter. The picture is
  * its background, shown on hover or when the note displays images inline.
@@ -128,7 +139,10 @@ export function chipElement(doc: Document, chip: Chip, token: Token): HTMLElemen
     size: String(chip.image.sizeBytes || 0),
     token: token ?? "",
   });
-  if (chip.image.media && chip.image.media !== "image") el.dataset.media = chip.image.media;
+  if (chip.image.media && chip.image.media !== "image") {
+    el.dataset.media = chip.image.media;
+    el.append(chipIcon(doc, chip.image.media === "audio" ? ICONS.music : ICONS.play));
+  }
   if (chip.image.extra && Object.keys(chip.image.extra).length) el.dataset.extra = JSON.stringify(chip.image.extra);
   if (chip.image.files?.length) el.dataset.files = JSON.stringify(chip.image.files);
   return el;
@@ -142,18 +156,11 @@ export function fillLinkChip(el: HTMLAnchorElement, title: string, link: string,
   el.href = link;
   el.title = link;
   el.dataset.linkChip = JSON.stringify(chip);
-  const { path, filled } = linkIcon(link, chip.icon);
-  const svg = doc.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("class", filled ? "filled" : "stroked");
-  const shape = doc.createElementNS(SVG_NS, "path");
-  shape.setAttribute("d", path);
-  svg.append(shape);
+  const { shapes, filled } = linkIcon(link, chip.icon);
   const label = doc.createElement("span");
   label.className = "linkchip-title";
   label.textContent = title;
-  el.replaceChildren(svg, label);
+  el.replaceChildren(chipIcon(doc, shapes, filled), label);
 }
 
 export function linkChipOf(el: HTMLElement): LinkChip {

@@ -111,7 +111,7 @@
       </select>
     {/if}
     {#if linkBar.canBeChip}<IconButton icon="globe" label={t("Mostrar como chip")} on={linkBar.chip} disabled={readOnly} onclick={() => onLinkChange({ chip: !linkBar.chip })} />{/if}
-    {#if linkBar.editing}<IconButton icon="open" label={t("Abrir enlace")} onclick={onOpenLink} />{/if}
+    {#if linkBar.editing}<IconButton icon="externalLink" label={t("Abrir enlace")} onclick={onOpenLink} />{/if}
     <IconButton icon="check" label={t("Aplicar")} disabled={readOnly} onclick={onApplyLink} />
     {#if linkBar.editing}<IconButton icon="unlink" label={t("Quitar link")} disabled={readOnly} onclick={onRemoveLink} />{/if}
     <IconButton icon="close" label={t("Cancelar")} onclick={onCancelLink} />
