@@ -13,10 +13,11 @@
   interface Props {
     preferences: NoteHostPreferences;
     listFonts?: NoteHostSystem["listFonts"];
+    hasGpuChoice?: boolean;
     onClose?: () => void;
   }
 
-  let { preferences, listFonts = undefined, onClose = () => {} }: Props = $props();
+  let { preferences, listFonts = undefined, hasGpuChoice = false, onClose = () => {} }: Props = $props();
 
   const FONT_LIST_ID = "cn-pref-font-names";
 
@@ -30,6 +31,8 @@
   let areAnimationsOn = $state(preferences.get("typingAnimations") !== "off");
   // svelte-ignore state_referenced_locally
   let arePastedLinksChips = $state(preferences.get("pastedLinkChips") !== "off");
+  // svelte-ignore state_referenced_locally
+  let isGpuOn = $state(preferences.get("gpuCompositing") === "on");
   let bodyRow = $state() as ReturnType<typeof FontPreference>;
   let codeRow = $state() as ReturnType<typeof FontPreference>;
   let shortcutsRow = $state() as ReturnType<typeof ShortcutsPreference>;
@@ -58,6 +61,7 @@
       codeFont = preferences.get("codeFont");
       areAnimationsOn = preferences.get("typingAnimations") !== "off";
       arePastedLinksChips = preferences.get("pastedLinkChips") !== "off";
+      isGpuOn = preferences.get("gpuCompositing") === "on";
     });
     dialog?.addEventListener("keydown", onKeyDown);
     dialog?.focus();
@@ -166,6 +170,19 @@
           onchange={(event) => { void update("pastedLinkChips", event.currentTarget.checked ? null : "off"); }}
         />
       </div>
+      {#if hasGpuChoice}
+        <div class="row">
+          <label for="cn-pref-gpu">{t("Aceleración por GPU")}</label>
+          <input
+            id="cn-pref-gpu"
+            type="checkbox"
+            aria-describedby="cn-pref-gpu-hint"
+            checked={isGpuOn}
+            onchange={(event) => { void update("gpuCompositing", event.currentTarget.checked ? "on" : null); }}
+          />
+        </div>
+        <p class="hint" id="cn-pref-gpu-hint">{t("Hace más fluidos los dibujos. Se aplica al volver a abrir capynote. Si la ventana queda en blanco, ábrelo con CAPYNOTE_GPU_COMPOSITING=0.")}</p>
+      {/if}
       <datalist id={FONT_LIST_ID}>
         {#each fontNames as name (name)}<option value={name}></option>{/each}
       </datalist>
@@ -228,6 +245,7 @@
   label { color: var(--cn-fg-muted); }
   .body :global(select) { min-width: 160px; }
   input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--cn-accent); }
+  .hint { margin: -4px 0 0; color: var(--cn-fg-muted); font-size: 12px; line-height: 1.4; }
   .alert { margin: 10px 0 0; color: var(--cn-danger); font-size: 12px; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   button {

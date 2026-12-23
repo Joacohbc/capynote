@@ -12,6 +12,8 @@ mod locale;
 mod resources;
 mod state;
 mod update;
+#[cfg(target_os = "linux")]
+pub mod webkit;
 
 use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};

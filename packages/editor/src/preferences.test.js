@@ -193,6 +193,22 @@ describe("preferences dialog", () => {
     close();
   });
 
+  it("offers the GPU only where it can be chosen, turned off by default", async () => {
+    const web = await open();
+    expect(web.dialog.querySelector("#cn-pref-gpu")).toBeNull();
+    web.close();
+    const { dialog, file, close } = await open(storage(), { hasGpuChoice: true });
+    const toggle = dialog.querySelector("#cn-pref-gpu");
+    expect(toggle.checked).toBe(false);
+    toggle.click();
+    await settle();
+    expect(JSON.parse(file.text)).toEqual({ gpuCompositing: "on" });
+    toggle.click();
+    await settle();
+    expect(JSON.parse(file.text)).toEqual({});
+    close();
+  });
+
   it("says when a change could not be stored", async () => {
     const { dialog, file, close } = await open();
     expect(dialog.querySelector('[role="alert"]')).toBeNull();

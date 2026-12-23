@@ -31,6 +31,8 @@ const KNOWN = {
   // No value is on.
   typingAnimations: { initial: null, isValid: isOneOf(["off"]) },
   pastedLinkChips: { initial: null, isValid: isOneOf(["off"]) },
+  // No value is off; the desktop app reads it before it creates the window.
+  gpuCompositing: { initial: null, isValid: isOneOf(["on"]) },
   shortcuts: { initial: null, isValid: (value: unknown): boolean => value === null || isPlainObject(value) },
 };
 

@@ -778,6 +778,8 @@ export function createDesktopHost({
       await invoke("open_url", { url });
     },
     listFonts: () => invoke("system_fonts"),
+    // Only WebKitGTK paints without the GPU by default.
+    hasGpuChoice: platform === "linux",
     async saveExport({ name, bytes }) {
       const path = await invoke("note_save_export", toBody(bytes), { headers: { name: encodeURIComponent(name), locale: currentLang } });
       return path ? { path } : { cancelled: true };
