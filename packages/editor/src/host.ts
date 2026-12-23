@@ -193,6 +193,8 @@ export interface NoteHostSystem {
    * cannot list them.
    */
   listFonts?(): Promise<string[]>;
+  /** Whether the user can choose to paint with the GPU (`gpuCompositing`), which needs a restart. */
+  hasGpuChoice?: boolean;
   /** Alias for `bytes.openCancelled`. */
   openCancelled?(): Awaitable<void>;
   /** UI language for host-translated views such as the history panel timestamps. */

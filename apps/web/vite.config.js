@@ -53,11 +53,11 @@ function pwaPlugin(mode) {
 const CACHE = "capynote-${version}";
 const SHELL = ${JSON.stringify(shell, null, 2)};
 
+// It waits until the pages of the previous version are closed: they still load files of its cache.
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
-      .then(() => self.skipWaiting()),
+      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: "no-cache" })))),
   );
 });
 
@@ -74,8 +74,10 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // The page always comes from the same version as the files it loads later.
+  const isApp = request.mode === "navigate" && url.origin + url.pathname === self.registration.scope;
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.open(CACHE).then((cache) => cache.match(isApp ? "./index.html" : request)).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
         if (response.ok && response.type === "basic") {

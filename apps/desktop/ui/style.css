@@ -15,12 +15,47 @@ body,
 }
 
 .app-notice {
-  margin: 0;
-  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--cn-line);
   background: var(--cn-bg-raised);
   color: var(--cn-fg-muted);
   font: var(--cn-font-size-ui) var(--cn-font-ui);
+}
+
+.app-notice[hidden] {
+  display: none;
+}
+
+.app-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-notice-dismiss {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--cn-radius-ctl);
+  background: none;
+  color: var(--cn-fg-muted);
+  cursor: pointer;
+}
+
+.app-notice-dismiss:hover {
+  background: var(--cn-bg-hover);
+  color: var(--cn-fg);
+}
+
+.app-notice-dismiss:focus-visible {
+  border-color: var(--cn-accent);
+  outline: none;
 }
 
 .app-update {

@@ -190,7 +190,10 @@
   </header>
 
   {#if notice}
-    <p class="notice" role="status">{notice}</p>
+    <div class="notice">
+      <span role="status">{notice}</span>
+      <IconButton icon="close" label={tr("Cerrar aviso")} size={14} onclick={() => { notice = ""; }} />
+    </div>
   {/if}
 
   <main class="stage">
@@ -286,12 +289,15 @@
     font-weight: 600;
   }
   .notice {
-    margin: 0;
-    padding: 6px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 3px 12px;
     border-bottom: 1px solid var(--cn-line);
     color: var(--cn-fg-muted);
     font-size: 12px;
   }
+  .notice span { flex: 1; min-width: 0; }
   .stage {
     flex: 1;
     min-height: 0;

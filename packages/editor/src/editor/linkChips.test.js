@@ -10,7 +10,7 @@ const text = (value, more = {}) => ({ type: "text", text: value, ...more });
 const URL_A = "https://github.com/a/b";
 const chipRun = (value = "Repo", linkChip = {}) => text(value, { link: URL_A, linkChip });
 
-function setup(children, readText = async () => "") {
+function setup(children, readText = async () => "", isLinkChipOnPaste = undefined) {
   const root = document.createElement("div");
   root.contentEditable = "true";
   document.body.replaceChildren(root);
@@ -22,7 +22,7 @@ function setup(children, readText = async () => "") {
     thresholdWarnings: () => [], confirmThresholds: async () => true,
     mediaDataFor: async () => ({ url: null, dims: { width: 0, height: 0 } }),
     stageFile: async () => ({}), pickFiles: async () => [], readClipboardImage: async () => null,
-    readText, openUrl, onNotice: (value) => notices.push(value), onStateChange: (value) => { state = value; },
+    readText, isLinkChipOnPaste, openUrl, onNotice: (value) => notices.push(value), onStateChange: (value) => { state = value; },
   });
   current = controller;
   controller.load({ title: "T", blocks: [{ id: "b1", type: "paragraph", children }] });
@@ -82,6 +82,42 @@ describe("link chips in the editor", () => {
     expect(runs()[0].linkChip).toEqual({ x: 1 });
   });
 
+  it("shows the icon and title at once, as one undo step with the rest of the edit", () => {
+    const { controller, runs, chip, state } = setup([chipRun("Repo", { x: 1 })]);
+    controller.onMouseDown(mouse(chip()));
+    const drawn = () => chip().querySelector("path").getAttribute("d");
+    const before = drawn();
+    controller.updateLinkBar({ icon: "video" });
+    expect(drawn()).not.toBe(before);
+    controller.updateLinkBar({ title: "Otro" });
+    controller.setLinkUrl("https://exam");
+    expect(chip().classList.contains("selected")).toBe(true);
+    expect(state().linkBar).toMatchObject({ icon: "video", title: "Otro" });
+    expect(runs()[0]).toMatchObject({ text: "Otro", link: URL_A, linkChip: { icon: "video", x: 1 } });
+    controller.setLinkUrl("https://example.com/x");
+    controller.applyLink();
+    expect(runs()[0]).toMatchObject({ text: "Otro", link: "https://example.com/x" });
+    controller.undo();
+    expect(runs()[0]).toMatchObject({ text: "Repo", link: URL_A, linkChip: { x: 1 } });
+    expect(state().canUndo).toBe(false);
+  });
+
+  it("keeps the shown icon when the bar is left, and takes it back when it is cancelled", () => {
+    const { root, controller, runs, chip, state } = setup([chipRun(), text("fin")]);
+    controller.onMouseDown(mouse(chip()));
+    controller.updateLinkBar({ icon: "video", title: "Otro" });
+    controller.cancelLinkBar();
+    expect(runs()[0]).toMatchObject({ text: "Repo", linkChip: {} });
+    expect(runs()[0].linkChip).not.toHaveProperty("icon");
+    expect(state().canUndo).toBe(false);
+
+    controller.onMouseDown(mouse(chip()));
+    controller.updateLinkBar({ icon: "video" });
+    controller.onMouseDown(mouse(root.querySelector("p")));
+    expect(runs()[0].linkChip).toEqual({ icon: "video" });
+    expect(chip().classList.contains("selected")).toBe(false);
+  });
+
   it("keeps the chip when the new address is not allowed", () => {
     const { controller, notices, runs, chip } = setup([chipRun()]);
     controller.onMouseDown(mouse(chip()));
@@ -123,7 +159,7 @@ describe("link chips in the editor", () => {
     expect(runs()).toMatchObject([{ text: "a Repo", link: null }]);
   });
 
-  it("turns a pasted address into a chip and leaves other text alone", async () => {
+  it("turns a pasted address into a chip and never an unsafe one", async () => {
     const { root, controller, runs } = setup([text("a")]);
     select(root.querySelector("p").firstChild, 1);
     await paste(controller, { "text/plain": ` ${URL_A}\n` });
@@ -133,9 +169,46 @@ describe("link chips in the editor", () => {
 
     document.execCommand = vi.fn(() => true);
     select(root.querySelector("p").firstChild, 1);
-    await paste(controller, { "text/plain": `mira ${URL_A}` });
     await paste(controller, { "text/plain": "javascript:alert(1)" });
     expect(root.querySelector(".linkchip")).toBeNull();
+    delete document.execCommand;
+  });
+
+  it("marks the addresses inside pasted text, HTML and lists", async () => {
+    const { root, controller, runs } = setup([text("a")]);
+    select(root.querySelector("p").firstChild, 1);
+    await paste(controller, { "text/plain": ` mira ${URL_A}, ya` });
+    expect(runs()).toMatchObject([{ text: "a mira " }, { text: "a/b", link: URL_A, linkChip: {} }, { text: ", ya", link: null }]);
+    controller.undo();
+    expect(runs()).toMatchObject([{ text: "a" }]);
+
+    select(root.querySelector("p").firstChild, 1);
+    await paste(controller, { "text/plain": "x", "text/html": `<p>ver ${URL_A} y <a href="${URL_A}">el repo</a></p>` });
+    expect(runs().filter((run) => run.link)).toMatchObject([{ linkChip: {} }, { text: "el repo" }]);
+    expect(runs().at(-1)).not.toHaveProperty("linkChip");
+
+    controller.load({ title: "T", blocks: [{ id: "b1", type: "paragraph", children: [text("a")] }] });
+    select(root.querySelector("p").firstChild, 1);
+    await paste(controller, { "text/plain": `- uno ${URL_A}\n- dos` });
+    expect(root.querySelectorAll(".linkchip")).toHaveLength(1);
+  });
+
+  it("pastes plain links when chips are turned off", async () => {
+    const { root, controller, runs } = setup([text("a")], undefined, () => false);
+    select(root.querySelector("p").firstChild, 1);
+    await paste(controller, { "text/plain": ` ${URL_A} ` });
+    await paste(controller, { "text/plain": ` y ${URL_A}` });
+    expect(root.querySelector(".linkchip")).toBeNull();
+    expect(runs().filter((run) => run.link)).toMatchObject([{ text: URL_A, link: URL_A }, { text: URL_A, link: URL_A }]);
+  });
+
+  it("does not nest a link inside another", async () => {
+    const { root, controller } = setup([text("enlace", { link: URL_A })]);
+    document.execCommand = vi.fn(() => true);
+    select(root.querySelector("a").firstChild, 3);
+    await paste(controller, { "text/plain": `ver ${URL_A}` });
+    expect(root.querySelector("a a")).toBeNull();
+    expect(document.execCommand).toHaveBeenCalledWith("insertText", false, `ver ${URL_A}`);
     delete document.execCommand;
   });
 

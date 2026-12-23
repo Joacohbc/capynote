@@ -389,6 +389,12 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("system_fonts");
   });
 
+  it("lets the user choose the GPU only on Linux", () => {
+    expect(makeHost({ platform: "linux" }).host.system.hasGpuChoice).toBe(true);
+    expect(makeHost({ platform: "windows" }).host.system.hasGpuChoice).toBe(false);
+    expect(makeHost({ platform: "macos" }).host.system.hasGpuChoice).toBe(false);
+  });
+
   it("passes the UI locale to dialog commands and syncs set_locale", async () => {
     const { host, invoke } = makeHost({ lang: "en" });
     expect(await host.setLocale()).toBe("en");

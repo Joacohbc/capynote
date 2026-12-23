@@ -255,4 +255,18 @@ describe("web App", () => {
     await settle();
     expect(env.confirm).toHaveBeenCalledTimes(1);
   });
+
+  it("closes a notice with its button and shows it again when it repeats", async () => {
+    const { target } = mountApp(createEnv());
+    buttonByText(target, "Nueva nota").click();
+    await settle();
+    for (let round = 0; round < 2; round += 1) {
+      target.querySelector(".fixture-notice").click();
+      await settle();
+      expect(target.querySelector(".notice").textContent).toContain("No hay nada que copiar");
+      buttonByText(target, "Cerrar aviso").click();
+      await settle();
+      expect(target.querySelector(".notice")).toBeNull();
+    }
+  });
 });

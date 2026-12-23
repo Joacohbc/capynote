@@ -35,7 +35,7 @@ pnpm --filter capynote-web build
 
 Quedan dos formas de usarla:
 
-- **Sitio estático con PWA:** servir `apps/web/dist/index.html` y sus assets por `http(s)` (por ejemplo `pnpm --filter capynote-web preview` desde el devcontainer y reenviar el puerto 4173). Usa File System Access en Chrome/Edge y `<input type=file>` + descarga en el resto; el service worker cachea la app para usarla sin conexión.
+- **Sitio estático con PWA:** servir `apps/web/dist/index.html` y sus assets por `http(s)` (por ejemplo `pnpm --filter capynote-web preview` desde el devcontainer y reenviar el puerto 4173). Usa File System Access en Chrome/Edge y `<input type=file>` + descarga en el resto; el service worker cachea la app para usarla sin conexión, y una versión nueva se activa al cerrar todas sus pestañas.
 - **Un solo archivo:** abrir `apps/web/dist/capynote.html` con doble clic. Es autocontenido (JS, CSS y WASM embebidos con CSP por hashes) y usa `<input type=file>` + descarga, sin pedir red.
 
 La app web es solo vista y edición: no tiene historial git y conserva `history.bundle` byte a byte al guardar. Los detalles de desarrollo están en [`.docs/dev-environment.md`](.docs/dev-environment.md).

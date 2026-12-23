@@ -625,6 +625,22 @@ describe("desktop UI", () => {
     expect(banner.hidden).toBe(true);
   });
 
+  it("closes a notice with its button and shows the next one", async () => {
+    const { host } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { target, app } = mountApp(host);
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    const bar = target.querySelector(".app-notice");
+    app.notify("No hay nada que copiar");
+    expect(bar.hidden).toBe(false);
+    const close = bar.querySelector('button[aria-label="Cerrar aviso"]');
+    expect(close.querySelector("svg.icon")).toBeTruthy();
+    close.click();
+    expect(bar.hidden).toBe(true);
+    app.notify("No hay tablas visibles");
+    expect(bar.hidden).toBe(false);
+    expect(bar.querySelector('[role="status"]').textContent).toBe("No hay tablas visibles");
+  });
+
   it("clears update check timers on dispose", async () => {
     const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
     const { target, app } = mountApp(host, { updateCheckDelayMs: 40, updateCheckIntervalMs: 20 });

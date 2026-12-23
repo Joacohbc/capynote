@@ -27,6 +27,14 @@ describe("design and host boundaries", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("paints every select with the shared style, not the native one", () => {
+    const selects = sources(SRC)
+      .filter((file) => file.endsWith(".svelte"))
+      .flatMap((file) => readFileSync(file, "utf8").match(/<select\b[^>]*/g) ?? []);
+    expect(selects.length).toBeGreaterThan(0);
+    expect(selects.filter((tag) => !tag.includes('class="cn-select"'))).toEqual([]);
+  });
+
   it("never imports Tauri, capy, node fs or fetches the network from package sources", () => {
     const forbidden = /\b(?:fetch\(|XMLHttpRequest|WebSocket|localStorage|@tauri-apps\/|node:fs|from\s+["']capy(?:\/|["']))/;
     const offenders = sources(SRC)

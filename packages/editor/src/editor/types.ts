@@ -93,4 +93,6 @@ export interface EditorServices {
   diagramFrom: DiagramFrom;
   afterDelete: () => void;
   exportSelection: ExportSelection | null;
+  /** Whether pasted addresses are shown as chips or as plain links. */
+  isLinkChipOnPaste: () => boolean;
 }

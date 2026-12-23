@@ -50,7 +50,7 @@ export interface DesktopApp {
   onKeyDown(event: KeyboardEvent): void;
   notify(message: unknown): void;
   readonly editor: NoteEditorInstance | null;
-  notice: HTMLParagraphElement;
+  notice: HTMLDivElement;
   updateBanner: HTMLDivElement;
 }
 
@@ -121,10 +121,19 @@ export function createDesktopApp({
 
   const shell = document.createElement("div");
   shell.className = "desktop-app";
-  const notice = document.createElement("p");
+  const notice = document.createElement("div");
   notice.className = "app-notice";
-  notice.setAttribute("role", "status");
   notice.hidden = true;
+  const noticeText = document.createElement("span");
+  noticeText.className = "app-notice-text";
+  noticeText.setAttribute("role", "status");
+  const noticeDismiss = document.createElement("button");
+  noticeDismiss.type = "button";
+  noticeDismiss.className = "app-notice-dismiss";
+  mount(Icon, { target: noticeDismiss, props: { name: "close", size: 14 } });
+  noticeDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
+  noticeDismiss.addEventListener("click", () => notify(null));
+  notice.append(noticeText, noticeDismiss);
   const updateBanner = document.createElement("div");
   updateBanner.className = "app-update";
   updateBanner.setAttribute("role", "status");
@@ -160,7 +169,7 @@ export function createDesktopApp({
 
   function notify(message: unknown): void {
     const text = message == null ? "" : String(message);
-    notice.textContent = text;
+    noticeText.textContent = text;
     notice.hidden = text.length === 0;
   }
 
@@ -487,6 +496,7 @@ export function createDesktopApp({
 
   async function onLanguage(lang: Language): Promise<void> {
     renderUpdate();
+    noticeDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
     titleBar?.refreshLabels();
     try {
       const accelerators = menuAccelerators(host.preferences?.get("shortcuts") ?? null);
