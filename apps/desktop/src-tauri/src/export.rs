@@ -182,24 +182,48 @@ fn write_files(
 
 /// Deletes the exports older than a week; anything that is not a folder of ours stays.
 pub fn prune(root: &Path, now: SystemTime) {
-    if !is_private_dir(root) {
-        return;
-    }
-    let Ok(entries) = fs::read_dir(root) else {
-        return;
+    let is_old = |metadata: &fs::Metadata| {
+        let modified = metadata.modified().ok();
+        let age = modified.and_then(|modified| now.duration_since(modified).ok());
+        age.is_some_and(|age| age > MAX_AGE)
     };
-    for entry in entries.flatten() {
+    let _ = remove_exports(root, is_old);
+}
+
+/// Deletes every export and returns how many there were.
+pub fn clear(root: &Path) -> Result<usize, String> {
+    match fs::symlink_metadata(root) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(0),
+        _ => remove_exports(root, |_| true)
+            .map_err(|error| format!("no se pudieron borrar las exportaciones: {error}")),
+    }
+}
+
+/// Goes on after a folder that cannot be deleted, and then reports it.
+fn remove_exports(
+    root: &Path,
+    is_chosen: impl Fn(&fs::Metadata) -> bool,
+) -> std::io::Result<usize> {
+    if !is_private_dir(root) {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    let mut removed = 0;
+    let mut failure = None;
+    for entry in fs::read_dir(root)?.flatten() {
+        // It does not follow links.
         let Ok(metadata) = entry.metadata() else {
             continue;
         };
-        let age = metadata
-            .modified()
-            .ok()
-            .and_then(|modified| now.duration_since(modified).ok());
-        if metadata.is_dir() && age.is_some_and(|age| age > MAX_AGE) {
-            let _ = fs::remove_dir_all(entry.path());
+        let is_ours = metadata.is_dir() && entry.file_name().to_string_lossy().starts_with("nota");
+        if !is_ours || !is_chosen(&metadata) {
+            continue;
+        }
+        match fs::remove_dir_all(entry.path()) {
+            Ok(()) => removed += 1,
+            Err(error) => failure = Some(error),
         }
     }
+    failure.map_or(Ok(removed), Err)
 }
 
 #[cfg(test)]
@@ -304,5 +328,39 @@ mod tests {
         assert!(!root.join("nota-a").exists());
         assert!(root.join("file").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn clears_every_export_and_nothing_else() {
+        let root = temp_root("clear");
+        assert_eq!(clear(&root), Ok(0));
+        ensure_root(&root).unwrap();
+        let source = root.join("source");
+        fs::write(&source, b"png").unwrap();
+        for _ in 0..2 {
+            let request = request("", &["a.png"]);
+            write_export(&root, &request, std::slice::from_ref(&source)).unwrap();
+        }
+        create_private_dir(&root.join("other")).unwrap();
+        assert_eq!(clear(&root), Ok(2));
+        assert!(source.exists());
+        assert!(root.join("other").exists());
+        assert_eq!(clear(&root), Ok(0));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn does_not_clear_through_a_link() {
+        let target = temp_root("clear-target");
+        ensure_root(&target).unwrap();
+        create_private_dir(&target.join("nota-a")).unwrap();
+        let link = temp_root("clear-link");
+        let _ = fs::remove_file(&link);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(clear(&link).is_err());
+        assert!(target.join("nota-a").exists());
+        let _ = fs::remove_file(&link);
+        let _ = fs::remove_dir_all(&target);
     }
 }

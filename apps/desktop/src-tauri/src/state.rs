@@ -776,6 +776,10 @@ impl AppState {
         Ok(path.to_string_lossy().into_owned())
     }
 
+    pub fn clear_exports(&self) -> Result<usize, String> {
+        export::clear(&self.exports_root())
+    }
+
     pub fn prune_exports(&self) {
         export::prune(&self.exports_root(), std::time::SystemTime::now());
     }

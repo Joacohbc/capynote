@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { keepFocusInside } from "@/focus.ts";
-  import { LANGUAGES, t } from "@/i18n.ts";
+  import { LANGUAGES, t, tn, translateError } from "@/i18n.ts";
+  import InfoTip from "@/InfoTip.svelte";
   import FontPreference from "@/FontPreference.svelte";
   import { fontSuggestions } from "@/fonts.ts";
   import ShortcutsPreference from "@/ShortcutsPreference.svelte";
@@ -14,10 +15,11 @@
     preferences: NoteHostPreferences;
     listFonts?: NoteHostSystem["listFonts"];
     hasGpuChoice?: boolean;
+    clearExports?: NoteHostSystem["clearExports"];
     onClose?: () => void;
   }
 
-  let { preferences, listFonts = undefined, hasGpuChoice = false, onClose = () => {} }: Props = $props();
+  let { preferences, listFonts = undefined, hasGpuChoice = false, clearExports = undefined, onClose = () => {} }: Props = $props();
 
   const FONT_LIST_ID = "cn-pref-font-names";
 
@@ -36,6 +38,8 @@
   let bodyRow = $state() as ReturnType<typeof FontPreference>;
   let codeRow = $state() as ReturnType<typeof FontPreference>;
   let shortcutsRow = $state() as ReturnType<typeof ShortcutsPreference>;
+  let isClearing = $state(false);
+  let exportsResult = $state("");
   let saveFailed = $state(false);
   let dialog = $state<HTMLDivElement>();
   let fontNames = $state<string[]>([]);
@@ -88,6 +92,21 @@
       saveFailed = !(await preferences.set(key, setting));
     } catch {
       saveFailed = true;
+    }
+  }
+
+  async function emptyExports() {
+    if (!clearExports || isClearing) return;
+    isClearing = true;
+    exportsResult = "";
+    try {
+      const count = await clearExports();
+      exportsResult = count ? tn(count, "Se borró 1 exportación.", "Se borraron {n} exportaciones.") : t("No había exportaciones.");
+    } catch (error) {
+      const failure = translateError(error);
+      exportsResult = failure instanceof Error ? failure.message : String(failure);
+    } finally {
+      isClearing = false;
     }
   }
 
@@ -172,7 +191,7 @@
       </div>
       {#if hasGpuChoice}
         <div class="row">
-          <label for="cn-pref-gpu">{t("Aceleración por GPU")}</label>
+          <span class="name"><label for="cn-pref-gpu">{t("Aceleración por GPU")}</label><InfoTip id="cn-pref-gpu-hint" text={t("Hace más fluidos los dibujos. Se aplica al volver a abrir capynote. Si la ventana queda en blanco, ábrelo con CAPYNOTE_GPU_COMPOSITING=0.")} /></span>
           <input
             id="cn-pref-gpu"
             type="checkbox"
@@ -181,7 +200,13 @@
             onchange={(event) => { void update("gpuCompositing", event.currentTarget.checked ? "on" : null); }}
           />
         </div>
-        <p class="hint" id="cn-pref-gpu-hint">{t("Hace más fluidos los dibujos. Se aplica al volver a abrir capynote. Si la ventana queda en blanco, ábrelo con CAPYNOTE_GPU_COMPOSITING=0.")}</p>
+      {/if}
+      {#if clearExports}
+        <div class="row">
+          <span class="name"><span class="label">{t("Notas copiadas como exportación")}</span><InfoTip id="cn-pref-exports-hint" text={t("«Copiar» deja la nota y sus archivos en una carpeta de capynote, que se borra sola a los 7 días. Al borrarla antes, las rutas que ya pegaste dejan de funcionar.")} /></span>
+          <button type="button" id="cn-pref-exports" aria-describedby="cn-pref-exports-hint" disabled={isClearing} onclick={emptyExports}>{t("Borrar")}</button>
+        </div>
+        <p class="result" role="status">{exportsResult}</p>
       {/if}
       <datalist id={FONT_LIST_ID}>
         {#each fontNames as name (name)}<option value={name}></option>{/each}
@@ -242,10 +267,12 @@
     gap: 12px;
     font-size: 12px;
   }
-  label { color: var(--cn-fg-muted); }
+  .body :global(.name) { display: flex; align-items: center; gap: 4px; }
+  label, .label { color: var(--cn-fg-muted); }
+  .result { margin: -4px 0 0; font-size: 12px; color: var(--cn-fg-muted); }
+  .result:empty { display: none; }
   .body :global(select) { min-width: 160px; }
   input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--cn-accent); }
-  .hint { margin: -4px 0 0; color: var(--cn-fg-muted); font-size: 12px; line-height: 1.4; }
   .alert { margin: 10px 0 0; color: var(--cn-danger); font-size: 12px; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   button {
@@ -259,5 +286,6 @@
     color: var(--cn-fg-muted);
   }
   button:hover { background: var(--cn-bg-hover); color: var(--cn-fg); }
+  button:disabled { opacity: 0.5; cursor: default; }
   button:focus-visible { border-color: var(--cn-accent); outline: none; }
 </style>

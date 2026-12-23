@@ -7,7 +7,7 @@ export type IconName =
   | "arrow" | "bold" | "braces" | "bullets" | "check" | "checks" | "chevronLeft" | "chevronRight"
   | "clearFormat" | "close" | "code" | "columnAdd" | "columnRemove" | "copy" | "crop" | "download"
   | "eraser" | "expand" | "externalLink" | "eye" | "fileAdd" | "fileText" | "folder" | "globe" | "history"
-  | "image" | "italic" | "link" | "mail" | "minus" | "music" | "number" | "numbers" | "open" | "paperclip"
+  | "image" | "info" | "italic" | "link" | "mail" | "minus" | "music" | "number" | "numbers" | "open" | "paperclip"
   | "pencil" | "pilcrow" | "pipette" | "pixelate" | "play" | "plus" | "quote" | "redo" | "reset"
   | "restore" | "rowAdd" | "rowRemove" | "save" | "settings" | "shapes" | "square" | "strike" | "table"
   | "trash" | "type" | "underline" | "undo" | "unlink" | "wrap";

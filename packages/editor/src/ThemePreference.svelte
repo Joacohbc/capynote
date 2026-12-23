@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "@/Icon.svelte";
+  import InfoTip from "@/InfoTip.svelte";
   import { hexColor } from "@/annotate/color.ts";
   import { t } from "@/i18n.ts";
   import { THEME_COLORS, activeTheme, customColors, isReadable, themeColors, watchSystemTheme, withColor } from "@/themes.ts";
@@ -38,8 +39,8 @@
 
 <div class="theme">
   <div class="row">
-    <label for="cn-pref-theme">{t("Tema")}</label>
-    <select class="cn-select" id="cn-pref-theme" value={preferences.get("theme") ?? ""} onchange={(event) => onChange("theme", event.currentTarget.value || null)}>
+    <span class="name"><label for="cn-pref-theme">{t("Tema")}</label><InfoTip id="cn-pref-theme-hint" text={theme === "light" ? t("Estos colores son los del tema claro.") : t("Estos colores son los del tema oscuro.")} /></span>
+    <select class="cn-select" id="cn-pref-theme" aria-describedby="cn-pref-theme-hint" value={preferences.get("theme") ?? ""} onchange={(event) => onChange("theme", event.currentTarget.value || null)}>
       <option value="">{t("Oscuro")}</option>
       <option value="light">{t("Claro")}</option>
       <option value="system">{t("Tema del sistema")}</option>
@@ -64,9 +65,8 @@
       </span>
     </div>
   {/each}
-  <p class="hint">{theme === "light" ? t("Estos colores son los del tema claro.") : t("Estos colores son los del tema oscuro.")}</p>
   {#if !isReadable(colors)}
-    <p class="hint warning" role="status">{t("El texto se lee mal sobre ese fondo.")}</p>
+    <p class="warning" role="status">{t("El texto se lee mal sobre ese fondo.")}</p>
   {/if}
 </div>
 
@@ -107,6 +107,5 @@
     cursor: pointer;
   }
   button:hover { background: var(--cn-bg-hover); }
-  .hint { margin: 0; font-size: 12px; color: var(--cn-fg-muted); }
-  .warning { color: var(--cn-warning); }
+  .warning { margin: 0; font-size: 12px; color: var(--cn-warning); }
 </style>
