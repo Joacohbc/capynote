@@ -64,6 +64,19 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 
 `target/`, `node_modules/`, `dist/`, `pkg/` y `apps/desktop/src-tauri/gen/` (esquemas de Tauri) son generados y no se commitean. En el contenedor solo están instalados los objetivos `x86_64-unknown-linux-gnu` y `wasm32-unknown-unknown`; los objetivos de Windows y Apple, y el empaquetado real de macOS y Windows, se ejecutan en CI de GitHub (`.github/workflows/ci.yml` y `release.yml`). En local se prueba Linux y, si las dependencias del contenedor lo permiten, el build `pnpm tauri build --bundles appimage`. Los workflows de `.github/workflows/` corren en el repositorio público de GitHub (`Joacohbc/carpinote`) y también se validan en el contenedor con actionlint o parseo YAML ([releases.md](releases.md)).
 
+### Carpetas ignoradas por git
+
+| Carpeta | Contenido | Cuándo se borra |
+| --- | --- | --- |
+| `target/`, `node_modules/`, `dist/`, `pkg/`, `apps/desktop/src-tauri/gen/` | Lo que generan los comandos de build | Cuando haga falta espacio; se regenera |
+| `apps/web/e2e/output/` | Capturas de `test:offline` cuando falla | En cualquier momento |
+| `.scratch/spikes/<slug>/` | Experimentos de código | Al pasar la conclusión a `.docs/` |
+| `.scratch/runs/<fecha>-<slug>/` | Capturas, logs y scripts de una prueba manual | Al cerrar el punto |
+| `.docs/wayfinder/<slug>.md` | Tracker de una iniciativa en curso, solo Markdown | Al terminar la iniciativa |
+| `devcontainer.config.json`, `.dc_*/` | Configuración local de `devcontainer-cli` | No borrar mientras se use el contenedor |
+
+Lo desechable va siempre en `.scratch/`, nunca en `target/` ni en `.docs/`. Nada versionado puede depender de su contenido.
+
 El crate `apps/desktop/src-tauri` usa Tauri v2 con `tauri-plugin-dialog` y `tauri-plugin-clipboard-manager`; `apps/desktop/package.json` fija `@tauri-apps/api`, `@tauri-apps/cli`, `carpinote-editor`, `carpinote-core-wasm` y las herramientas de Vite/Svelte que ya usa el editor. La UI vive en `apps/desktop/ui`: `main.ts` monta `app.ts` (que a su vez monta `packages/editor`) con `DesktopHost`, y `vite.config.js` usa `ui/` como raíz y escribe `dist/` para Tauri. Para `pnpm tauri dev` dentro del contenedor, compilar antes el WASM y ejecutarlo bajo `Xvfb` si no hay pantalla.
 
 ### Cómo servir `apps/web`
