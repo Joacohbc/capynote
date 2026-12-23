@@ -144,7 +144,7 @@ describe("static web build output", () => {
 
     const sw = readFileSync(join(distDir, "sw.js"), "utf8");
     expect(sw).toContain("caches.open(CACHE)");
-    expect(sw).toContain("cache.addAll(SHELL)");
+    expect(sw).toContain("cache.addAll(SHELL.map(");
     expect(sw).toContain("./index.html");
     expect(sw).toContain("./manifest.webmanifest");
     expect(sw).toContain(".wasm");
