@@ -172,7 +172,19 @@ fn check() -> Result<UpdateInfo, String> {
     info.latest = Some(release.tag_name.trim_start_matches('v').into());
     info.notes = release.body.unwrap_or_default();
     info.url = release.html_url;
+    info.can_install = CAN_INSTALL && exe().is_ok_and(|path| is_replaceable(&path));
     Ok(info)
+}
+
+/// Whether this user can replace the program: not when a system package (.deb, .rpm) owns it.
+fn is_replaceable(exe: &Path) -> bool {
+    let Some(dir) = exe.parent() else {
+        return false;
+    };
+    let probe = dir.join(".carpinote-write-test");
+    let is_writable = std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    is_writable
 }
 
 /// Copies `from` next to `to` and renames it over `to`, so a running process keeps the old file.
@@ -224,14 +236,12 @@ fn install_linux() -> Result<InstalledUpdate, String> {
         .parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| "no se pudo ubicar la carpeta de instalación".to_string())?;
-    let probe = dir.join(".carpinote-write-test");
-    std::fs::write(&probe, b"").map_err(|_| {
-        format!(
+    if !is_replaceable(&exe_path) {
+        return Err(format!(
             "{} no es escribible: actualiza con install.sh",
             dir.display()
-        )
-    })?;
-    let _ = std::fs::remove_file(&probe);
+        ));
+    }
 
     let release = latest_release()?;
     let version = release.tag_name.trim_start_matches('v').to_string();
@@ -441,6 +451,15 @@ mod tests {
         ] {
             assert!(!is_trusted_github_url(url), "{url}");
         }
+    }
+
+    #[test]
+    fn only_a_program_in_a_writable_folder_is_replaceable() {
+        let root = temp_dir("replaceable");
+        assert!(is_replaceable(&root.join("carpinote")));
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+        assert!(!is_replaceable(&root.join("missing/carpinote")));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

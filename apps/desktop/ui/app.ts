@@ -13,6 +13,7 @@ import type {
   NoteHost,
   SaveResult,
   TranslateParams,
+  UpdateStatus,
 } from "carpinote-editor";
 import type { DesktopHost } from "@/desktopHost.ts";
 import type { UpdateInfo } from "@/commands.ts";
@@ -229,6 +230,7 @@ export function createDesktopApp({
     const system = {
       ...baseSystem,
       notice: notify,
+      updates: typeof host.checkUpdate === "function" ? { check: checkUpdatesNow, start: startUpdate } : undefined,
       get lang() {
         return host.system?.lang;
       },
@@ -483,6 +485,29 @@ export function createDesktopApp({
     if (info.latest === updateDismissedVersion) return;
     updateState = { kind: "available", info };
     renderUpdate();
+  }
+
+  /** Asked by the user: it reports failures and shows again a version whose notice was closed. */
+  async function checkUpdatesNow(): Promise<UpdateStatus> {
+    const isBusy = () => updateState?.kind === "installing" || updateState?.kind === "installed";
+    const info = isBusy() ? updateState?.info : await host.checkUpdate?.();
+    if (!info?.enabled) throw new Error(tr("Esta compilación no se actualiza sola."));
+    const version = info.latest ?? info.current;
+    if (isBusy()) {
+      renderUpdate();
+      return { state: "busy", version, canInstall: info.canInstall };
+    }
+    if (!info.available) return { state: "current", version: info.current, canInstall: info.canInstall };
+    updateDismissedVersion = null;
+    updateState = { kind: "available", info };
+    renderUpdate();
+    return { state: "available", version, canInstall: info.canInstall };
+  }
+
+  async function startUpdate(): Promise<void> {
+    if (updateState?.kind !== "available") return;
+    if (updateState.info.canInstall) await installUpdate();
+    else await openUpdateDownload(updateState.info.url);
   }
 
   function scheduleUpdateChecks(): void {

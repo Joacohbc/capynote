@@ -173,7 +173,7 @@ describe("preferences dialog", () => {
   it("restores the defaults", async () => {
     const { dialog, preferences, close } = await open(storage(JSON.stringify({ language: "en" })));
     expect(dialog.querySelector("select").value).toBe("en");
-    [...dialog.querySelectorAll("button")].find((button) => button.textContent.trim() === "Restore defaults").click();
+    [...dialog.querySelectorAll("button")].find((button) => button.textContent.trim() === "Restore all").click();
     await settle();
     expect(preferences.get("language")).toBeNull();
     expect(dialog.querySelector("select").value).toBe("");
@@ -275,7 +275,8 @@ describe("preferences dialog", () => {
     document.body.addEventListener("keydown", outside);
     dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true }));
     expect(outside).not.toHaveBeenCalled();
-    const controls = [...dialog.querySelectorAll("button, select")];
+    const controls = [...dialog.querySelectorAll("button, select")]
+      .filter((control) => control.getAttribute("tabindex") !== "-1" && !control.closest("[hidden]"));
     controls.at(-1).focus();
     controls.at(-1).dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(controls[0]);

@@ -149,7 +149,7 @@ describe("fonts in the preferences dialog", () => {
     const { row, target, close } = await open(JSON.stringify({ bodyFont: "Inter" }));
     expect(row("Tipografía del texto").value).toBe("other");
     expect(target.querySelector('input[aria-label="Nombre de la tipografía del texto"]').value).toBe("Inter");
-    [...target.querySelectorAll("button")].find((button) => button.textContent.trim() === "Restaurar valores por defecto").click();
+    [...target.querySelectorAll("button")].find((button) => button.textContent.trim() === "Restaurar todo").click();
     await settle();
     expect(row("Tipografía del texto").value).toBe("");
     expect(target.querySelector('input[aria-label="Nombre de la tipografía del texto"]')).toBeNull();

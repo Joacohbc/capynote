@@ -9,7 +9,8 @@ const FOCUSABLE = [
 ].join(", ");
 
 export function keepFocusInside(container: HTMLElement, event: KeyboardEvent): void {
-  const focusables = [...container.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const focusables = [...container.querySelectorAll<HTMLElement>(FOCUSABLE)]
+    .filter((element) => element.getAttribute("tabindex") !== "-1" && !element.closest("[hidden]"));
   if (!focusables.length) return;
   const [edge, target] = event.shiftKey
     ? [focusables[0], focusables.at(-1)]

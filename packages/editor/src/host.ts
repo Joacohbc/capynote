@@ -175,6 +175,22 @@ export interface NoteExportRequest {
   assets: { stagedName: string; exportName: string }[];
 }
 
+export interface UpdateStatus {
+  /** `busy` when an update is already being installed or waits for a restart. */
+  state: "current" | "available" | "busy";
+  /** Newest version, which is the running one when `state` is `current`. */
+  version: string;
+  /** Whether `start` installs it; otherwise it opens the download page. */
+  canInstall: boolean;
+}
+
+export interface NoteHostUpdates {
+  /** Looks for a new version now; rejects when it cannot tell. */
+  check(): Promise<UpdateStatus>;
+  /** Installs or downloads the version found by `check`. */
+  start(): Awaitable<void>;
+}
+
 export interface NoteHostSystem {
   clipboard?: NoteHostClipboard;
   /** Translates Spanish source strings (hosts may override). */
@@ -197,6 +213,8 @@ export interface NoteHostSystem {
   hasGpuChoice?: boolean;
   /** Whether the host shows the icon chosen by the user (`appIcon`) outside the page. */
   hasIconChoice?: boolean;
+  /** Lets the user look for new versions in Preferences; missing when the host does not update itself. */
+  updates?: NoteHostUpdates;
   /** Deletes the folders left by `copyAsExport` and returns how many there were. */
   clearExports?(): Promise<number>;
   /** Alias for `bytes.openCancelled`. */

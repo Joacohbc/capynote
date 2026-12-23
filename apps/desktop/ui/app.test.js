@@ -599,6 +599,27 @@ describe("desktop UI", () => {
     });
   });
 
+  it("looks for updates from Preferences and installs the one it finds", async () => {
+    const updateInfo = { enabled: true, canInstall: true, current: "0.1.0", latest: "0.1.0", available: false, notes: "", url: "" };
+    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.carpi"], updateInfo });
+    const { target } = mountApp(host, { updateCheckDelayMs: 60_000 });
+    await waitFor(() => target.querySelector(".doc"), "editor mount");
+    target.querySelector('button[aria-label^="Preferencias"], button[title^="Preferencias"]').click();
+    const button = () => document.querySelector("#cn-pref-updates");
+    await waitFor(button, "updates row");
+    button().click();
+    await waitFor(() => document.body.textContent.includes("Tienes la última versión (0.1.0)."), "latest version");
+    expect(target.querySelector(".app-update").hidden).toBe(true);
+
+    state.updateInfo = { ...updateInfo, latest: "0.2.0", available: true };
+    button().click();
+    await waitFor(() => button().textContent === "Actualizar", "update found");
+    button().click();
+    await waitFor(() => target.querySelector(".app-update").textContent.includes("Versión 0.2.0 instalada"), "installed");
+    expect(button()).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("update_install");
+  });
+
   it("dismisses the update banner with the close button", async () => {
     const { host } = makeDesktop({
       pending: ["/notas/argv.carpi"],
