@@ -1,6 +1,6 @@
 ---
 name: doc-editor
-description: Keeps capynote's .docs/, .docs/context.md, README.md and AGENTS.md accurate and in sync with the code - fixes stale facts, removes "sin código" banners once code exists, records Dn decisions, prunes finished roadmap points, and checks links. Use at the end of every task or when docs and code disagree.
+description: Keeps carpinote's .docs/, .docs/context.md, README.md and AGENTS.md accurate and in sync with the code - fixes stale facts, removes "sin código" banners once code exists, records Dn decisions, prunes finished roadmap points, and checks links. Use at the end of every task or when docs and code disagree.
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 

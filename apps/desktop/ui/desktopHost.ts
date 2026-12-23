@@ -1,6 +1,6 @@
 // DesktopHost: the NoteHost implementation for the Tauri v2 desktop app (S6).
 // It is invoke-based and only moves bytes between the editor and the Rust backend; the format
-// still runs in WASM inside the webview and native history runs in capynote-history behind the
+// still runs in WASM inside the webview and native history runs in carpinote-history behind the
 // history_* commands. Binary payloads cross as Uint8Array/ArrayBuffer, never base64 or JSON.
 //
 // The host exposes the editor's nested NoteHost contract (`bytes`, `system`, `history`,
@@ -10,7 +10,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import type { Event as TauriEvent } from "@tauri-apps/api/event";
-import { createPreferences, t, translateError, translateMessage } from "capynote-editor";
+import { createPreferences, t, translateError, translateMessage } from "carpinote-editor";
 import type {
   AppIcon,
   CheckpointRequest,
@@ -32,7 +32,7 @@ import type {
   SaveRequest,
   SaveResult,
   Translate,
-} from "capynote-editor";
+} from "carpinote-editor";
 import type {
   AppInfo,
   CodecSupport,

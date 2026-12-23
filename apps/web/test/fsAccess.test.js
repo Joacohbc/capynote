@@ -26,10 +26,10 @@ describe("download fallback", () => {
       setTimeout: (fn) => { timers.push(fn); return 1; },
     };
     const result = saveWithDownload(env, { path: "dir/Mi nota", bytes: new Uint8Array([1, 2, 3]) });
-    expect(result).toEqual({ path: "Mi nota.capynote" });
+    expect(result).toEqual({ path: "Mi nota.carpi" });
     expect(created).toHaveLength(1);
     expect(created[0].type).toBe("application/zip");
-    expect(clicks).toEqual([{ href: "blob:test", download: "Mi nota.capynote" }]);
+    expect(clicks).toEqual([{ href: "blob:test", download: "Mi nota.carpi" }]);
     expect(anchor.removed).toBe(true);
     expect(revoked).toHaveLength(0);
     timers.forEach((fn) => fn());

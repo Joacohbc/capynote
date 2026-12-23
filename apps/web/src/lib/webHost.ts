@@ -1,9 +1,9 @@
 // WebHost: NoteHost implementation for the static web app. It moves bytes and blobs only; the
 // format always runs in WASM and the web build never has git history.
 import { createFontLister } from "@/lib/fonts.ts";
-import { checkArchiveSize, limits as wasmLimits } from "capynote-core-wasm";
-import type { MemoryCeilings } from "capynote-core-wasm";
-import { getLang, t } from "capynote-editor";
+import { checkArchiveSize, limits as wasmLimits } from "carpinote-core-wasm";
+import type { MemoryCeilings } from "carpinote-core-wasm";
+import { getLang, t } from "carpinote-editor";
 import type {
   ClipboardImage,
   ConfirmRequest,
@@ -12,7 +12,7 @@ import type {
   PickedFile,
   SaveRequest,
   TranslateParams,
-} from "capynote-editor";
+} from "carpinote-editor";
 import { detectCapabilities, selectFileIoMode } from "@/lib/capabilities.ts";
 import type { Capabilities, FileIoMode } from "@/lib/capabilities.ts";
 import type { WebEnv, WebFileHandle } from "@/lib/env.ts";
@@ -186,7 +186,7 @@ export function createWebHost({
         if (typeof file.size === "number") checkSize(file.size, getLimits());
         const bytes = new Uint8Array(await file.arrayBuffer());
         checkSize(bytes.byteLength, getLimits());
-        const path = initialFile?.path || file.name || "nota.capynote";
+        const path = initialFile?.path || file.name || "nota.carpi";
         currentPath = path;
         notifyFileChange();
         return { path, bytes };

@@ -1,5 +1,5 @@
 // Pure naming helpers for downloads and staged blobs.
-export const DEFAULT_NOTE_NAME = "sin-titulo.capynote";
+export const DEFAULT_NOTE_NAME = "sin-titulo.carpi";
 
 export function downloadName(path?: string | null, fallback = DEFAULT_NOTE_NAME): string {
   const raw = String(path ?? "").split(/[\\/]/).pop() ?? "";
@@ -9,7 +9,7 @@ export function downloadName(path?: string | null, fallback = DEFAULT_NOTE_NAME)
     .trim()
     .replace(/^\.+/, "");
   if (!cleaned) return fallback;
-  return /\.capynote$/i.test(cleaned) ? cleaned : `${cleaned}.capynote`;
+  return /\.(carpi|capynote)$/i.test(cleaned) ? cleaned : `${cleaned}.carpi`;
 }
 
 export function stagedNameFor(seq: number, name?: string | null): string {

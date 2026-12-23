@@ -1,6 +1,6 @@
 ---
 name: cn-fix
-description: Apply a small, localized surgical change in capynote (bugfix, copy tweak, config fix, small polish) with minimal blast radius and zero ceremony. Escalates to /cn-task plan if it touches the format, NoteHost, security or an open decision.
+description: Apply a small, localized surgical change in carpinote (bugfix, copy tweak, config fix, small polish) with minimal blast radius and zero ceremony. Escalates to /cn-task plan if it touches the format, NoteHost, security or an open decision.
 argument-hint: "[short description or bug report]"
 ---
 

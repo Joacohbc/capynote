@@ -12,7 +12,7 @@ const wasm = vi.hoisted(() => ({
   pack: vi.fn(() => new Uint8Array()),
 }));
 
-vi.mock("../pkg/capynote_core_wasm.js", () => ({
+vi.mock("../pkg/carpinote_core_wasm.js", () => ({
   default: wasm.init,
   open: wasm.open,
   assetBytes: wasm.assetBytes,

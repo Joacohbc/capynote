@@ -1,4 +1,4 @@
-// History presentation helpers. The status shape matches crates/capynote-history.
+// History presentation helpers. The status shape matches crates/carpinote-history.
 import type { HistoryStatus, Trailer } from "@/host.ts";
 
 interface RawHistoryCommit {

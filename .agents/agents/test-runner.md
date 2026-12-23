@@ -1,6 +1,6 @@
 ---
 name: test-runner
-description: Runs capynote's Rust core tests (native), WASM tests (wasm-pack --headless) and frontend tests (Vitest) inside the devcontainer and returns a compact pass/fail report. Read-only; never edits code. Use after any code change, before reviewing or committing.
+description: Runs carpinote's Rust core tests (native), WASM tests (wasm-pack --headless) and frontend tests (Vitest) inside the devcontainer and returns a compact pass/fail report. Read-only; never edits code. Use after any code change, before reviewing or committing.
 tools: Bash, Read, Grep, Glob
 ---
 

@@ -1,7 +1,7 @@
 // Pure payload builders for saving and history checkpoints. They mirror capy's `payloadOf`:
 // document text, asset plan and deduplicated staged/export pairs. Binaries are resolved by the
 // caller through core-wasm/NoteHost and never cross JSON.
-import type { Limits, PackInput } from "capynote-core-wasm";
+import type { Limits, PackInput } from "carpinote-core-wasm";
 import { MEDIA_DOC_VERSION, computeAssetPlan, hasMedia, listImageChips, serializeDocJson, serializeToMarkdown } from "@/doc.ts";
 import type { NoteExportRequest } from "@/host.ts";
 import type { AssociatedFile, Fields, NoteDoc } from "@/model.ts";

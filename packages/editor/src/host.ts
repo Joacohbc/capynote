@@ -203,7 +203,7 @@ export interface NoteHostSystem {
   openCancelled?(): Awaitable<void>;
   /** UI language for host-translated views such as the history panel timestamps. */
   lang?: Language;
-  /** Overrides the suggested default `.capynote` filename; falls back to `t("sin-titulo.capynote")`. */
+  /** Overrides the suggested default `.carpi` filename; falls back to `t("sin-titulo.carpi")`. */
   defaultFilename?: string | ((title: string, translate: Translate) => string);
   /** Rewrites the markdown copied from a selection (for example capy asset paths). */
   exportSelection?(markdown: string, assets: { name?: string; stagedName: string; exportName: string }[]): string;

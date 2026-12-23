@@ -46,7 +46,7 @@
   import { inspectRequest, thresholdRequest } from "@/warnings.ts";
   import { getLang, t as packageT } from "@/i18n.ts";
   import { createShortcuts } from "@/shortcuts.ts";
-  import type { Limits, ThresholdWarning } from "capynote-core-wasm";
+  import type { Limits, ThresholdWarning } from "carpinote-core-wasm";
   import type { AnnotationSession, ConfirmFiles } from "@/annotate/session.ts";
   import type { ImageEdit } from "@/annotate/edits.ts";
   import type { Layer } from "@/annotate/layers.ts";
@@ -213,7 +213,7 @@
   let annotationDirty = false;
   let diagramOpening = false;
 
-  const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.capynote$/i, ""));
+  const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.(carpi|capynote)$/i, ""));
   const historyAvailable = $derived(host?.features?.history === true && Boolean(host?.history) && !readOnly);
   const assetHistoryAvailable = $derived(historyAvailable && Boolean((host.history as NoteHostHistory).readDoc && (host.history as NoteHostHistory).stageAssets));
   const hostActions = $derived(Array.isArray(host?.actions) ? host.actions : []);
@@ -751,7 +751,7 @@
     if (exporting || loading || error || !editorRef) return;
     const doc = editorRef.getExportDoc(title, fileStem || tr("sin-titulo"));
     if (!doc) return;
-    const request = exportRequestOf(doc, `capynote-${crypto.randomUUID()}/`);
+    const request = exportRequestOf(doc, `carpinote-${crypto.randomUUID()}/`);
     if (!request.markdown) return notice(tr("No hay nada que copiar"));
     exporting = true;
     try {
@@ -774,7 +774,7 @@
     if (!serializeToMarkdown(doc).trim()) return notice(tr("No hay nada que exportar"));
     exporting = true;
     try {
-      await work(doc, defaultFilenameFor(doc).replace(/\.capynote$/i, ""));
+      await work(doc, defaultFilenameFor(doc).replace(/\.(carpi|capynote)$/i, ""));
     } catch (cause) {
       notice(tr("No se pudo exportar: {error}", { error: cause instanceof Error ? cause.message : String(cause) }));
     } finally {
@@ -1168,8 +1168,8 @@
       return hook.trim();
     }
     const rawTitle = title.trim() || fileStem || String(doc?.title ?? "").trim();
-    if (rawTitle && rawTitle !== tr("sin-titulo")) return `${slugifyTitle(rawTitle)}.capynote`;
-    return tr("sin-titulo.capynote");
+    if (rawTitle && rawTitle !== tr("sin-titulo")) return `${slugifyTitle(rawTitle)}.carpi`;
+    return tr("sin-titulo.carpi");
   }
 
   function openUrl(url: string): void | Promise<void> | undefined {

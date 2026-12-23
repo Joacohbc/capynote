@@ -1,12 +1,12 @@
 # Web
 
-App estática de capynote: WebHost (`src/lib/`), app Svelte 5 (`src/App.svelte`), PWA y `capynote.html` autocontenido.
+App estática de carpinote: WebHost (`src/lib/`), app Svelte 5 (`src/App.svelte`), PWA y `carpinote.html` autocontenido.
 
 ```bash
-pnpm --filter capynote-web dev      # desarrollo en 127.0.0.1:5173
-pnpm --filter capynote-web build    # genera dist/ (sitio + PWA) y dist/capynote.html
-pnpm --filter capynote-web preview  # sirve dist/ en 127.0.0.1:4173
-pnpm --filter capynote-web test     # requiere el build anterior
+pnpm --filter carpinote-web dev      # desarrollo en 127.0.0.1:5173
+pnpm --filter carpinote-web build    # genera dist/ (sitio + PWA) y dist/carpinote.html
+pnpm --filter carpinote-web preview  # sirve dist/ en 127.0.0.1:4173
+pnpm --filter carpinote-web test     # requiere el build anterior
 ```
 
 - En `http(s)` seguros usa File System Access (`showOpenFilePicker`/`showSaveFilePicker`) y conserva el handle para guardar; si no, `<input type=file>` + descarga con `Blob`.

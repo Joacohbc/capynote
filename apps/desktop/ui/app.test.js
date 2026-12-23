@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flushSync, tick } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { getLang, initCore, setLang, t as editorT } from "capynote-editor";
+import { getLang, initCore, setLang, t as editorT } from "carpinote-editor";
 import { applySystemLang, createDesktopApp } from "@/app.ts";
 import { createDesktopHost, draftTokenFor } from "@/desktopHost.ts";
 
 const rootDir = join(import.meta.dirname, "../../..");
-const fixturesDir = join(rootDir, "crates/capynote-core/tests/fixtures");
-const wasmBytes = readFileSync(join(rootDir, "packages/core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+const fixturesDir = join(rootDir, "crates/carpinote-core/tests/fixtures");
+const wasmBytes = readFileSync(join(rootDir, "packages/core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 const sourceVersion = { mtimeMs: 10, hash: "a".repeat(40) };
 
 const opened = [];
@@ -126,9 +126,9 @@ function makeDesktop({
       case "document_new":
         return { token: "tok-new" };
       case "file_pick_open":
-        return "/notas/elegida.capynote";
+        return "/notas/elegida.carpi";
       case "file_pick_save":
-        return "/notas/guardada.capynote";
+        return "/notas/guardada.carpi";
       case "file_pick_media":
         return [];
       case "history_status":
@@ -192,20 +192,20 @@ describe("desktop UI", () => {
 
   it("opens a note passed on argv through the pending-open command", async () => {
     const { host, invoke, state } = makeDesktop({
-      pending: ["/notas/argv.capynote"],
+      pending: ["/notas/argv.carpi"],
     });
     const { target } = mountApp(host);
     const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
     await waitFor(() => doc.querySelector("p"), "note paragraph");
-    expect(state.openedPath).toBe("/notas/argv.capynote");
-    expect(invoke).toHaveBeenCalledWith("document_open", { path: "/notas/argv.capynote" });
+    expect(state.openedPath).toBe("/notas/argv.carpi");
+    expect(invoke).toHaveBeenCalledWith("document_open", { path: "/notas/argv.carpi" });
     expect(target.querySelector("input.title").value).toBe("Notas de prueba");
     expect(invoke.mock.calls.some(([cmd]) => cmd === "file_pick_open")).toBe(false);
   });
 
   it("saves the editor document with the expected file version", async () => {
     const { host, invoke, state } = makeDesktop({
-      pending: ["/notas/argv.capynote"],
+      pending: ["/notas/argv.carpi"],
     });
     const { target } = mountApp(host);
     const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
@@ -216,7 +216,7 @@ describe("desktop UI", () => {
     await waitFor(() => state.saved, "save command");
     expect(invoke).toHaveBeenCalledWith("document_prepare_save", {
       token: "tok-open",
-      path: "/notas/argv.capynote",
+      path: "/notas/argv.carpi",
       expectedVersion: sourceVersion,
     });
     expect(state.savedBody).toBeInstanceOf(Uint8Array);
@@ -225,7 +225,7 @@ describe("desktop UI", () => {
   });
 
   it("shows the history panel when DesktopHost features.history is true", async () => {
-    const { host, invoke } = makeDesktop({ fixture: "v3-history", pending: ["/notas/historial.capynote"] });
+    const { host, invoke } = makeDesktop({ fixture: "v3-history", pending: ["/notas/historial.carpi"] });
     const { target } = mountApp(host);
     await waitFor(() => target.querySelector(".doc"), "editor mount");
     const historyButton = await waitFor(
@@ -242,7 +242,7 @@ describe("desktop UI", () => {
   it("renders the per-platform codec notice through the editor translator", async () => {
     const { host } = makeDesktop({
       fixture: "v4-media",
-      pending: ["/notas/multimedia.capynote"],
+      pending: ["/notas/multimedia.carpi"],
       codecTable: {
         platform: "linux",
         webview: "WebKitGTK",
@@ -259,7 +259,7 @@ describe("desktop UI", () => {
   });
 
   it("uses Ctrl on Linux for new/open shortcuts and ignores the other modifier", async () => {
-    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target } = mountApp(host);
     await waitFor(() => target.querySelector(".doc"), "editor mount");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", metaKey: true, bubbles: true }));
@@ -272,19 +272,19 @@ describe("desktop UI", () => {
   });
 
   it("uses Meta on macOS for menu actions and shortcuts", async () => {
-    const { host, state } = makeDesktop({ platform: "macos", pending: ["/notas/argv.capynote"] });
+    const { host, state } = makeDesktop({ platform: "macos", pending: ["/notas/argv.carpi"] });
     const { target } = mountApp(host);
     await waitFor(() => target.querySelector(".doc"), "editor mount");
     await waitFor(() => state.handlers.has("menu-action"), "menu listener");
     state.handlers.get("menu-action")({ payload: "new" });
     await waitFor(() => target.querySelector("input.title")?.value === "", "new note from menu");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true }));
-    await waitFor(() => state.openedPath !== "/notas/argv.capynote", "open dialog");
-    expect(state.openedPath).toBe("/notas/elegida.capynote");
+    await waitFor(() => state.openedPath !== "/notas/argv.carpi", "open dialog");
+    expect(state.openedPath).toBe("/notas/elegida.carpi");
   });
 
   it("asks with a red discard confirm before new/open/OS open-file and window close", async () => {
-    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target } = mountApp(host);
     const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
     await waitFor(() => doc.querySelector("p"), "note paragraph");
@@ -310,11 +310,11 @@ describe("desktop UI", () => {
     const dirtyAgain = await waitFor(() => target.querySelector(".doc"), "blank editor");
     dirtyAgain.dispatchEvent(new Event("input", { bubbles: true }));
     await waitFor(() => state.handlers.has("open-file"), "open-file listener");
-    state.handlers.get("open-file")({ payload: "/notas/evento.capynote" });
+    state.handlers.get("open-file")({ payload: "/notas/evento.carpi" });
     const third = await waitFor(() => target.querySelector(".desktop-confirm"), "OS open-file discard dialog");
     third.querySelector("button:not(.danger)").click();
     await settle();
-    expect(state.openedPath).toBe("/notas/argv.capynote");
+    expect(state.openedPath).toBe("/notas/argv.carpi");
 
     const beforeClose = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(beforeClose);
@@ -323,7 +323,7 @@ describe("desktop UI", () => {
   });
 
   it("prompts on Ctrl+O before opening the dialog and discards only when confirmed", async () => {
-    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target } = mountApp(host);
     const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
     await waitFor(() => doc.querySelector("p"), "note paragraph");
@@ -339,11 +339,11 @@ describe("desktop UI", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", ctrlKey: true, bubbles: true }));
     const confirmed = await waitFor(() => target.querySelector(".desktop-confirm"), "second open discard dialog");
     confirmed.querySelector("button.danger").click();
-    await waitFor(() => state.openedPath === "/notas/elegida.capynote", "picked note opened");
+    await waitFor(() => state.openedPath === "/notas/elegida.carpi", "picked note opened");
   });
 
   it("wires drafts to draft_save with a stable token per file path", async () => {
-    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target } = mountApp(host);
     const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
     await waitFor(() => doc.querySelector("p"), "note paragraph");
@@ -355,7 +355,7 @@ describe("desktop UI", () => {
       () => invoke.mock.calls.find(([cmd]) => cmd === "draft_save"),
       "draft_save command",
     );
-    const token = draftTokenFor("/notas/argv.capynote");
+    const token = draftTokenFor("/notas/argv.carpi");
     expect(call[1].token).toBe(token);
     expect(call[1].token).not.toContain(String(process.pid));
     expect(call[1].draft).toContain("Borrador de escritorio");
@@ -369,7 +369,7 @@ describe("desktop UI", () => {
   });
 
   it("syncs set_locale with the UI language when the app starts", async () => {
-    const { host, invoke } = makeDesktop({ lang: "en", pending: ["/notas/argv.capynote"] });
+    const { host, invoke } = makeDesktop({ lang: "en", pending: ["/notas/argv.carpi"] });
     mountApp(host);
     await waitFor(
       () => invoke.mock.calls.some(([cmd]) => cmd === "set_locale"),
@@ -381,7 +381,7 @@ describe("desktop UI", () => {
   it("sends checkpoint asset descriptors without bytes for unchanged assets", async () => {
     const { host, invoke } = makeDesktop({
       fixture: "v3-images",
-      pending: ["/notas/imagenes.capynote"],
+      pending: ["/notas/imagenes.carpi"],
     });
     const { target } = mountApp(host);
     const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
@@ -402,7 +402,7 @@ describe("desktop UI", () => {
     expect(invoke.mock.calls.some(([cmd]) => cmd === "stage_asset")).toBe(false);
   });
   it("clears the pending draft when the user discards changes and reopening shows the file", async () => {
-    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { host, invoke, state } = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target } = mountApp(host);
     const doc = await waitFor(() => target.querySelector(".doc"), "editor mount");
     await waitFor(() => doc.querySelector("p"), "note paragraph");
@@ -410,7 +410,7 @@ describe("desktop UI", () => {
     doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
     document.dispatchEvent(new Event("visibilitychange"));
     await settle();
-    const token = draftTokenFor("/notas/argv.capynote");
+    const token = draftTokenFor("/notas/argv.carpi");
     expect(state.drafts.has(token)).toBe(true);
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", ctrlKey: true, bubbles: true }));
@@ -419,7 +419,7 @@ describe("desktop UI", () => {
     await waitFor(() => !state.drafts.has(token), "draft cleared on discard");
     expect(invoke).toHaveBeenCalledWith("draft_save", { token, draft: null });
     await waitFor(() => state.handlers.has("open-file"), "open-file handler");
-    state.handlers.get("open-file")({ payload: "/notas/argv.capynote" });
+    state.handlers.get("open-file")({ payload: "/notas/argv.carpi" });
     const reopened = await waitFor(() => {
       const paragraph = target.querySelector(".doc p");
       return paragraph?.textContent.includes("Hola desde capynote.") ? paragraph : null;
@@ -441,7 +441,7 @@ describe("desktop UI", () => {
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, shiftKey: true, bubbles: true }));
     await waitFor(() => state.saved, "Save As");
-    expect(state.saved.path).toBe("/notas/guardada.capynote");
+    expect(state.saved.path).toBe("/notas/guardada.carpi");
     await waitFor(() => state.drafts.size === 0, "saved draft cleared");
     await waitFor(
       () => !target.querySelector(".actions-bar")?.textContent.includes("guardando"),
@@ -463,7 +463,7 @@ describe("desktop UI", () => {
   });
 
   it("discards the draft and clears dirty before closing on close-requested", async () => {
-    const dirty = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const dirty = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target } = mountApp(dirty.host);
     const doc = await waitFor(() => target.querySelector(".doc"), "dirty editor");
     await waitFor(() => doc.querySelector("p"), "dirty paragraph");
@@ -471,7 +471,7 @@ describe("desktop UI", () => {
     doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
     document.dispatchEvent(new Event("visibilitychange"));
     await settle();
-    const token = draftTokenFor("/notas/argv.capynote");
+    const token = draftTokenFor("/notas/argv.carpi");
     expect(dirty.state.drafts.has(token)).toBe(true);
     await waitFor(() => dirty.state.handlers.has("close-requested"), "close-requested handler");
     dirty.state.handlers.get("close-requested")({ payload: null });
@@ -492,7 +492,7 @@ describe("desktop UI", () => {
 
   it("shows an available update, installs it and restarts when clean", async () => {
     const { host, invoke } = makeDesktop({
-      pending: ["/notas/argv.capynote"],
+      pending: ["/notas/argv.carpi"],
       updateInfo: {
         enabled: true,
         canInstall: true,
@@ -500,7 +500,7 @@ describe("desktop UI", () => {
         latest: "0.2.0",
         available: true,
         notes: "Novedades",
-        url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+        url: "https://github.com/Joacohbc/carpinote/releases/tag/v0.2.0",
       },
     });
     const { target } = mountApp(host, { updateCheckDelayMs: 0, updateCheckIntervalMs: 60_000 });
@@ -527,7 +527,7 @@ describe("desktop UI", () => {
 
   it("asks before discarding dirty changes when restarting into the installed version", async () => {
     const { host, invoke } = makeDesktop({
-      pending: ["/notas/argv.capynote"],
+      pending: ["/notas/argv.carpi"],
       updateInfo: {
         enabled: true,
         canInstall: true,
@@ -535,7 +535,7 @@ describe("desktop UI", () => {
         latest: "0.2.0",
         available: true,
         notes: "",
-        url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+        url: "https://github.com/Joacohbc/carpinote/releases/tag/v0.2.0",
       },
     });
     const { target } = mountApp(host, { updateCheckDelayMs: 0, updateCheckIntervalMs: 60_000 });
@@ -570,7 +570,7 @@ describe("desktop UI", () => {
 
   it("offers a download link when the platform cannot self-update", async () => {
     const { host, invoke } = makeDesktop({
-      pending: ["/notas/argv.capynote"],
+      pending: ["/notas/argv.carpi"],
       platform: "macos",
       updateInfo: {
         enabled: true,
@@ -579,7 +579,7 @@ describe("desktop UI", () => {
         latest: "0.2.0",
         available: true,
         notes: "",
-        url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+        url: "https://github.com/Joacohbc/carpinote/releases/tag/v0.2.0",
       },
     });
     const { target } = mountApp(host, { updateCheckDelayMs: 0, updateCheckIntervalMs: 60_000 });
@@ -595,13 +595,13 @@ describe("desktop UI", () => {
     download.click();
     await waitFor(() => invoke.mock.calls.some(([cmd]) => cmd === "open_url"), "open_url");
     expect(invoke).toHaveBeenCalledWith("open_url", {
-      url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+      url: "https://github.com/Joacohbc/carpinote/releases/tag/v0.2.0",
     });
   });
 
   it("dismisses the update banner with the close button", async () => {
     const { host } = makeDesktop({
-      pending: ["/notas/argv.capynote"],
+      pending: ["/notas/argv.carpi"],
       updateInfo: {
         enabled: true,
         canInstall: true,
@@ -626,7 +626,7 @@ describe("desktop UI", () => {
   });
 
   it("closes a notice with its button and shows the next one", async () => {
-    const { host } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { host } = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target, app } = mountApp(host);
     await waitFor(() => target.querySelector(".doc"), "editor mount");
     const bar = target.querySelector(".app-notice");
@@ -642,7 +642,7 @@ describe("desktop UI", () => {
   });
 
   it("clears update check timers on dispose", async () => {
-    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target, app } = mountApp(host, { updateCheckDelayMs: 40, updateCheckIntervalMs: 20 });
     await waitFor(() => target.querySelector(".doc"), "editor mount");
     // On a slow computer the first check may already have run; what matters is that none follows.
@@ -654,13 +654,13 @@ describe("desktop UI", () => {
   });
 
   it("guards window close with close-requested and closes directly only when clean or discarded", async () => {
-    const clean = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const clean = makeDesktop({ pending: ["/notas/argv.carpi"] });
     mountApp(clean.host);
     await waitFor(() => clean.state.handlers.has("close-requested"), "clean close handler");
     clean.state.handlers.get("close-requested")({ payload: null });
     await waitFor(() => clean.invoke.mock.calls.some(([cmd]) => cmd === "window_close"), "clean close");
 
-    const dirty = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const dirty = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target } = mountApp(dirty.host);
     const doc = await waitFor(() => target.querySelector(".doc"), "dirty editor");
     await waitFor(() => doc.querySelector("p"), "dirty paragraph");
@@ -684,7 +684,7 @@ describe("desktop preferences", () => {
   afterEach(() => setLang("es"));
 
   it("starts in the stored language, in the editor and in the native menus", async () => {
-    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"], preferences: '{"language":"en"}' });
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.carpi"], preferences: '{"language":"en"}' });
     const { target } = mountApp(host);
     await waitFor(() => target.querySelector('button[title="Save (Ctrl+S)"]'), "English editor");
     expect(getLang()).toBe("en");
@@ -693,7 +693,7 @@ describe("desktop preferences", () => {
 
   it("changes the language of the editor, the menus and the update notice, and stores it", async () => {
     const { host, invoke, state } = makeDesktop({
-      pending: ["/notas/argv.capynote"],
+      pending: ["/notas/argv.carpi"],
       updateInfo: { enabled: true, available: true, latest: "9.0.0", canInstall: true },
     });
     const { target } = mountApp(host, { updateCheckDelayMs: 0 });
@@ -714,7 +714,7 @@ describe("desktop preferences", () => {
   });
 
   it("opens the note with the system language when the preferences cannot be read", async () => {
-    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const original = invoke.getMockImplementation();
     invoke.mockImplementation(async (cmd, ...rest) => {
       if (cmd === "preferences_read") throw new Error("sin permiso");
@@ -725,7 +725,7 @@ describe("desktop preferences", () => {
   });
 
   it("does not run the app shortcuts while the dialog is open", async () => {
-    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"] });
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.carpi"] });
     const { target } = mountApp(host);
     (await waitFor(() => target.querySelector('button[title="Preferencias"]'), "preferences button")).click();
     const dialog = await waitFor(() => target.querySelector('[role="dialog"]'), "dialog");
@@ -739,7 +739,7 @@ describe("desktop shortcuts", () => {
   const press = (key, code, extra = {}) => window.dispatchEvent(new KeyboardEvent("keydown", { key, code, ctrlKey: true, bubbles: true, cancelable: true, ...extra }));
 
   it("opens a note with the remapped combination", async () => {
-    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.capynote"], preferences: '{"shortcuts":{"open":"Mod+Shift+O"}}' });
+    const { host, invoke } = makeDesktop({ pending: ["/notas/argv.carpi"], preferences: '{"shortcuts":{"open":"Mod+Shift+O"}}' });
     const { target } = mountApp(host);
     await waitFor(() => target.querySelector(".doc p"), "editor");
     const picks = () => invoke.mock.calls.filter(([cmd]) => cmd === "file_pick_open").length;
@@ -752,7 +752,7 @@ describe("desktop shortcuts", () => {
   });
 
   it("accepts a function key for an action of the app", async () => {
-    const { host } = makeDesktop({ pending: ["/notas/argv.capynote"], preferences: '{"shortcuts":{"new":"F7"}}' });
+    const { host } = makeDesktop({ pending: ["/notas/argv.carpi"], preferences: '{"shortcuts":{"new":"F7"}}' });
     const { target } = mountApp(host);
     await waitFor(() => target.querySelector(".doc p"), "editor");
     press("F7", "F7", { ctrlKey: false });
@@ -760,7 +760,7 @@ describe("desktop shortcuts", () => {
   });
 
   it("gives the macOS menu the current combinations, now and after a change", async () => {
-    const { host, invoke } = makeDesktop({ platform: "macos", pending: ["/notas/argv.capynote"], preferences: '{"shortcuts":{"new":""}}' });
+    const { host, invoke } = makeDesktop({ platform: "macos", pending: ["/notas/argv.carpi"], preferences: '{"shortcuts":{"new":""}}' });
     const { target } = mountApp(host);
     await waitFor(() => target.querySelector(".doc p"), "editor");
     const last = () => invoke.mock.calls.filter(([cmd]) => cmd === "set_locale").at(-1)[1];
@@ -782,7 +782,7 @@ describe("window title bar", () => {
     p.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const open = async (options = {}) => {
-    const desktop = makeDesktop({ pending: ["/notas/lista.capynote"], ...options });
+    const desktop = makeDesktop({ pending: ["/notas/lista.carpi"], ...options });
     const { target, app } = mountApp(desktop.host);
     await waitFor(() => target.querySelector(".doc p"), "editor");
     return { ...desktop, target, app };

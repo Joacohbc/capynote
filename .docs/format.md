@@ -1,6 +1,6 @@
-# Formato `.capynote`
+# Formato `.carpi`
 
-El formato es un contrato entre capy y capynote: los dos leen y escriben exactamente lo mismo. `crates/capynote-core` implementa el núcleo en memoria; capy (`crates/capy-note/src/archive.rs` y `app/src/notes/doc.js`) es la referencia de paridad de los golden tests.
+El formato es un contrato entre capy y carpinote: los dos leen y escriben exactamente lo mismo. `crates/carpinote-core` implementa el núcleo en memoria; capy (`crates/capy-note/src/archive.rs` y `app/src/notes/doc.js`) es la referencia de paridad de los golden tests.
 
 ## 1. Contenido del zip
 
@@ -15,7 +15,7 @@ El formato es un contrato entre capy y capynote: los dos leen y escriben exactam
 - **Bloques:** `paragraph`, `heading` (`level` 1–6), `bullet`, `numbered` y `check` (con `indent` 0–4; `check` lleva `checked`), `quote`, `codeblock`, `table` (`rows[r][c]` con runs) y `divider`.
 - **Runs:** `{ type: "text", text, bold, italic, underline, strike, code, link, linkChip? }` o el chip `{ type: "chip", id, archivePath, assetName, caption, width, height, sizeBytes, media? }`.
 - **Al abrir** se usa `doc.json`; si falta, se parsea `note.md`.
-- **Al guardar** se descartan las entradas zip desconocidas y los adjuntos no referenciados, igual que capy; el empaquetado escribe solo `note.md`, `doc.json`, `meta.json`, `history.bundle` y los adjuntos usados por el documento (y sus archivos asociados). Esta regla aplica también a una nota abierta por un lector viejo: si una versión no entiende una entrada desconocida o un `assets/*` que ningún chip referencia, no lo conserva al reempaquetar (hay un test de lector viejo en `crates/capynote-core`).
+- **Al guardar** se descartan las entradas zip desconocidas y los adjuntos no referenciados, igual que capy; el empaquetado escribe solo `note.md`, `doc.json`, `meta.json`, `history.bundle` y los adjuntos usados por el documento (y sus archivos asociados). Esta regla aplica también a una nota abierta por un lector viejo: si una versión no entiende una entrada desconocida o un `assets/*` que ningún chip referencia, no lo conserva al reempaquetar (hay un test de lector viejo en `crates/carpinote-core`).
 - **Compresión:** zip + deflate. Se descartó zstd ([architecture.md D7](architecture.md#6-decisiones)).
 
 ## 2. Versiones
@@ -31,7 +31,7 @@ El formato es un contrato entre capy y capynote: los dos leen y escriben exactam
 
 ## 3. Umbrales de aviso
 
-Una nota no tiene límites obligatorios de contenido: puede superar estos valores. Al abrirla o al hacer la acción que cruza un umbral, capynote avisa antes de continuar y deja seguir sin recortar contenido ni archivos; el aviso no se puede silenciar.
+Una nota no tiene límites obligatorios de contenido: puede superar estos valores. Al abrirla o al hacer la acción que cruza un umbral, carpinote avisa antes de continuar y deja seguir sin recortar contenido ni archivos; el aviso no se puede silenciar.
 
 | Umbral | Valor |
 | --- | --- |
@@ -79,21 +79,21 @@ Son la condición para agregar funciones sin perder datos. Todo cambio del forma
 
    **Diagrama Mermaid:** `archivePath` es el SVG, `files` incluye un `.md` con el código en un bloque ```` ```mermaid ```` (`role: "source"`) y el chip lleva `diagram: { "kind": "mermaid", "version": 1, "code": "…" }`. Al editar manda `code`; el SVG y el `.md` se regeneran. En `note.md` el código sale en un bloque ```` ```mermaid ```` después del bloque que contiene la imagen. Quien no conoce ese `kind` o `version` muestra la imagen y conserva todo.
 
-   **Diagrama Excalidraw:** `archivePath` es el SVG, con las fuentes que usa incrustadas y el aspecto elegido: claro sobre fondo blanco (por defecto), oscuro, o sin fondo con trazo oscuro o claro; `files` incluye la escena estándar `.excalidraw` (`role: "source"`) y el chip lleva `diagram: { "kind": "excalidraw", "version": 1 }`. Al editar manda la escena. El aspecto se guarda en su `appState`: `exportBackground` (`false`: sin fondo) y `exportWithDarkMode` (`true`: colores oscuros, ya escritos en el SVG); si faltan, es el claro. capynote 0.1.9 y anteriores no los conocen: al editar el dibujo conservan las figuras, pero lo devuelven al aspecto claro. Un `.excalidraw` importado conserva su nombre. Convertir un diagrama Mermaid mantiene `id` y `caption`, y sustituye el `.md` y `code` por la escena. Con otro `kind` o `version`, sin escena o con una escena ilegible, la imagen se ve, no se puede editar y se conserva todo.
+   **Diagrama Excalidraw:** `archivePath` es el SVG, con las fuentes que usa incrustadas y el aspecto elegido: claro sobre fondo blanco (por defecto), oscuro, o sin fondo con trazo oscuro o claro; `files` incluye la escena estándar `.excalidraw` (`role: "source"`) y el chip lleva `diagram: { "kind": "excalidraw", "version": 1 }`. Al editar manda la escena. El aspecto se guarda en su `appState`: `exportBackground` (`false`: sin fondo) y `exportWithDarkMode` (`true`: colores oscuros, ya escritos en el SVG); si faltan, es el claro. carpinote 0.1.9 y anteriores no los conocen: al editar el dibujo conservan las figuras, pero lo devuelven al aspecto claro. Un `.excalidraw` importado conserva su nombre. Convertir un diagrama Mermaid mantiene `id` y `caption`, y sustituye el `.md` y `code` por la escena. Con otro `kind` o `version`, sin escena o con una escena ilegible, la imagen se ve, no se puede editar y se conserva todo.
    **Chip de URL (excepción):** es un run de texto con `link` y `linkChip: { "icon"?: "<id>" }`, no un chip de imagen. Sin `icon`, el icono sale del dominio; con él, es un sitio de `sites.ts` o un icono genérico de `linkIcons.ts`. Un `icon` desconocido se muestra con el del dominio y se conserva, igual que los demás campos de `linkChip`. La nota sigue en v3: quien no conoce el campo muestra un enlace normal con su título y, si guarda, pierde solo el aspecto de chip. Sin un `link` permitido, `linkChip` se descarta y queda el texto. En `note.md` es `[título](url)`, con los corchetes del título escapados y los paréntesis de la dirección como `%28` y `%29` (D41).
 5. **Los límites no bloquean; los avisos tampoco se pueden silenciar.** Los umbrales de [§3](#3-umbrales-de-aviso) solo avisan antes de continuar y dejan seguir sin recortar nada. Los archivos asociados no cuentan como adjuntos aparte, pero suman al tamaño total. Solo bloquean las comprobaciones de seguridad del dispositivo: rutas inseguras, archivos repetidos, falta de espacio libre o de memoria, cabeceras zip que mienten sobre el tamaño y escribir sobre una versión más nueva.
 
 ## 5. Salida estable
 
-- Con la misma entrada y el mismo reloj, capy y capynote escriben los mismos bytes.
+- Con la misma entrada y el mismo reloj, capy y carpinote escriben los mismos bytes.
 - `meta.updatedAt` y las fechas de las entradas del zip dependen del reloj: los tests golden inyectan un reloj fijo.
 - `note.md` y `doc.json` tienen golden tests de salida completa.
-- En el historial, capynote escribe las fechas de commit en UTC (`+0000`) mientras capy usa la zona horaria local: con el mismo reloj los ids de commit pueden diferir entre ambos, pero cada uno lee correctamente los bundles del otro (la zona horaria se ignora al leer el instante).
+- En el historial, carpinote escribe las fechas de commit en UTC (`+0000`) mientras capy usa la zona horaria local: con el mismo reloj los ids de commit pueden diferir entre ambos, pero cada uno lee correctamente los bundles del otro (la zona horaria se ignora al leer el instante).
 
 ## 6. Historial
 
-- Repo git en memoria con `main` (posición actual) y `refs/capy/tip` (punta, para rehacer). Vive en `crates/capynote-history`, un crate nativo aparte sobre `capynote-core` que usa `gix-object`, `gix-pack`, `gix-hash` y `gix-zlib` (sin crate `gix` ni binario `git`) y no usa disco, reloj, proceso ni APIs del SO. No se compila a `wasm32`.
-- El build web de capynote no tiene historial: `history.bundle` viaja como bytes opacos, se conserva byte a byte al guardar y no se interpreta. El historial git solo existe en los hosts nativos (escritorio y capy).
+- Repo git en memoria con `main` (posición actual) y `refs/capy/tip` (punta, para rehacer). Vive en `crates/carpinote-history`, un crate nativo aparte sobre `carpinote-core` que usa `gix-object`, `gix-pack`, `gix-hash` y `gix-zlib` (sin crate `gix` ni binario `git`) y no usa disco, reloj, proceso ni APIs del SO. No se compila a `wasm32`.
+- El build web de carpinote no tiene historial: `history.bundle` viaja como bytes opacos, se conserva byte a byte al guardar y no se interpreta. El historial git solo existe en los hosts nativos (escritorio y capy).
 - Checkpoint tras 700 ms sin escribir y en cada acción estructural. Si el árbol nuevo es igual al de `main`, no se crea commit. La identidad de autor y committer es `capy notes <notes@capy.local>`, la fecha sale del reloj inyectado en segundos UTC (`+0000`) y la salida es determinista: mismas entradas y mismo reloj → mismos bytes.
 - Mensaje: el mensaje libre del usuario se limpia igual que capy (se filtran los caracteres de control, incluidos los saltos de línea, se toman hasta 80 caracteres, se recorta y si queda vacío es `Edit`); no se interpretan líneas con forma de trailer dentro del mensaje del usuario. Los trailers (`Clave: valor`, por ejemplo `Asset: <chip id>`, con continuación opcional con sangría) solo provienen de entrada estructurada (`checkpoint_with_trailers`, `checkpoint_prepared_with_trailers`, `format_commit_message`/`format_message`) y se guardan como último párrafo del commit; al leer el historial, `status` los parsea del mensaje del commit y `parse_trailers`/`format_trailers` los leen y escriben.
 - El `meta.json` del historial se arma en el core a partir del título exactamente como capy: `serde_json::to_string_pretty(json!({ "version": 3, "title": title }))`, con el orden de claves de `serde_json` (título antes que versión) y sin salto de línea final. Los insumos del fixture `v3-history` producen el árbol `962d5660279a146699e35ca7036513932c00e3bc`.

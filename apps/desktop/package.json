@@ -1,5 +1,5 @@
 {
-  "name": "capynote-desktop",
+  "name": "carpinote-desktop",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
-    "capynote-core-wasm": "workspace:*",
-    "capynote-editor": "workspace:*"
+    "carpinote-core-wasm": "workspace:*",
+    "carpinote-editor": "workspace:*"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.2",

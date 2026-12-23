@@ -91,7 +91,7 @@ fn deep_nesting_source_version_is_v3_and_allocation_bounded() {
     let bytes = deep_zip();
     CURRENT.store(0, Ordering::Relaxed);
     PEAK.store(0, Ordering::Relaxed);
-    let version = capynote_core::source_version(&bytes);
+    let version = carpinote_core::source_version(&bytes);
     let peak = PEAK.load(Ordering::Relaxed);
     assert_eq!(version, 3);
     let threshold = DEPTH / 4 + 64 * 1024;

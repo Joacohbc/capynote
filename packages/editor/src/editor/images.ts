@@ -2,7 +2,7 @@
 // pasted files, and confirm threshold warnings before inserting chips.
 import { fitImageDimensions, isAllowedMediaExt, makeImageChip, mediaOf, sanitizeAssetName } from "@/doc.ts";
 import { chipElement } from "@/dom.ts";
-import type { ThresholdFile, ThresholdWarning } from "capynote-core-wasm";
+import type { ThresholdFile, ThresholdWarning } from "carpinote-core-wasm";
 import type { ConfirmFiles } from "@/annotate/session.ts";
 import type { ChipImage } from "@/model.ts";
 import type { EditorServices, ImageDimensions, StageFileSource, StagedMediaFile } from "@/editor/types.ts";

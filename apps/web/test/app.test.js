@@ -2,7 +2,7 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("capynote-editor", async (importOriginal) => {
+vi.mock("carpinote-editor", async (importOriginal) => {
   const { default: FixtureEditor } = await import("@/testing/FixtureEditor.svelte");
   const { IconButton } = await importOriginal();
   return {
@@ -145,8 +145,8 @@ function unloadEvent() {
 
 describe("web App", () => {
   it("saves with Ctrl+S to the bound handle and with Ctrl+Shift+S picks a new destination", async () => {
-    const oldHandle = makeHandle("nota.capynote");
-    const newHandle = makeHandle("nuevo.capynote");
+    const oldHandle = makeHandle("nota.carpi");
+    const newHandle = makeHandle("nuevo.carpi");
     const pickerCalls = [];
     const env = createEnv({
       showOpenFilePicker: async () => [oldHandle],
@@ -159,7 +159,7 @@ describe("web App", () => {
 
     buttonByText(target, "Abrir nota").click();
     await settle();
-    expect(target.textContent).toContain("nota.capynote");
+    expect(target.textContent).toContain("nota.carpi");
 
     const save = press(env, "s", { ctrlKey: true });
     expect(save.defaultPrevented).toBe(true);
@@ -172,9 +172,9 @@ describe("web App", () => {
     expect(saveAs.defaultPrevented).toBe(true);
     await settle();
     expect(pickerCalls).toHaveLength(1);
-    expect(pickerCalls[0].suggestedName).toBe("nuevo.capynote");
+    expect(pickerCalls[0].suggestedName).toBe("nuevo.carpi");
     expect(newHandle.writes).toHaveLength(1);
-    expect(target.textContent).toContain("nuevo.capynote");
+    expect(target.textContent).toContain("nuevo.carpi");
 
     const saveAgain = press(env, "s", { metaKey: true });
     expect(saveAgain.defaultPrevented).toBe(true);
@@ -185,7 +185,7 @@ describe("web App", () => {
   });
 
   it("lets the topbar destination button pick a file and updates the pill and tooltip", async () => {
-    const handle = makeHandle("nuevo.capynote");
+    const handle = makeHandle("nuevo.carpi");
     const pickerCalls = [];
     const env = createEnv({
       showOpenFilePicker: async () => [],
@@ -206,7 +206,7 @@ describe("web App", () => {
     await settle();
     expect(pickerCalls).toHaveLength(1);
     expect(handle.writes).toHaveLength(1);
-    expect(target.querySelector(".file-pill").textContent.trim()).toBe("nuevo.capynote");
+    expect(target.querySelector(".file-pill").textContent.trim()).toBe("nuevo.carpi");
     expect(target.querySelector(".file-pill").title).toBe("Ctrl+S guarda en este archivo.");
     expect(buttonByText(target, "Guardar como…")).toBeTruthy();
 
@@ -217,7 +217,7 @@ describe("web App", () => {
   });
 
   it("only confirms discarding and blocks beforeunload when the note is dirty", async () => {
-    const handle = makeHandle("nota.capynote");
+    const handle = makeHandle("nota.carpi");
     const env = createEnv({
       showOpenFilePicker: async () => [handle],
       showSaveFilePicker: async () => handle,
@@ -226,7 +226,7 @@ describe("web App", () => {
 
     buttonByText(target, "Abrir nota").click();
     await settle();
-    expect(target.textContent).toContain("nota.capynote");
+    expect(target.textContent).toContain("nota.carpi");
 
     const cleanUnload = unloadEvent();
     env.dispatch("beforeunload", cleanUnload);

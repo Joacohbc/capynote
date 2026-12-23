@@ -1,7 +1,7 @@
 // File System Access API, hidden <input type=file> and Blob download adapters. Browser APIs are
 // injected through `env` so the selection logic is testable without a real DOM.
-import { t } from "capynote-editor";
-import type { PickedFile } from "capynote-editor";
+import { t } from "carpinote-editor";
+import type { PickedFile } from "carpinote-editor";
 import type { FilePickerAcceptType, WebEnv, WebFileHandle } from "@/lib/env.ts";
 import { downloadName } from "@/lib/names.ts";
 
@@ -18,8 +18,8 @@ interface ErrorShape {
 
 export function notePickerTypes(): FilePickerAcceptType[] {
   return [{
-    description: t("Nota capynote"),
-    accept: { "application/zip": [".capynote"] },
+    description: t("Nota carpinote"),
+    accept: { "application/zip": [".carpi", ".capynote"] },
   }];
 }
 
@@ -37,7 +37,7 @@ export async function openWithFsa(env: Required<Pick<WebEnv, "showOpenFilePicker
     const handle = Array.isArray(handles) ? handles[0] : handles;
     if (!handle) return null;
     const file = await handle.getFile();
-    return { path: handle.name || file.name || "nota.capynote", file, handle };
+    return { path: handle.name || file.name || "nota.carpi", file, handle };
   } catch (error) {
     if (isAbort(error)) return null;
     throw error;
@@ -135,13 +135,13 @@ export function openWithInput(env: Required<Pick<WebEnv, "document">>): Promise<
   const doc = env.document;
   const input = doc.createElement("input");
   input.type = "file";
-  input.accept = ".capynote,application/zip";
+  input.accept = ".carpi,.capynote,application/zip";
   input.style.display = "none";
   doc.body.appendChild(input);
   return waitForInput(input, env).then((files) => {
     const file = files?.[0];
     if (!file) return null;
-    return { path: file.name || "nota.capynote", file, handle: null };
+    return { path: file.name || "nota.carpi", file, handle: null };
   });
 }
 

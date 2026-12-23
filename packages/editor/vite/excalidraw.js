@@ -65,7 +65,7 @@ export function excalidrawOffline({ inlineFonts = false } = {}) {
   }
 
   return {
-    name: "capynote-excalidraw-offline",
+    name: "carpinote-excalidraw-offline",
     enforce: "pre",
     configResolved(config) {
       command = config.command;
@@ -74,12 +74,12 @@ export function excalidrawOffline({ inlineFonts = false } = {}) {
       counts = { fallbackPush: 0, fallbackUrl: 0, workerBranch: 0, embeddables: 0, fonts: 0, cssFonts: 0 };
     },
     resolveId(id, importer) {
-      if (id === "@excalidraw/mermaid-to-excalidraw" && EXCALIDRAW.test(cleanId(importer ?? ""))) return "\0capynote-no-mermaid";
+      if (id === "@excalidraw/mermaid-to-excalidraw" && EXCALIDRAW.test(cleanId(importer ?? ""))) return "\0carpinote-no-mermaid";
       if (id === "@excalidraw/excalidraw/index.css") return EXCALIDRAW_CSS;
       return null;
     },
     load(id) {
-      if (id === "\0capynote-no-mermaid") return NO_MERMAID;
+      if (id === "\0carpinote-no-mermaid") return NO_MERMAID;
       const normalized = cleanId(id);
       if (SUBSET_SHARED.test(normalized)) return SUBSET_SHARED_CODE;
       if (SUBSET_WORKER.test(normalized)) return SUBSET_WORKER_CODE;

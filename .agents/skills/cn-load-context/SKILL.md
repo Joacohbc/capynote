@@ -1,6 +1,6 @@
 ---
 name: cn-load-context
-description: Read the capynote documentation that governs the code you are about to touch, and only that. Maps an area (core zip/limits/compatibility, history, WASM bindings, editor model, NoteHost and hosts, attachments, security, performance) to the .docs/ sections, glossary terms, open roadmap decisions and action skills that apply. Use before planning or editing code, and from code-reviewer/doc-editor to find which docs a diff can make stale.
+description: Read the carpinote documentation that governs the code you are about to touch, and only that. Maps an area (core zip/limits/compatibility, history, WASM bindings, editor model, NoteHost and hosts, attachments, security, performance) to the .docs/ sections, glossary terms, open roadmap decisions and action skills that apply. Use before planning or editing code, and from code-reviewer/doc-editor to find which docs a diff can make stale.
 ---
 
 # Load the context for a change
@@ -20,9 +20,9 @@ Goal: before writing code, know the format rules, architectural boundaries and o
 
 | Area | Read |
 | --- | --- |
-| Zip, `doc.json`, `meta.json`, versions, limits (`crates/capynote-core`) | `.docs/format.md` §1–§5, `.docs/architecture.md` D2, D5, D7; skill `cn-change-format`; agent `format-auditor` |
+| Zip, `doc.json`, `meta.json`, versions, limits (`crates/carpinote-core`) | `.docs/format.md` §1–§5, `.docs/architecture.md` D2, D5, D7; skill `cn-change-format`; agent `format-auditor` |
 | History, checkpoints, bundles, trailers | `.docs/format.md` §6, `.docs/architecture.md` D6, roadmap S2/N3; skill `cn-change-format` |
-| WASM bindings (`crates/capynote-wasm`, `packages/core-wasm`) | `.docs/architecture.md` §2, §5, D3, D13; `.docs/code-conventions.md` §1–§2 |
+| WASM bindings (`crates/carpinote-wasm`, `packages/core-wasm`) | `.docs/architecture.md` §2, §5, D3, D13; `.docs/code-conventions.md` §1–§2 |
 | Editor model, markdown, DOM, paste, undo (`packages/editor`) | `.docs/architecture.md` §4, D2; `.docs/code-conventions.md` §3; `.docs/format.md` §5 |
 | `NoteHost`, web/desktop/capy hosts (`apps/*`) | `.docs/architecture.md` §3, D4, D8; skill `cn-add-host-capability` |
 | New attachment kinds (annotations, Excalidraw, Mermaid) | `.docs/format.md` §4, `.docs/architecture.md` D5, D10, roadmap N2/N4/N5; skill `cn-add-chip-kind` |

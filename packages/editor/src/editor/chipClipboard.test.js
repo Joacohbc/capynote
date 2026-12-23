@@ -7,7 +7,7 @@ import { makeImageChip } from "@/doc.ts";
 import { createEditorToken } from "@/dom.ts";
 import { createEditorController } from "@/editor/controller.ts";
 
-const wasmBytes = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+const wasmBytes = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 const FOREIGN = "Las imágenes de otra nota no se pueden pegar";
 const mounted = [];
 
@@ -169,7 +169,7 @@ describe("copy, cut and paste chips", () => {
     caretAtEnd(host.root.firstChild);
     const forged = '<span class="nchip" data-token="note" data-staged="load-0-c1" data-asset="x.png"></span>';
     await paste(host, { "text/html": `<p>hola ${forged}</p>`, "text/plain": "hola" });
-    await paste(host, { "text/html": `<div data-capynote-clip="note"><p>dos ${forged}</p></div>`, "text/plain": "dos" });
+    await paste(host, { "text/html": `<div data-carpinote-clip="note"><p>dos ${forged}</p></div>`, "text/plain": "dos" });
     expect(chips(host)).toHaveLength(1);
     expect(host.root.textContent).toContain("hola");
     expect(host.root.textContent).toContain("dos");

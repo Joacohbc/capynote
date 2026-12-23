@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_NOTE_NAME, downloadName, extensionFromMime, stagedNameFor } from "@/lib/names.ts";
 
 describe("download and staging names", () => {
-  it("keeps a single safe basename and forces the .capynote extension", () => {
-    expect(downloadName("notas/mi nota.capynote")).toBe("mi nota.capynote");
-    expect(downloadName("C:\\notas\\mi nota")).toBe("mi nota.capynote");
-    expect(downloadName("mi:nota?*")).toBe("mi-nota--.capynote");
+  it("keeps a single safe basename and forces the .carpi extension", () => {
+    expect(downloadName("notas/mi nota.carpi")).toBe("mi nota.carpi");
+    expect(downloadName("C:\\notas\\mi nota")).toBe("mi nota.carpi");
+    expect(downloadName("mi:nota?*")).toBe("mi-nota--.carpi");
     expect(downloadName("")).toBe(DEFAULT_NOTE_NAME);
     expect(downloadName("...")).toBe(DEFAULT_NOTE_NAME);
-    expect(downloadName("MAYUS.CAPYNOTE")).toBe("MAYUS.CAPYNOTE");
+    expect(downloadName("MAYUS.CARPI")).toBe("MAYUS.CARPI");
   });
 
   it("builds opaque staging names without path separators", () => {
@@ -21,4 +21,9 @@ describe("download and staging names", () => {
     expect(extensionFromMime("image/png")).toBe("png");
     expect(extensionFromMime("image/webp")).toBe("webp");
   });
+});
+
+it("keeps the extension of the notes made by capynote", () => {
+  expect(downloadName("vieja.capynote")).toBe("vieja.capynote");
+  expect(downloadName("nueva")).toBe("nueva.carpi");
 });

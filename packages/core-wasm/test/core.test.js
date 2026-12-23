@@ -5,8 +5,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { assetBytes, bundleBytes, exportZip, init, inspect, limits, open, pack, sourceVersion, thresholdWarnings } from "../index.ts";
 
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const fixturesDir = resolve(packageDir, "../../crates/capynote-core/tests/fixtures");
-const wasmBytes = readFileSync(join(packageDir, "pkg/capynote_core_wasm_bg.wasm"));
+const fixturesDir = resolve(packageDir, "../../crates/carpinote-core/tests/fixtures");
+const wasmBytes = readFileSync(join(packageDir, "pkg/carpinote_core_wasm_bg.wasm"));
 
 const CASES = ["v3-text", "v3-images", "v4-media", "v4-associated", "v3-history"];
 

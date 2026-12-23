@@ -6,11 +6,12 @@ use crate::atomic::FileVersion;
 use crate::codecs::{self, CodecTable};
 use crate::export::{ExportRequest, ExportedNote};
 use crate::locale::{self, Locale};
+use crate::resources::{is_note_extension, NOTE_EXTENSIONS};
 use crate::state::{
     AppState, CheckpointAssetInput, CheckpointInput, CloseGuard, JumpedDocument, NewDocument,
     OpenedDocument, PreparedSave, SavedDocument, StagedAsset, StagedAssetRef,
 };
-use capynote_history::{Status, Trailer};
+use carpinote_history::{Status, Trailer};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -112,7 +113,7 @@ pub async fn file_pick_open(
     let (sender, receiver) = std::sync::mpsc::channel();
     app.dialog()
         .file()
-        .add_filter(labels.open_filter(), &["capynote"])
+        .add_filter(labels.open_filter(), &NOTE_EXTENSIONS)
         .pick_file(move |file| {
             let _ = sender.send(file);
         });
@@ -141,7 +142,7 @@ pub async fn file_pick_save(
     let mut builder = app
         .dialog()
         .file()
-        .add_filter(labels.open_filter(), &["capynote"]);
+        .add_filter(labels.open_filter(), &NOTE_EXTENSIONS[..1]);
     if let Some(name) = suggested_name.filter(|name| !name.trim().is_empty()) {
         builder = builder.set_file_name(name);
     }
@@ -174,9 +175,9 @@ pub async fn file_pick_media(
     let state = state.inner().clone();
     let labels = command_locale(locale);
     let mut media = Vec::new();
-    media.extend(capynote_core::IMAGE_EXTS);
-    media.extend(capynote_core::VIDEO_EXTS);
-    media.extend(capynote_core::AUDIO_EXTS);
+    media.extend(carpinote_core::IMAGE_EXTS);
+    media.extend(carpinote_core::VIDEO_EXTS);
+    media.extend(carpinote_core::AUDIO_EXTS);
     media.push("excalidraw");
     let (sender, receiver) = std::sync::mpsc::channel();
     if multiple.unwrap_or(true) {
@@ -716,7 +717,7 @@ pub fn window_state(window: tauri::WebviewWindow) -> Result<WindowState, String>
     })
 }
 
-/// Resolves the path of a `.capynote` file passed on the command line (file association).
+/// Resolves the path of a `.carpi` file passed on the command line (file association).
 pub fn initial_open_paths(args: impl Iterator<Item = String>) -> Vec<String> {
     let mut paths = Vec::new();
     for arg in args {
@@ -724,10 +725,7 @@ pub fn initial_open_paths(args: impl Iterator<Item = String>) -> Vec<String> {
             continue;
         }
         let path = std::path::Path::new(&arg);
-        let is_note = path
-            .extension()
-            .map(|extension| extension.to_string_lossy().eq_ignore_ascii_case("capynote"))
-            .unwrap_or(false);
+        let is_note = path.extension().is_some_and(is_note_extension);
         if !is_note {
             continue;
         }
@@ -804,18 +802,18 @@ mod tests {
     }
 
     #[test]
-    fn argv_picks_only_capynote_note_paths() {
+    fn argv_picks_only_carpinote_note_paths() {
         let args = vec![
             "--flag".to_string(),
-            "nota.capynote".to_string(),
+            "nota.carpi".to_string(),
             "imagen.png".to_string(),
-            "OTRA.CAPYNOTE".to_string(),
+            "OTRA.CARPI".to_string(),
             "--otra".to_string(),
         ];
         let paths = initial_open_paths(args.into_iter());
         assert_eq!(paths.len(), 2);
-        assert!(paths[0].ends_with("nota.capynote"));
+        assert!(paths[0].ends_with("nota.carpi"));
         assert!(std::path::Path::new(&paths[0]).is_absolute());
-        assert!(paths[1].ends_with("OTRA.CAPYNOTE"));
+        assert!(paths[1].ends_with("OTRA.CARPI"));
     }
 }

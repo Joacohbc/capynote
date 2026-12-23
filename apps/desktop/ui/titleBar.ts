@@ -1,8 +1,8 @@
 // Custom desktop title bar: note name, unsaved marker and window controls.
 
 import { mount, unmount } from "svelte";
-import { Icon } from "capynote-editor";
-import type { Translate } from "capynote-editor";
+import { Icon } from "carpinote-editor";
+import type { Translate } from "carpinote-editor";
 import type { Platform, WindowState } from "@/commands.ts";
 
 export interface TitleBarControls {

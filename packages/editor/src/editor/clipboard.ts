@@ -16,12 +16,12 @@ import { caretBlock, topOf } from "@/editor/selection.ts";
 import { mermaidCandidate } from "@/mermaid/source.ts";
 import { addressTarget, linkAddresses, pastedLinkRun } from "@/pasteLinks.ts";
 import type { ClipboardImage } from "@/host.ts";
-import type { ThresholdFile, ThresholdWarning } from "capynote-core-wasm";
+import type { ThresholdFile, ThresholdWarning } from "carpinote-core-wasm";
 import type { Block, RunInput, TableBlock, TextBlock } from "@/model.ts";
 import type { EditorServices } from "@/editor/types.ts";
 
 // Marks our own copied HTML; its value is the token of the editor it came from.
-const CLIP_ATTRIBUTE = "data-capynote-clip";
+const CLIP_ATTRIBUTE = "data-carpinote-clip";
 const PASTE_COLLAPSE_LINES = 8;
 const PASTE_COLLAPSE_CHARS = 1200;
 
@@ -203,7 +203,7 @@ export function createClipboardTools({
     return blocksFromDom(inertBody(html), { token, foreign: true });
   }
 
-  /** Blocks copied from a capynote editor, or null for any other HTML. */
+  /** Blocks copied from a carpinote editor, or null for any other HTML. */
   function copiedBlocks(html: string): { blocks: Block[]; lostChips: boolean } | null {
     const clip = html ? inertBody(html).querySelector(`[${CLIP_ATTRIBUTE}]`) : null;
     if (!clip) return null;

@@ -370,7 +370,7 @@ fn merged_meta_keeps_newer_version_unknown_fields_and_pretty_format() {
 }
 
 #[test]
-fn json_header_and_version_parsing_follow_capynote_rules() {
+fn json_header_and_version_parsing_follow_carpinote_rules() {
     let header =
         archive::JsonHeader::parse(r#"{"version":5,"version":3,"title":"A","title":"B"}"#).unwrap();
     assert!(header.version > MAX_DOC_VERSION);

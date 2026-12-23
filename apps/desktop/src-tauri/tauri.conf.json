@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "capynote",
+  "productName": "carpinote",
   "version": "0.1.0",
-  "identifier": "dev.capynote.desktop",
+  "identifier": "dev.carpinote.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "capynote",
+        "title": "carpinote",
         "width": 1200,
         "height": 800,
         "minWidth": 640,
@@ -40,14 +40,15 @@
     "fileAssociations": [
       {
         "ext": [
+          "carpi",
           "capynote"
         ],
-        "name": "Nota de capynote",
-        "description": "Nota de capynote",
+        "name": "Nota de carpinote",
+        "description": "Nota de carpinote",
         "role": "Editor",
-        "mimeType": "application/x-capynote",
+        "mimeType": "application/x-carpinote",
         "exportedType": {
-          "identifier": "dev.capynote.note",
+          "identifier": "dev.carpinote.note",
           "conformsTo": [
             "public.data"
           ]

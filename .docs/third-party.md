@@ -4,11 +4,11 @@ Inventario de código, dependencias y recursos que vienen de otros proyectos: de
 
 ## 1. Código que viene de capy
 
-capy es el proyecto del mismo autor y la implementación de referencia del formato y del editor. capy no tiene archivo `LICENSE`; el mismo autor relicencia en capynote el código que se trae de ahí bajo MIT, la licencia de este repo (`LICENSE`). Todo lo copiado de capy es compatible con MIT (MIT-compatible) por esa relicencia y se registra aquí en el mismo cambio.
+capy es el proyecto del mismo autor y la implementación de referencia del formato y del editor. capy no tiene archivo `LICENSE`; el mismo autor relicencia en carpinote el código que se trae de ahí bajo MIT, la licencia de este repo (`LICENSE`). Todo lo copiado de capy es compatible con MIT (MIT-compatible) por esa relicencia y se registra aquí en el mismo cambio.
 
-| Origen en capy | Destino en capynote | Cuándo | Licencia |
+| Origen en capy | Destino en carpinote | Cuándo | Licencia |
 | --- | --- | --- | --- |
-| `crates/capy-note` (`archive.rs`, `history.rs`, `lib.rs`) | `crates/capynote-core` (archivo y límites) y `crates/capynote-history` (semántica del historial, commit, meta y trailers) | S1 y S2 | MIT (relicenciado por el mismo autor) |
+| `crates/capy-note` (`archive.rs`, `history.rs`, `lib.rs`) | `crates/carpinote-core` (archivo y límites) y `crates/carpinote-history` (semántica del historial, commit, meta y trailers) | S1 y S2 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/doc.js` (commit `17da574`) | `packages/editor/src/doc.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/dom.js` (commit `17da574`) | `packages/editor/src/dom.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/editing.js` (commit `17da574`) | `packages/editor/src/editing.ts` | S4 | MIT (relicenciado por el mismo autor) |
@@ -20,11 +20,11 @@ capy es el proyecto del mismo autor y la implementación de referencia del forma
 | `app/src/lib/Icon.svelte` (geometría Lucide-style de los íconos usados) | `packages/editor/src/Icon.svelte` e `icons.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/theme.css` (tokens de color, tipografía y forma) | `packages/editor/src/theme.css` con prefijo `--cn-*` | S4 | MIT (relicenciado por el mismo autor) |
 
-Desde el PR #22 de capy (2026-12-21) capy consume `crates/capynote-core`, `crates/capynote-history` y `packages/editor` de este repo por ruta relativa a un checkout hermano, con la revisión fijada por SHA en su `.capynote-rev`; el editor duplicado de `app/src/notes` se eliminó y los bugs se arreglan solo en `packages/editor`.
+Desde el PR #22 de capy (2026-12-21) capy consume el core, el historial y `packages/editor` de este repo (en la revisión que fija se llaman `capynote-*`) por ruta relativa a un checkout hermano, con la revisión fijada por SHA en su `.capynote-rev`; el editor duplicado de `app/src/notes` se eliminó y los bugs se arreglan solo en `packages/editor`.
 
 ## 1.1 Dependencias agregadas en S4 y S5
 
-S4 no agrega dependencias externas: `packages/editor` depende del paquete del workspace `capynote-core-wasm` y usa las versiones de Svelte, Vite, Vitest y happy-dom ya registradas en §2. S5 tampoco agrega dependencias externas: `apps/web` usa esos mismos paquetes y los del workspace `capynote-editor` y `capynote-core-wasm`; el service worker, el manifiesto y los iconos son propios.
+S4 no agrega dependencias externas: `packages/editor` depende del paquete del workspace `carpinote-core-wasm` y usa las versiones de Svelte, Vite, Vitest y happy-dom ya registradas en §2. S5 tampoco agrega dependencias externas: `apps/web` usa esos mismos paquetes y los del workspace `carpinote-editor` y `carpinote-core-wasm`; el service worker, el manifiesto y los iconos son propios.
 
 Los iconos de `packages/editor/src/icons/*.svg` son las figuras sin cambios de `lucide-static` 1.96.0, con el grosor de trazo de la app (licencia ISC en `icons/LICENSE`, © Lucide Contributors; algunos derivan de Feather, MIT, © Cole Bemis). El paquete no es una dependencia: solo se usó para extraerlos. Son propios: `restore`, `pixelate`, `number`, `rowAdd`, `rowRemove`, `columnAdd` y `columnRemove`.
 
@@ -101,7 +101,7 @@ Comparación de los dos conversores, probada el 2026-12-22 con Excalidraw 0.18.1
 
 ## 2. Dependencias agregadas en S0
 
-Versiones fijadas en `packages/editor/package.json` y `pnpm-lock.yaml`. Rust no agrega dependencias externas en S0 (`capynote-core` y `capynote-wasm` solo dependen entre sí).
+Versiones fijadas en `packages/editor/package.json` y `pnpm-lock.yaml`. Rust no agrega dependencias externas en S0 (`carpinote-core` y `carpinote-wasm` solo dependen entre sí).
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |
@@ -113,17 +113,17 @@ Versiones fijadas en `packages/editor/package.json` y `pnpm-lock.yaml`. Rust no 
 
 ## 3. Dependencias agregadas en S1
 
-Versiones resueltas en `Cargo.lock`. `capynote-core` solo usa `zip` con la función `deflate` (`default-features = false`) y `serde_json` con `raw_value`; todas compilan para `wasm32-unknown-unknown`.
+Versiones resueltas en `Cargo.lock`. `carpinote-core` solo usa `zip` con la función `deflate` (`default-features = false`) y `serde_json` con `raw_value`; todas compilan para `wasm32-unknown-unknown`.
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | Derivar `Serialize`/`Deserialize` de las estructuras del core |
 | `serde_json` | 1.0.157 | MIT OR Apache-2.0 | Leer y escribir `doc.json`, `meta.json` y los umbrales; `RawValue` conserva `meta.json` |
-| `zip` | 2.6.1 (rango 2.4, solo `deflate`) | MIT | Leer y escribir el zip `.capynote` en memoria |
+| `zip` | 2.6.1 (rango 2.4, solo `deflate`) | MIT | Leer y escribir el zip `.carpi` en memoria |
 
 ### Transitivas del core
 
-Inventario obtenido con `cargo tree -p capynote-core -e normal` (nativo y `wasm32-unknown-unknown`) y licencias de `cargo metadata --format-version 1 --locked`. Las versiones son las de `Cargo.lock`. `arbitrary`, `derive_arbitrary` y `crossbeam-utils` quedan en el lock como dependencias opcionales de `zip` que no se activan con `deflate`.
+Inventario obtenido con `cargo tree -p carpinote-core -e normal` (nativo y `wasm32-unknown-unknown`) y licencias de `cargo metadata --format-version 1 --locked`. Las versiones son las de `Cargo.lock`. `arbitrary`, `derive_arbitrary` y `crossbeam-utils` quedan en el lock como dependencias opcionales de `zip` que no se activan con `deflate`.
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |
@@ -154,7 +154,7 @@ Inventario obtenido con `cargo tree -p capynote-core -e normal` (nativo y `wasm3
 
 ## 4. Dependencias agregadas en S2
 
-Versiones resueltas en `Cargo.lock`. El crate nativo `capynote-history` agrega solo crates de gitoxide, fijados a versiones exactas, con `default-features = false` y la feature `sha1` en `gix-hash` y `gix-pack` (sin crate `gix` ni CLI `git`); no se compilan en `wasm32` ni entran en el build web. `gix-pack` no activa `streaming-input`, `generate` ni `wasm`. El MSRV efectivo es Rust 1.95 (lo fijan `gix-hash`, `gix-object`, `gix-pack`, `gix-parallel`, `lock_api 0.5`, `parking_lot 0.13` y `faster-hex`); el toolchain del contenedor lo cumple.
+Versiones resueltas en `Cargo.lock`. El crate nativo `carpinote-history` agrega solo crates de gitoxide, fijados a versiones exactas, con `default-features = false` y la feature `sha1` en `gix-hash` y `gix-pack` (sin crate `gix` ni CLI `git`); no se compilan en `wasm32` ni entran en el build web. `gix-pack` no activa `streaming-input`, `generate` ni `wasm`. El MSRV efectivo es Rust 1.95 (lo fijan `gix-hash`, `gix-object`, `gix-pack`, `gix-parallel`, `lock_api 0.5`, `parking_lot 0.13` y `faster-hex`); el toolchain del contenedor lo cumple.
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |
@@ -163,9 +163,9 @@ Versiones resueltas en `Cargo.lock`. El crate nativo `capynote-history` agrega s
 | `gix-pack` | 0.78.0 | MIT OR Apache-2.0 | Lectura de pack v2: `data::File`, `decode_entry`, cabeceras de entrada (`sha1`) |
 | `gix-zlib` | 0.4.1 | MIT OR Apache-2.0 | Deflate e inflate en streaming sobre `zlib-rs` |
 
-### Transitivas de `capynote-history`
+### Transitivas de `carpinote-history`
 
-Inventario obtenido con `cargo tree -p capynote-history -e normal,build` y licencias de `cargo metadata --format-version 1 --locked`. Las versiones son las de `Cargo.lock`; las compartidas con S1 (`serde*`, `itoa`, `memchr`, `zmij`, `flate2`, `miniz_oxide`, `adler2`, `simd-adler32`, `zopfli`, `bumpalo`, `log`, `crc32fast`, `cfg-if`, `indexmap`, `equivalent`, `hashbrown`, `proc-macro2`, `quote`, `syn` y `unicode-ident`) ya figuran en §3.
+Inventario obtenido con `cargo tree -p carpinote-history -e normal,build` y licencias de `cargo metadata --format-version 1 --locked`. Las versiones son las de `Cargo.lock`; las compartidas con S1 (`serde*`, `itoa`, `memchr`, `zmij`, `flate2`, `miniz_oxide`, `adler2`, `simd-adler32`, `zopfli`, `bumpalo`, `log`, `crc32fast`, `cfg-if`, `indexmap`, `equivalent`, `hashbrown`, `proc-macro2`, `quote`, `syn` y `unicode-ident`) ya figuran en §3.
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |
@@ -207,7 +207,7 @@ Inventario obtenido con `cargo tree -p capynote-history -e normal,build` y licen
 
 ## 5. Dependencias agregadas en S3
 
-Versiones resueltas en `Cargo.lock`. `capynote-wasm` agrega `wasm-bindgen`, `js-sys`, `serde` y `serde_json` (estos dos últimos ya estaban en S1) y usa `zip` como dependencia de desarrollo para los tests del glue; `capynote-core` no cambia en S3. `wasm-bindgen-cli` y `wasm-opt` se usan solo al compilar dentro del devcontainer y no se distribuyen.
+Versiones resueltas en `Cargo.lock`. `carpinote-wasm` agrega `wasm-bindgen`, `js-sys`, `serde` y `serde_json` (estos dos últimos ya estaban en S1) y usa `zip` como dependencia de desarrollo para los tests del glue; `carpinote-core` no cambia en S3. `wasm-bindgen-cli` y `wasm-opt` se usan solo al compilar dentro del devcontainer y no se distribuyen.
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |
@@ -216,7 +216,7 @@ Versiones resueltas en `Cargo.lock`. `capynote-wasm` agrega `wasm-bindgen`, `js-
 
 ### Transitivas de las bindings WASM
 
-Inventario obtenido con `cargo tree -p capynote-wasm --target wasm32-unknown-unknown -e normal,build` y licencias de `cargo metadata --format-version 1 --locked`. Las versiones son las de `Cargo.lock`.
+Inventario obtenido con `cargo tree -p carpinote-wasm --target wasm32-unknown-unknown -e normal,build` y licencias de `cargo metadata --format-version 1 --locked`. Las versiones son las de `Cargo.lock`.
 
 | Dependencia | Versión | Licencia | Para qué |
 | --- | --- | --- | --- |
@@ -245,7 +245,7 @@ Versiones resueltas en `Cargo.lock` y `pnpm-lock.yaml`. `apps/desktop/src-tauri`
 | --- | --- | --- | --- |
 | `tauri` | 2.13.0 | Apache-2.0 OR MIT | App de escritorio y puente IPC con la webview; feature `image-png` para decodificar PNG del portapapeles |
 | `tauri-build` | 2.8.0 | Apache-2.0 OR MIT | Script de compilación `build.rs` y `tauri::generate_context!` |
-| `tauri-plugin-dialog` | 2.9.0 | Apache-2.0 OR MIT | Diálogos nativos de abrir y guardar `.capynote` desde Rust |
+| `tauri-plugin-dialog` | 2.9.0 | Apache-2.0 OR MIT | Diálogos nativos de abrir y guardar `.carpi` desde Rust |
 | `tauri-plugin-clipboard-manager` | 2.5.0 | Apache-2.0 OR MIT | `write_image` y `read_image` del portapapeles para copiar y pegar imágenes (N1) y `read_text` para leer texto plano al pegar sin formato |
 | `dirs` | 7.0.0 | MIT OR Apache-2.0 | Carpeta de datos por sistema operativo (`AppData`, `Application Support`, XDG) para staging y borradores |
 | `fs4` | 1.1.1 | MIT OR Apache-2.0 | Espacio total y disponible del disco (`statvfs` en Unix, `GetDiskFreeSpaceExW` en Windows) |
@@ -256,10 +256,10 @@ Versiones resueltas en `Cargo.lock` y `pnpm-lock.yaml`. `apps/desktop/src-tauri`
 | `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | `invoke` y `listen` que usa `apps/desktop/ui/desktopHost.ts` |
 | `@tauri-apps/cli` | 2.13.1 | Apache-2.0 OR MIT | Comando `pnpm tauri build` y empaquetado de escritorio; sus binarios opcionales por plataforma comparten licencia |
 | `vitest` | 5.1.2 | MIT | Ya figura en S0; corre los tests de `DesktopHost` y de la UI |
-| `capynote-editor` | workspace | MIT | Paquete local del editor que monta la UI de escritorio (sin dependencia externa nueva) |
-| `capynote-core-wasm` | workspace | MIT | Paquete local del WASM del formato (sin dependencia externa nueva) |
+| `carpinote-editor` | workspace | MIT | Paquete local del editor que monta la UI de escritorio (sin dependencia externa nueva) |
+| `carpinote-core-wasm` | workspace | MIT | Paquete local del WASM del formato (sin dependencia externa nueva) |
 | `svelte`, `@sveltejs/vite-plugin-svelte`, `vite`, `happy-dom` | 5.59.2 / 7.3.2 / 8.4.0 / 15.11.7 | MIT | Versiones ya registradas en §2 que usa el build y los tests de `apps/desktop` |
-| `zip` (desarrollo) | 2.6.1 | MIT | Escribir notas con versión futura en tests de escritura atómica del crate de escritorio; ya figura para `capynote-core` en §3 |
+| `zip` (desarrollo) | 2.6.1 | MIT | Escribir notas con versión futura en tests de escritura atómica del crate de escritorio; ya figura para `carpinote-core` en §3 |
 
 ### Transitivas principales del escritorio
 

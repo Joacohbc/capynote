@@ -1,7 +1,7 @@
-// Document model of a .capynote (.docs/format.md): doc.json v3/v4 and note.md.
+// Document model of a .carpi (.docs/format.md): doc.json v3/v4 and note.md.
 // Unknown block fields survive (kept in `extra`) so newer readers never lose data.
 // Thresholds and extension lists come from the core through `limits()`; nothing is copied here.
-import type { Limits, ThresholdSnapshot } from "capynote-core-wasm";
+import type { Limits, ThresholdSnapshot } from "carpinote-core-wasm";
 import { limits as coreLimits, thresholdWarnings as coreThresholdWarnings } from "@/core.ts";
 import { fencedMermaid, mermaidCode } from "@/mermaid/source.ts";
 import type {

@@ -3,7 +3,7 @@
 //! S2 adds checkpoint and restore functions beside this pass-through.
 
 use crate::glue::{ensure_archive_budget, Ceilings};
-use capynote_core::bundle_bytes;
+use carpinote_core::bundle_bytes;
 
 pub fn bundle_at(bytes: &[u8], entry_index: u32, ceilings: Ceilings) -> Result<Vec<u8>, String> {
     ensure_archive_budget(bytes, ceilings)?;

@@ -5,9 +5,9 @@ import { fileURLToPath } from "node:url";
 import { THRESHOLDS, reportMetric } from "./thresholds.mjs";
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const wasmPath = join(rootDir, "packages/core-wasm/pkg/capynote_core_wasm_bg.wasm");
+const wasmPath = join(rootDir, "packages/core-wasm/pkg/carpinote_core_wasm_bg.wasm");
 if (!existsSync(wasmPath)) {
-  console.error("missing packages/core-wasm/pkg/capynote_core_wasm_bg.wasm; run pnpm --filter capynote-core-wasm build first");
+  console.error("missing packages/core-wasm/pkg/carpinote_core_wasm_bg.wasm; run pnpm --filter carpinote-core-wasm build first");
   process.exit(1);
 }
 

@@ -16,7 +16,7 @@
 
   export function save() {
     return host.bytes.saveFile({
-      path: host.getCurrentFile().path ?? "nota.capynote",
+      path: host.getCurrentFile().path ?? "nota.carpi",
       bytes: nextBytes(),
     });
   }
@@ -24,7 +24,7 @@
   export function saveAs() {
     return host.bytes.saveFile({
       bytes: nextBytes(),
-      suggestedName: "nuevo.capynote",
+      suggestedName: "nuevo.carpi",
     });
   }
 </script>

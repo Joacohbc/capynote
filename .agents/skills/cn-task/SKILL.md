@@ -1,6 +1,6 @@
 ---
 name: cn-task
-description: Work a capynote task end to end in four phases - plan (read-only context, acceptance criteria, tests first, format rules, Dn decisions), approve (branch, implement, green tests via test-runner), review (code-reviewer + format/security/perf subagents in clean context, fix blockers/majors, re-verify), and finish (doc-editor, roadmap pruning, systemic retrospective, atomic commits and PR).
+description: Work a carpinote task end to end in four phases - plan (read-only context, acceptance criteria, tests first, format rules, Dn decisions), approve (branch, implement, green tests via test-runner), review (code-reviewer + format/security/perf subagents in clean context, fix blockers/majors, re-verify), and finish (doc-editor, roadmap pruning, systemic retrospective, atomic commits and PR).
 argument-hint: "plan|approve|review|finish [task or roadmap point]"
 ---
 

@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { initCore } from "@/core.ts";
 import { sceneImage } from "@/excalidraw/image.ts";
 
-const wasmBytes = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+const wasmBytes = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 
 beforeAll(async () => {
   await initCore(wasmBytes);
@@ -12,7 +12,7 @@ beforeAll(async () => {
 
 const EXPORTED = {
   svg: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"></svg>',
-  scene: '{"type":"excalidraw","version":2,"source":"capynote","elements":[],"appState":{},"files":{}}',
+  scene: '{"type":"excalidraw","version":2,"source":"carpinote","elements":[],"appState":{},"files":{}}',
   width: 120,
   height: 80,
 };

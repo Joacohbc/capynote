@@ -273,62 +273,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "capynote-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "zip",
-]
-
-[[package]]
-name = "capynote-desktop"
-version = "0.1.0"
-dependencies = [
- "capynote-core",
- "capynote-history",
- "dirs",
- "fontdb",
- "fs4",
- "gix-hash",
- "libc",
- "serde",
- "serde_json",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-dialog",
- "trash",
- "zip",
-]
-
-[[package]]
-name = "capynote-history"
-version = "0.1.0"
-dependencies = [
- "capynote-core",
- "gix-hash",
- "gix-object",
- "gix-pack",
- "gix-zlib",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "capynote-wasm"
-version = "0.1.0"
-dependencies = [
- "capynote-core",
- "js-sys",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "zip",
-]
-
-[[package]]
 name = "cargo-platform"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -361,6 +305,62 @@ dependencies = [
  "semver",
  "serde",
  "toml",
+]
+
+[[package]]
+name = "carpinote-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "carpinote-desktop"
+version = "0.1.0"
+dependencies = [
+ "carpinote-core",
+ "carpinote-history",
+ "dirs",
+ "fontdb",
+ "fs4",
+ "gix-hash",
+ "libc",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-dialog",
+ "trash",
+ "zip",
+]
+
+[[package]]
+name = "carpinote-history"
+version = "0.1.0"
+dependencies = [
+ "carpinote-core",
+ "gix-hash",
+ "gix-object",
+ "gix-pack",
+ "gix-zlib",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "carpinote-wasm"
+version = "0.1.0"
+dependencies = [
+ "carpinote-core",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "zip",
 ]
 
 [[package]]

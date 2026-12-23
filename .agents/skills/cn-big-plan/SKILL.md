@@ -1,6 +1,6 @@
 ---
 name: cn-big-plan
-description: Plan and orchestrate a multi-step capynote initiative as a DAG of vertical slices - dependent slices as stacked PRs, independent ones on branches in the main checkout when they touch disjoint files. Use for multi-point work like v1 (T2, N1, N11, N2a–N2c, N3a–N3b) or N5+N4a+N4b.
+description: Plan and orchestrate a multi-step carpinote initiative as a DAG of vertical slices - dependent slices as stacked PRs, independent ones on branches in the main checkout when they touch disjoint files. Use for multi-point work like v1 (T2, N1, N11, N2a–N2c, N3a–N3b) or N5+N4a+N4b.
 argument-hint: "plan|status|restack|cleanup [initiative slug or description]"
 ---
 

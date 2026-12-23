@@ -1,7 +1,7 @@
-//! Pure Rust glue over `capynote-core`: request validation and response assembly that can be
+//! Pure Rust glue over `carpinote-core`: request validation and response assembly that can be
 //! tested natively, without a JS engine.
 
-use capynote_core::{
+use carpinote_core::{
     inspect, limits, needed_bytes_to_open, needed_memory_to_open, threshold_warnings, Inspection,
     Limits, Opened, PackAsset, PackInput, ThresholdSnapshot, ThresholdWarning,
 };
@@ -70,7 +70,7 @@ pub(crate) fn ensure_archive_budget(bytes: &[u8], ceilings: Ceilings) -> Result<
 /// Rejects a synthetic zip whose honest declared size exceeds the budget before materializing it.
 pub fn open_with_limits(bytes: &[u8], ceilings: Ceilings) -> Result<Opened, String> {
     ensure_archive_budget(bytes, ceilings)?;
-    capynote_core::open(bytes)
+    carpinote_core::open(bytes)
 }
 
 pub fn asset_bytes_with_limits(
@@ -79,7 +79,7 @@ pub fn asset_bytes_with_limits(
     ceilings: Ceilings,
 ) -> Result<Vec<u8>, String> {
     ensure_archive_budget(bytes, ceilings)?;
-    capynote_core::asset_bytes(bytes, entry_index as usize)
+    carpinote_core::asset_bytes(bytes, entry_index as usize)
 }
 
 /// Checks the sizes of every pack input before the glue copies any `Uint8Array` into Rust, and
@@ -190,7 +190,7 @@ pub fn pack_from_parts_with_limits(
         bundle,
         source_version,
     };
-    capynote_core::pack_with_capacity(input, clock_ms, Some(output_capacity))
+    carpinote_core::pack_with_capacity(input, clock_ms, Some(output_capacity))
 }
 
 /// Parses both threshold snapshots from JSON text and delegates the crossing rules to the core.
@@ -405,15 +405,15 @@ mod tests {
             Some(b"bundle".to_vec()),
         )
         .unwrap();
-        let opened = capynote_core::open(&bytes).unwrap();
+        let opened = carpinote_core::open(&bytes).unwrap();
         assert_eq!(opened.assets.len(), 1);
         assert_eq!(
-            capynote_core::asset_bytes(&bytes, opened.assets[0].entry_index).unwrap(),
+            carpinote_core::asset_bytes(&bytes, opened.assets[0].entry_index).unwrap(),
             b"image"
         );
         let history = opened.history_bundle.unwrap();
         assert_eq!(
-            capynote_core::bundle_bytes(&bytes, history.entry_index).unwrap(),
+            carpinote_core::bundle_bytes(&bytes, history.entry_index).unwrap(),
             b"bundle"
         );
 

@@ -7,7 +7,7 @@ import { hydrateDocJson, normalizeRuns, parseMarkdownToBlocks, serializeDocJson,
 import { adjacentChip, blocksFromDom, removeChipNode, renderBlock } from "@/dom.ts";
 import { offsetIn, pointAt, unitsOf } from "@/editor/selection.ts";
 
-const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 beforeAll(async () => { await initCore(wasmBytes); });
 
 const chip = (text, link, linkChip = {}) => ({ type: "text", text, link, linkChip });

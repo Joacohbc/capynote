@@ -1,5 +1,5 @@
 // Desktop webview entry point: mounts the shared editor with DesktopHost and the editor's i18n.
-import { getLang, t as editorT } from "capynote-editor";
+import { getLang, t as editorT } from "carpinote-editor";
 import { createDesktopHost } from "@/desktopHost.ts";
 import { applySystemLang, createDesktopApp } from "@/app.ts";
 

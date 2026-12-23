@@ -1,6 +1,6 @@
 ---
 name: cn-add-chip-kind
-description: Add a new attachment kind to capynote notes (annotated image, Excalidraw diagram, Mermaid diagram, or similar) as an image chip with associated files, an editor that loads on demand, a regenerated preview, per-asset history, and offline/security guarantees. Use for roadmap points N2, N4, N5 and any later attachment kind.
+description: Add a new attachment kind to carpinote notes (annotated image, Excalidraw diagram, Mermaid diagram, or similar) as an image chip with associated files, an editor that loads on demand, a regenerated preview, per-asset history, and offline/security guarantees. Use for roadmap points N2, N4, N5 and any later attachment kind.
 ---
 
 # Add a chip kind

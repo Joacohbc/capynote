@@ -1,7 +1,7 @@
 // Resolves chip staged names to bytes and blob URLs. Existing archive assets are read through
 // core.assetBytes by entry index; newly staged assets are read through NoteHost.readAsset.
 // Blob URLs are revoked on dispose; bytes are never encoded as base64 or JSON.
-import type { ArchiveAsset } from "capynote-core-wasm";
+import type { ArchiveAsset } from "carpinote-core-wasm";
 import type { Core } from "@/core.ts";
 import type { NoteHost } from "@/host.ts";
 import type { ChipImage } from "@/model.ts";

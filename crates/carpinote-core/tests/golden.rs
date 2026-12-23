@@ -1,4 +1,4 @@
-use capynote_core::{
+use carpinote_core::{
     asset_bytes, bundle_bytes, merged_meta, open, pack, source_version, PackAsset, PackInput,
 };
 use serde::Deserialize;
@@ -133,7 +133,10 @@ fn capy_fixtures_pack_byte_identically_and_open_back_to_their_inputs() {
             (None, None) => {}
             _ => panic!("{case}: history bundle mismatch"),
         }
-        assert!(capynote_core::inspect(&expected).is_ok(), "{case}: inspect");
-        assert!(capynote_core::needed_bytes_to_open(&expected).unwrap() >= expected.len() as u64);
+        assert!(
+            carpinote_core::inspect(&expected).is_ok(),
+            "{case}: inspect"
+        );
+        assert!(carpinote_core::needed_bytes_to_open(&expected).unwrap() >= expected.len() as u64);
     }
 }

@@ -12,8 +12,8 @@ import {
   open as wasmOpen,
   pack as wasmPack,
   thresholdWarnings as wasmThresholdWarnings,
-} from "capynote-core-wasm";
-import type { Limits, MemoryCeilings, PackInput, ThresholdSnapshot } from "capynote-core-wasm";
+} from "carpinote-core-wasm";
+import type { Limits, MemoryCeilings, PackInput, ThresholdSnapshot } from "carpinote-core-wasm";
 import { translateError } from "@/i18n.ts";
 
 let initPromise: ReturnType<typeof wasmInit> | null = null;

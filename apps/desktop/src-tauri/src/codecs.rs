@@ -150,7 +150,7 @@ fn table_for(platform: &str) -> (SupportEntries, SupportEntries) {
 /// Maps a file extension (or file name) to its support on `platform`.
 #[cfg(test)]
 pub fn support_for(platform: &str, name: &str) -> Option<Support> {
-    let extension = capynote_core::extension(name);
+    let extension = carpinote_core::extension(name);
     let (video, audio) = table_for(platform);
     video
         .into_iter()
@@ -169,10 +169,10 @@ mod tests {
             let (video, audio) = table_for(platform);
             let video_names: Vec<&str> = video.iter().map(|(name, _)| *name).collect();
             let audio_names: Vec<&str> = audio.iter().map(|(name, _)| *name).collect();
-            for extension in capynote_core::VIDEO_EXTS {
+            for extension in carpinote_core::VIDEO_EXTS {
                 assert!(video_names.contains(&extension), "{platform}: {extension}");
             }
-            for extension in capynote_core::AUDIO_EXTS {
+            for extension in carpinote_core::AUDIO_EXTS {
                 assert!(audio_names.contains(&extension), "{platform}: {extension}");
             }
         }

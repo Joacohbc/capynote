@@ -1,14 +1,14 @@
 <div align="center">
 
 <p>
-  <img src="packages/editor/src/icons/app/notepadDark.svg" width="88" alt="capynote (libreta oscura)">
+  <img src="packages/editor/src/icons/app/notepadDark.svg" width="88" alt="carpinote (libreta oscura)">
   &nbsp;
-  <img src="packages/editor/src/icons/app/notepadOrange.svg" width="88" alt="capynote (libreta con naranja)">
+  <img src="packages/editor/src/icons/app/notepadOrange.svg" width="88" alt="carpinote (libreta con naranja)">
   &nbsp;
-  <img src="packages/editor/src/icons/app/sheetBlue.svg" width="88" alt="capynote (hoja azul)">
+  <img src="packages/editor/src/icons/app/sheetBlue.svg" width="88" alt="carpinote (hoja azul)">
 </p>
 
-# capynote
+# carpinote
 
 [![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](#)
 [![WebAssembly](https://img.shields.io/badge/WebAssembly-654FF0?logo=webassembly&logoColor=white)](#)
@@ -20,15 +20,15 @@
 
 **Un editor de notas que guarda texto, imágenes, video, audio e historial de versiones en un solo archivo. En el escritorio, en el navegador y sin conexión.**
 
-[**Abrir en el navegador**](https://joacohbc.github.io/capynote/) · [Descargar](https://github.com/Joacohbc/capynote/releases/latest)
+[**Abrir en el navegador**](https://joacohbc.github.io/carpinote/) · [Descargar](https://github.com/Joacohbc/carpinote/releases/latest)
 
 </div>
 
 ---
 
-## ¿Qué es capynote?
+## ¿Qué es carpinote?
 
-`capynote` edita notas `.capynote`: un solo archivo zip con el texto y todo lo que le adjuntas. No hay cuentas ni servidor, y el editor no hace ninguna petición de red después de cargar; solo la app de escritorio busca versiones nuevas.
+`carpinote` edita notas `.carpi`: un solo archivo zip con el texto y todo lo que le adjuntas. No hay cuentas ni servidor, y el editor no hace ninguna petición de red después de cargar; solo la app de escritorio busca versiones nuevas.
 
 Sirve para:
 - **Escribir notas con formato**: títulos, listas, listas de tareas, tablas redimensionables, código y enlaces que se ven como chips con el logo de su sitio.
@@ -47,33 +47,33 @@ El mismo editor es el panel de notas de [capy](https://github.com/Joacohbc/capy)
 
 | Sistema | Cómo |
 | --- | --- |
-| **Navegador** | Abre [joacohbc.github.io/capynote](https://joacohbc.github.io/capynote/), o descarga `capynote.html` y ábrelo con doble clic |
+| **Navegador** | Abre [joacohbc.github.io/carpinote](https://joacohbc.github.io/carpinote/), o descarga `carpinote.html` y ábrelo con doble clic |
 | **Linux** `x86_64` | Usa el instalador de abajo, o descarga el `.AppImage` o el `.deb` |
-| **macOS** (universal) | Descarga el `.dmg` y arrastra `capynote.app` a Aplicaciones, o descomprime el `.zip` y ábrela con doble clic |
+| **macOS** (universal) | Descarga el `.dmg` y arrastra `carpinote.app` a Aplicaciones, o descomprime el `.zip` y ábrela con doble clic |
 | **Windows** | Ejecuta el instalador `-setup.exe`, o abre con doble clic el `-portable.exe`, que no se instala |
 
-Todas las descargas están en [GitHub Releases](https://github.com/Joacohbc/capynote/releases/latest).
+Todas las descargas están en [GitHub Releases](https://github.com/Joacohbc/carpinote/releases/latest).
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Joacohbc/carpinote/main/install.sh | sh
 ```
 
-El instalador descarga la última versión, verifica su `sha256`, instala `capynote` en `~/.local/bin` y crea una entrada en el menú que abre los archivos `.capynote`. Ejecútalo de nuevo para actualizar. Nunca usa `sudo`; si falta algo, muestra el comando exacto de `apt`, `dnf` o `pacman` (`... | sh -s -- --check` solo comprueba las dependencias).
+El instalador descarga la última versión, verifica su `sha256`, instala `carpinote` en `~/.local/bin` y crea una entrada en el menú que abre los archivos `.carpi`. Ejecútalo de nuevo para actualizar. Nunca usa `sudo`; si falta algo, muestra el comando exacto de `apt`, `dnf` o `pacman` (`... | sh -s -- --check` solo comprueba las dependencias).
 
-> La primera vez, macOS y Windows avisan que no conocen al desarrollador. En macOS, ve a Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente». En Windows, elige «Más información» → «Ejecutar de todas formas». La versión portable no asocia los archivos `.capynote`.
+> La primera vez, macOS y Windows avisan que no conocen al desarrollador. En macOS, ve a Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente». En Windows, elige «Más información» → «Ejecutar de todas formas». La versión portable no asocia los archivos `.carpi`.
 
 <details>
 <summary><b>Opciones del instalador y desinstalación (Linux)</b></summary>
 
-- `CAPYNOTE_VERSION=vX.Y.Z` instala una versión concreta y `CAPYNOTE_BIN_DIR` cambia la carpeta.
-- El AppImage necesita FUSE 2. Si no lo tienes, ejecuta capynote con `APPIMAGE_EXTRACT_AND_RUN=1`.
+- `CARPINOTE_VERSION=vX.Y.Z` instala una versión concreta y `CARPINOTE_BIN_DIR` cambia la carpeta.
+- El AppImage necesita FUSE 2. Si no lo tienes, ejecuta carpinote con `APPIMAGE_EXTRACT_AND_RUN=1`.
 
 ```bash
 # Desinstalar (conserva los borradores y la configuración)
-sh ~/.local/share/capynote/uninstall.sh
+sh ~/.local/share/carpinote/uninstall.sh
 
-# Quitar todo: cierra capynote y borra los borradores y la configuración (no toca tus notas guardadas)
-sh ~/.local/share/capynote/uninstall.sh --stop --purge
+# Quitar todo: cierra carpinote y borra los borradores y la configuración (no toca tus notas guardadas)
+sh ~/.local/share/carpinote/uninstall.sh --stop --purge
 ```
 
 </details>
@@ -86,15 +86,15 @@ sh ~/.local/share/capynote/uninstall.sh --stop --purge
 | Guardar sobre el mismo archivo | Sí | Chrome y Edge, desde el sitio; si no, descarga una copia |
 | Historial de versiones | Sí | No, pero se conserva intacto al guardar |
 | Copiar la nota con sus archivos en una carpeta | Sí | No |
-| Funciona sin conexión | Sí | Sí, después de la primera visita o con `capynote.html` |
+| Funciona sin conexión | Sí | Sí, después de la primera visita o con `carpinote.html` |
 
 ---
 
 ## Primeros pasos
 
 ```bash
-capynote                  # nota nueva
-capynote nota.capynote    # abrir una nota
+carpinote                  # nota nueva
+carpinote nota.carpi       # abrir una nota
 ```
 
 1. **Escribe**: usa la barra o los atajos de abajo para títulos, listas, tablas y código.
@@ -102,7 +102,9 @@ capynote nota.capynote    # abrir una nota
 3. **Guarda**: pulsa `Ctrl+S`. La app de escritorio también guarda un borrador, así que lo que no guardaste sobrevive a un cierre inesperado.
 4. **Comparte**: exporta a PDF o ZIP desde la barra de acciones, o pulsa `Ctrl+Shift+C` en el escritorio para copiar la nota como Markdown con las rutas de sus archivos.
 
-Un archivo `.capynote` es un zip normal: ábrelo con cualquier herramienta y lee `note.md`, incluso sin capynote.
+> carpinote se llamaba capynote hasta la v0.1.15. Tus notas `.capynote` se siguen abriendo y guardando igual, y la app de escritorio conserva tus borradores y preferencias.
+
+Un archivo `.carpi` es un zip normal: ábrelo con cualquier herramienta y lee `note.md`, incluso sin carpinote.
 
 ---
 
@@ -134,7 +136,7 @@ Las compilaciones y los tests corren dentro del devcontainer, así que no se ins
 pnpm install
 pnpm build && pnpm test                                 # app web y tests del frontend
 cargo test --workspace                                  # tests de Rust
-pnpm --filter capynote-web dev                          # app web en el puerto 5173
+pnpm --filter carpinote-web dev                         # app web en el puerto 5173
 cd apps/desktop && pnpm tauri dev                       # app de escritorio
 cd apps/desktop && pnpm tauri build --bundles appimage  # paquete de Linux
 ```
@@ -144,11 +146,11 @@ cd apps/desktop && pnpm tauri build --bundles appimage  # paquete de Linux
 
 | Ruta | Contenido |
 | --- | --- |
-| `crates/capynote-core` | El formato `.capynote` en Rust puro, nativo y WebAssembly |
-| `crates/capynote-history` | Historial de versiones (solo nativo) |
-| `crates/capynote-wasm`, `packages/core-wasm` | Bindings de WebAssembly para JavaScript |
+| `crates/carpinote-core` | El formato `.carpi` en Rust puro, nativo y WebAssembly |
+| `crates/carpinote-history` | Historial de versiones (solo nativo) |
+| `crates/carpinote-wasm`, `packages/core-wasm` | Bindings de WebAssembly para JavaScript |
 | `packages/editor` | Editor reutilizable en Svelte 5 |
-| `apps/web` | Sitio estático, PWA y `capynote.html` en un solo archivo |
+| `apps/web` | Sitio estático, PWA y `carpinote.html` en un solo archivo |
 | `apps/desktop` | App de escritorio con Tauri v2 |
 | `bench/` | Límites de rendimiento |
 | `.docs/` | Documentación técnica |
@@ -160,7 +162,7 @@ cd apps/desktop && pnpm tauri build --bundles appimage  # paquete de Linux
 
 ## Documentación
 
-- [**`.docs/format.md`**](.docs/format.md) — El formato `.capynote` y sus reglas de compatibilidad.
+- [**`.docs/format.md`**](.docs/format.md) — El formato `.carpi` y sus reglas de compatibilidad.
 - [**`.docs/architecture.md`**](.docs/architecture.md) — Módulos, hosts y decisiones de diseño.
 - [**`.docs/`**](.docs/) — Producto, diseño, seguridad, pruebas y versiones.
 - [**`.docs/third-party.md`**](.docs/third-party.md) — Iconos y bibliotecas incluidos, con sus licencias.

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { excalidrawOffline, packageAlias } from "capynote-editor/vite";
+import { excalidrawOffline, packageAlias } from "carpinote-editor/vite";
 
 const appSrc = fileURLToPath(new URL("./ui/", import.meta.url));
 

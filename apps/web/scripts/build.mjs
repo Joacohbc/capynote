@@ -83,9 +83,9 @@ function inlineSingleHtml() {
   );
   html = html.replace(
     "</body>",
-    () => `    <template id="capynote-wasm" data-type="application/wasm">${wasmBase64}</template>\n    <script type="module">${js}</script>\n  </body>`,
+    () => `    <template id="carpinote-wasm" data-type="application/wasm">${wasmBase64}</template>\n    <script type="module">${js}</script>\n  </body>`,
   );
-  writeFileSync(join(distDir, "capynote.html"), html, "utf8");
+  writeFileSync(join(distDir, "carpinote.html"), html, "utf8");
 }
 
 function collectFiles(dir) {

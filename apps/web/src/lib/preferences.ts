@@ -1,9 +1,11 @@
 // Web preferences: one JSON value in localStorage, or a session-only store when storage is
 // missing or blocked.
-import { createPreferences, t } from "capynote-editor";
+import { createPreferences, t } from "carpinote-editor";
 import type { WebEnv } from "@/lib/env.ts";
 
-const KEY = "capynote.preferences";
+const KEY = "carpinote.preferences";
+// From when the app was called capynote.
+const OLD_KEY = "capynote.preferences";
 
 function localStorageOf(env: WebEnv): Storage | null {
   try {
@@ -19,7 +21,7 @@ export function createWebPreferences(env: WebEnv = globalThis) {
       const storage = localStorageOf(env);
       if (!storage || typeof storage.getItem !== "function") return null;
       try {
-        return storage.getItem(KEY);
+        return storage.getItem(KEY) ?? storage.getItem(OLD_KEY);
       } catch {
         return null;
       }

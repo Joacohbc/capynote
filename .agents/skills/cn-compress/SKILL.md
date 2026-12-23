@@ -1,6 +1,6 @@
 ---
 name: cn-compress
-description: Audit and compress capynote's .docs/, AGENTS.md, .docs/context.md and .agents/skills/ to remove duplicates, accumulated notes and prose bloat while keeping every format rule, Dn decision, command and reference. Default mode is audit (read-only).
+description: Audit and compress carpinote's .docs/, AGENTS.md, .docs/context.md and .agents/skills/ to remove duplicates, accumulated notes and prose bloat while keeping every format rule, Dn decision, command and reference. Default mode is audit (read-only).
 argument-hint: "[audit|apply] [optional path]"
 ---
 

@@ -7,7 +7,7 @@ const EDITOR_SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
 export function packageAlias(appSrc) {
   return {
-    name: "capynote-package-alias",
+    name: "carpinote-package-alias",
     enforce: "pre",
     async resolveId(source, importer, options) {
       if (!source.startsWith("@/")) return null;

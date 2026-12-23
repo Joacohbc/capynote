@@ -1,4 +1,4 @@
-//! Core of the `.capynote` format: in-memory zip archive, limits, compatibility rules and
+//! Core of the `.carpi` format: in-memory zip archive, limits, compatibility rules and
 //! history shape validation.
 //!
 //! Pure Rust with no filesystem, clock or OS access; compiles native and to

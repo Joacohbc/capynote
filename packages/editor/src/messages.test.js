@@ -11,7 +11,7 @@ const SPANISH = /[áéíóúñ¿¡]|\b(el|la|los|las|un|una|de|del|que|se|con|si
 const NOT_SHOWN = new Set([
   "a JSON field", "a JSON object key", "a JSON value", "too small", "too large", "# v2 git bundle",
   "tree ", "parent ", "author ", "committer ", "capy notes <notes@capy.local>", "Untitled Note",
-  "not available in the requested format", "Accept: application/vnd.github+json", "capynote: {error}",
+  "not available in the requested format", "Accept: application/vnd.github+json", "carpinote: {error}", "{}: {error}",
   "{HISTORY_IDENTITY} {seconds} +0000", "{what}: {e}", "{what}: {}",
   "{main_hex} HEAD\\n{main_hex} refs/heads/main\\n{tip_hex} refs/capy/tip\\n\\n",
 ]);

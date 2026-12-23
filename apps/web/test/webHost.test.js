@@ -49,14 +49,14 @@ describe("WebHost", () => {
   it("checks the archive size against the core limits before reading the File", async () => {
     let read = 0;
     const file = {
-      name: "grande.capynote",
+      name: "grande.carpi",
       size: 20,
       async arrayBuffer() { read += 1; return new ArrayBuffer(20); },
     };
     const env = fakeEnv().env;
     const host = createWebHost({
       env,
-      initialFile: { path: "grande.capynote", file, handle: null },
+      initialFile: { path: "grande.carpi", file, handle: null },
       storage: createMemoryStorage(),
       getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 10 }),
     });
@@ -67,13 +67,13 @@ describe("WebHost", () => {
   it("checks the archive size against the WASM memory budget before reading the File", async () => {
     let read = 0;
     const file = {
-      name: "grande.capynote",
+      name: "grande.carpi",
       size: 20,
       async arrayBuffer() { read += 1; return new ArrayBuffer(20); },
     };
     const host = createWebHost({
       env: fakeEnv().env,
-      initialFile: { path: "grande.capynote", file, handle: null },
+      initialFile: { path: "grande.carpi", file, handle: null },
       storage: createMemoryStorage(),
       getLimits: () => ({ wasmMemoryBudget: 10, wasmMaxBufferBytes: 1000 }),
     });
@@ -85,7 +85,7 @@ describe("WebHost", () => {
     const writes = [];
     const permissions = [];
     const handle = {
-      name: "nota.capynote",
+      name: "nota.carpi",
       async queryPermission() { return "prompt"; },
       async requestPermission(options) {
         permissions.push(options.mode);
@@ -105,16 +105,16 @@ describe("WebHost", () => {
     });
     const host = createWebHost({
       env,
-      initialFile: { path: "nota.capynote", file: fakeFile("nota.capynote", new Uint8Array([1, 2])), handle },
+      initialFile: { path: "nota.carpi", file: fakeFile("nota.carpi", new Uint8Array([1, 2])), handle },
       storage: createMemoryStorage(),
       getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
       checkSize: () => {},
     });
     const opened = await host.bytes.openFile();
-    expect(opened.path).toBe("nota.capynote");
+    expect(opened.path).toBe("nota.carpi");
     expect([...opened.bytes]).toEqual([1, 2]);
-    const saved = await host.bytes.saveFile({ path: "otro-nombre.capynote", bytes: new Uint8Array([3, 4]) });
-    expect(saved.path).toBe("nota.capynote");
+    const saved = await host.bytes.saveFile({ path: "otro-nombre.carpi", bytes: new Uint8Array([3, 4]) });
+    expect(saved.path).toBe("nota.carpi");
     expect(permissions).toEqual(["readwrite"]);
     expect(writes).toEqual([new Uint8Array([3, 4])]);
   });
@@ -129,8 +129,8 @@ describe("WebHost", () => {
       checkSize: () => {},
     });
     const saved = await host.bytes.saveFile({ path: "dir/Mi nota", bytes: new Uint8Array([9]) });
-    expect(saved.path).toBe("Mi nota.capynote");
-    expect(clicks[0].download).toBe("Mi nota.capynote");
+    expect(saved.path).toBe("Mi nota.carpi");
+    expect(clicks[0].download).toBe("Mi nota.carpi");
     expect(revoked).toEqual(["blob:1"]);
   });
 
@@ -163,8 +163,8 @@ describe("WebHost", () => {
         };
       },
     });
-    const oldHandle = makeHandle("nota.capynote", oldWrites);
-    const newHandle = makeHandle("nuevo.capynote", newWrites);
+    const oldHandle = makeHandle("nota.carpi", oldWrites);
+    const newHandle = makeHandle("nuevo.carpi", newWrites);
     const pickerCalls = [];
     const { env } = fakeEnv({
       showOpenFilePicker: async () => [oldHandle],
@@ -173,18 +173,18 @@ describe("WebHost", () => {
     });
     const host = createWebHost({
       env,
-      initialFile: { path: "nota.capynote", file: fakeFile("nota.capynote", new Uint8Array([1, 2])), handle: oldHandle },
+      initialFile: { path: "nota.carpi", file: fakeFile("nota.carpi", new Uint8Array([1, 2])), handle: oldHandle },
       storage: createMemoryStorage(),
       getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
       checkSize: () => {},
     });
-    const saved = await host.bytes.saveFile({ bytes: new Uint8Array([3, 4]), suggestedName: "nuevo.capynote" });
+    const saved = await host.bytes.saveFile({ bytes: new Uint8Array([3, 4]), suggestedName: "nuevo.carpi" });
     expect(pickerCalls).toHaveLength(1);
-    expect(pickerCalls[0].suggestedName).toBe("nuevo.capynote");
-    expect(saved.path).toBe("nuevo.capynote");
+    expect(pickerCalls[0].suggestedName).toBe("nuevo.carpi");
+    expect(saved.path).toBe("nuevo.carpi");
     expect(oldWrites).toHaveLength(0);
     expect(newWrites).toEqual([new Uint8Array([3, 4])]);
-    await host.bytes.saveFile({ path: "nuevo.capynote", bytes: new Uint8Array([5]) });
+    await host.bytes.saveFile({ path: "nuevo.carpi", bytes: new Uint8Array([5]) });
     expect(pickerCalls).toHaveLength(1);
     expect(newWrites.at(-1)).toEqual(new Uint8Array([5]));
   });
@@ -194,16 +194,16 @@ describe("WebHost", () => {
     const { env } = fakeEnv({ navigator: {} });
     const host = createWebHost({
       env,
-      initialFile: { path: "nota.capynote", file: fakeFile("nota.capynote", new Uint8Array([1, 2])), handle: null },
+      initialFile: { path: "nota.carpi", file: fakeFile("nota.carpi", new Uint8Array([1, 2])), handle: null },
       onFileChange: (file) => changes.push(file),
       storage: createMemoryStorage(),
       getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
       checkSize: () => {},
     });
-    expect(host.getCurrentFile()).toEqual({ path: "nota.capynote", hasHandle: false });
+    expect(host.getCurrentFile()).toEqual({ path: "nota.carpi", hasHandle: false });
     await host.bytes.openFile();
-    expect(changes).toEqual([{ path: "nota.capynote", hasHandle: false }]);
-    expect(host.getCurrentFile()).toEqual({ path: "nota.capynote", hasHandle: false });
+    expect(changes).toEqual([{ path: "nota.carpi", hasHandle: false }]);
+    expect(host.getCurrentFile()).toEqual({ path: "nota.carpi", hasHandle: false });
   });
 
   it("picks a destination handle on save-as, reports it and reuses it for later saves", async () => {
@@ -211,7 +211,7 @@ describe("WebHost", () => {
     const pickerCalls = [];
     const changes = [];
     const pickedHandle = {
-      name: "elegido.capynote",
+      name: "elegido.carpi",
       async queryPermission() { return "granted"; },
       async createWritable() {
         return {
@@ -237,18 +237,18 @@ describe("WebHost", () => {
     });
     expect(host.getCurrentFile()).toEqual({ path: null, hasHandle: false });
 
-    const first = await host.bytes.saveFile({ bytes: new Uint8Array([3, 4]), suggestedName: "elegido.capynote" });
-    expect(first.path).toBe("elegido.capynote");
+    const first = await host.bytes.saveFile({ bytes: new Uint8Array([3, 4]), suggestedName: "elegido.carpi" });
+    expect(first.path).toBe("elegido.carpi");
     expect(pickerCalls).toHaveLength(1);
-    expect(pickerCalls[0].suggestedName).toBe("elegido.capynote");
-    expect(changes.at(-1)).toEqual({ path: "elegido.capynote", hasHandle: true });
-    expect(host.getCurrentFile()).toEqual({ path: "elegido.capynote", hasHandle: true });
+    expect(pickerCalls[0].suggestedName).toBe("elegido.carpi");
+    expect(changes.at(-1)).toEqual({ path: "elegido.carpi", hasHandle: true });
+    expect(host.getCurrentFile()).toEqual({ path: "elegido.carpi", hasHandle: true });
 
-    const second = await host.bytes.saveFile({ path: "elegido.capynote", bytes: new Uint8Array([5]) });
-    expect(second.path).toBe("elegido.capynote");
+    const second = await host.bytes.saveFile({ path: "elegido.carpi", bytes: new Uint8Array([5]) });
+    expect(second.path).toBe("elegido.carpi");
     expect(pickerCalls).toHaveLength(1);
     expect(writes).toEqual([new Uint8Array([3, 4]), new Uint8Array([5])]);
-    expect(changes.at(-1)).toEqual({ path: "elegido.capynote", hasHandle: true });
+    expect(changes.at(-1)).toEqual({ path: "elegido.carpi", hasHandle: true });
   });
 
   it("returns {cancelled:true} when the FSA save picker is aborted", async () => {
@@ -267,7 +267,7 @@ describe("WebHost", () => {
       getLimits: () => ({ wasmMemoryBudget: 100, wasmMaxBufferBytes: 100 }),
       checkSize: () => {},
     });
-    const saved = await host.bytes.saveFile({ bytes: new Uint8Array([1]), suggestedName: "x.capynote" });
+    const saved = await host.bytes.saveFile({ bytes: new Uint8Array([1]), suggestedName: "x.carpi" });
     expect(saved).toEqual({ cancelled: true });
   });
 

@@ -7,7 +7,7 @@ import { hydrateDocJson, normalizeLinkTarget, parseMarkdownToBlocks } from "@/do
 import { appendRuns, renderBlock, runsOf } from "@/dom.ts";
 import { createEditorController } from "@/editor/controller.ts";
 
-const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 beforeAll(async () => { await initCore(wasmBytes); });
 
 const text = (value, link = null) => ({

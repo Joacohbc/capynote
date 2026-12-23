@@ -5,7 +5,7 @@ export const THRESHOLDS = Object.freeze({
   keypressP95Ms: 16,
   open250MiBMs: 4000,
   save250MiBMs: 8000,
-  capynoteHtmlTimeToTypeMs: 2000,
+  carpinoteHtmlTimeToTypeMs: 2000,
 });
 
 export function reportMetric(label, value, budgetMs, unit = "ms") {

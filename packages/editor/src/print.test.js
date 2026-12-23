@@ -52,7 +52,7 @@ describe("printableNote", () => {
 
 describe("printPage", () => {
   it("keeps the page until the engine has printed and then restores everything", async () => {
-    document.title = "capynote";
+    document.title = "carpinote";
     const page = document.createElement("div");
     const print = vi.fn(() => expect(document.title).toBe("plan"));
     await printPage(page, "plan", print);
@@ -60,7 +60,7 @@ describe("printPage", () => {
     expect(page.isConnected).toBe(true);
     window.dispatchEvent(new Event("afterprint"));
     expect(page.isConnected).toBe(false);
-    expect(document.title).toBe("capynote");
+    expect(document.title).toBe("carpinote");
     expect(document.documentElement.classList.contains("cn-printing")).toBe(false);
   });
 

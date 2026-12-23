@@ -1,12 +1,12 @@
 ---
 name: cn-best-practices
-description: capynote stack standards (Rust core native + wasm32, wasm-bindgen, Svelte 5, Vite, pnpm, Tauri v2) and the dependency update protocol, including the heavy lazy-loaded packages (@excalidraw/excalidraw, mermaid). Use when upgrading dependencies, fixing CVEs/deprecations, or configuring compilers and linters.
+description: carpinote stack standards (Rust core native + wasm32, wasm-bindgen, Svelte 5, Vite, pnpm, Tauri v2) and the dependency update protocol, including the heavy lazy-loaded packages (@excalidraw/excalidraw, mermaid). Use when upgrading dependencies, fixing CVEs/deprecations, or configuring compilers and linters.
 argument-hint: "[audit|update|check] [optional package]"
 ---
 
 # Stack best practices & dependency updates
 
-Stack (from `.docs/architecture.md`): Rust workspace (`capynote-core`, `capynote-wasm`) built native and for `wasm32-unknown-unknown`; Svelte 5 + Vite with pnpm; Tauri v2 for desktop. Exact versions are in `Cargo.toml`, `Cargo.lock`, `package.json` and `pnpm-lock.yaml`; lint and build commands are in `AGENTS.md` and `.docs/dev-environment.md`. Read those files before acting.
+Stack (from `.docs/architecture.md`): Rust workspace (`carpinote-core`, `carpinote-wasm`) built native and for `wasm32-unknown-unknown`; Svelte 5 + Vite with pnpm; Tauri v2 for desktop. Exact versions are in `Cargo.toml`, `Cargo.lock`, `package.json` and `pnpm-lock.yaml`; lint and build commands are in `AGENTS.md` and `.docs/dev-environment.md`. Read those files before acting.
 
 ## 1. Standards
 - Never lower compiler or linter strictness to make a build pass.

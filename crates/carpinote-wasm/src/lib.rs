@@ -1,4 +1,4 @@
-//! Thin `wasm-bindgen` bindings over `capynote-core`.
+//! Thin `wasm-bindgen` bindings over `carpinote-core`.
 //!
 //! These exports only convert between JS and Rust types; every format rule lives in the core.
 //! JavaScript wrappers in `packages/core-wasm/index.ts` check the memory ceilings before calling
@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::*;
 mod glue;
 mod history;
 
-pub use capynote_core as core;
+pub use carpinote_core as core;
 
 /// wasm32 has a 4 GiB address space; keep headroom so a huge note fails with a Spanish error
 /// instead of aborting the instance with `RuntimeError: unreachable`. Hosts read it via `limits()`.
@@ -105,7 +105,7 @@ pub fn inspect_js(bytes: &[u8]) -> Result<JsValue, JsValue> {
 
 #[wasm_bindgen(js_name = sourceVersion)]
 pub fn source_version_js(bytes: &[u8]) -> f64 {
-    capynote_core::source_version(bytes) as f64
+    carpinote_core::source_version(bytes) as f64
 }
 
 #[wasm_bindgen(js_name = limits)]

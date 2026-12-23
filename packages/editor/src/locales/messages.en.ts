@@ -2,7 +2,7 @@
 // Keys are the exact Rust string literals; values use positional placeholders ({1}, {2}...).
 export default {
   "icono desconocido": "unknown icon",
-  // capynote-core
+  // carpinote-core
   "cadena JSON incompleta": "incomplete JSON string",
   "meta.json demasiado anidado": "meta.json is nested too deeply",
   "valor JSON incompleto": "incomplete JSON value",
@@ -13,8 +13,8 @@ export default {
   "arreglo JSON incompleto": "incomplete JSON array",
   "demasiado anidado": "nested too deeply",
   "meta.json inválido: {e}": "invalid meta.json: {1}",
-  "la nota usa una versión más nueva ({version}) y esta versión de capynote no puede guardarla":
-    "the note uses a newer version ({1}) and this version of capynote cannot save it",
+  "la nota usa una versión más nueva ({version}) y esta versión de carpinote no puede guardarla":
+    "the note uses a newer version ({1}) and this version of carpinote cannot save it",
   "doc.json demasiado anidado": "doc.json is nested too deeply",
   "la entrada {} produce más bytes que el tamaño declarado en el zip":
     "archive entry {1} produces more bytes than the size declared in the zip",
@@ -73,7 +73,7 @@ export default {
   "historial inválido: assets duplicado": "invalid history: duplicate assets",
   "historial inválido: faltan archivos de la nota": "invalid history: note files are missing",
 
-  // capynote-history
+  // carpinote-history
   "historial inválido: cabecera de bundle truncada": "invalid history: truncated bundle header",
   "historial inválido: versión de bundle no soportada": "invalid history: unsupported bundle version",
   "historial inválido: el historial no es un bundle git v2":
@@ -92,8 +92,8 @@ export default {
     "The history has more than 20,000 objects ({1}) and is kept without trimming.",
   "El historial descomprimido supera el umbral de {} MB y se conserva sin recortar.":
     "The uncompressed history exceeds the {1} MB threshold and is kept without trimming.",
-  "capynote-history solo existe en hosts nativos; el build web no compila historial":
-    "capynote-history only exists on native hosts; the web build does not compile history",
+  "carpinote-history solo existe en hosts nativos; el build web no compila historial":
+    "carpinote-history only exists on native hosts; the web build does not compile history",
   "historial inválido: no se pudo calcular el id de un objeto ({error})":
     "invalid history: could not compute an object id ({1})",
   "identificador de objeto inválido": "invalid object identifier",
@@ -220,7 +220,7 @@ export default {
   "el historial no entra en la memoria disponible":
     "the history does not fit in available memory",
 
-  // capynote-wasm
+  // carpinote-wasm
   "la nota no entra en la memoria del navegador": "the note does not fit in browser memory",
   "la nota supera el tamaño máximo de un búfer y no entra en la memoria del navegador":
     "the note exceeds the maximum buffer size and does not fit in browser memory",
@@ -237,7 +237,7 @@ export default {
     "each pack attachment must be a Uint8Array",
   "el historial de pack debe ser un Uint8Array": "the pack history must be a Uint8Array",
 
-  // capynote-desktop
+  // carpinote-desktop
   "no se pudo leer el archivo: {error}": "could not read the file: {1}",
   "no se pudo calcular la huella de la nota: {error}":
     "could not compute the note fingerprint: {1}",
@@ -300,7 +300,7 @@ export default {
   "no se pudieron fijar los permisos de {}: {error}":
     "could not set permissions for {1}: {2}",
   "la ruta debe ser absoluta": "the path must be absolute",
-  "la nota debe tener extensión .capynote": "the note must have the .capynote extension",
+  "la nota debe tener extensión .carpi": "the note must have the .carpi extension",
   "nombre de adjunto inválido: {name}": "invalid attachment name: {1}",
   "nombre de asset inválido: {name}": "invalid asset name: {1}",
   "no se pudieron leer las preferencias: {error}": "could not read preferences: {1}",
@@ -358,7 +358,7 @@ export default {
     "this build does not update itself (local build)",
   "la auto-actualización solo está disponible en Linux; descarga el instalador desde GitHub":
     "self-update is only available on Linux; download the installer from GitHub",
-  "no se pudo ubicar el binario de capynote": "could not locate the capynote binary",
+  "no se pudo ubicar el binario de carpinote": "could not locate the carpinote binary",
   "respuesta del release inválida: {e}": "invalid release response: {1}",
   "no se pudo copiar {}: {e}": "could not copy {1}: {2}",
   "no se pudo reemplazar {}: {e}": "could not replace {1}: {2}",

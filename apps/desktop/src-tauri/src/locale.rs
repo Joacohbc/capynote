@@ -29,8 +29,8 @@ impl Locale {
 
     pub fn open_filter(self) -> &'static str {
         match self {
-            Locale::Es => "Notas de capynote",
-            Locale::En => "capynote notes",
+            Locale::Es => "Notas de carpinote",
+            Locale::En => "carpinote notes",
         }
     }
 

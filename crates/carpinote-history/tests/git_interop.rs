@@ -1,4 +1,4 @@
-use capynote_history::{
+use carpinote_history::{
     checkpoint, export_bundle, export_bundle_with_stats, history_needs, import_bundle, jump,
     status, trim, CheckpointAsset, CheckpointFiles, ObjectKind, Repository,
 };
@@ -24,7 +24,7 @@ fn skip_without_git(test: &str) -> bool {
 }
 
 fn temp_dir(tag: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("capynote-history-{tag}-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("carpinote-history-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     path
@@ -332,7 +332,7 @@ fn git_pack_with_ref_deltas_imports_and_matches_git_cat_file() {
 fn capy_fixture_bundle_imports_with_its_two_commits_and_trailers() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let bundle =
-        fs::read(dir.join("../capynote-core/tests/fixtures/v3-history/files/history.bundle"))
+        fs::read(dir.join("../carpinote-core/tests/fixtures/v3-history/files/history.bundle"))
             .unwrap();
     let repo = import_bundle(&bundle, u64::MAX).unwrap();
     let state = status(&repo);
@@ -345,7 +345,7 @@ fn capy_fixture_bundle_imports_with_its_two_commits_and_trailers() {
     let mut repo = repo;
     let files = jump(&mut repo, &tip).unwrap();
     let input: serde_json::Value = serde_json::from_slice(
-        &fs::read(dir.join("../capynote-core/tests/fixtures/v3-history/input.json")).unwrap(),
+        &fs::read(dir.join("../carpinote-core/tests/fixtures/v3-history/input.json")).unwrap(),
     )
     .unwrap();
     assert_eq!(files.markdown, input["markdown"].as_str().unwrap());
@@ -359,7 +359,7 @@ fn capy_fixture_bundle_imports_with_its_two_commits_and_trailers() {
 fn fixture_inputs_build_the_capy_tree_id() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let input: serde_json::Value = serde_json::from_slice(
-        &fs::read(dir.join("../capynote-core/tests/fixtures/v3-history/input.json")).unwrap(),
+        &fs::read(dir.join("../carpinote-core/tests/fixtures/v3-history/input.json")).unwrap(),
     )
     .unwrap();
     let files = CheckpointFiles {
@@ -372,7 +372,7 @@ fn fixture_inputs_build_the_capy_tree_id() {
     let commit = checkpoint(&mut repo, &files, "Con historial", 1_700_000_000_000)
         .unwrap()
         .unwrap();
-    let oid = capynote_history::ObjectId::from_hex(commit.as_bytes()).unwrap();
+    let oid = carpinote_history::ObjectId::from_hex(commit.as_bytes()).unwrap();
     let (kind, data) = repo.object(&oid).unwrap();
     assert_eq!(kind, ObjectKind::Commit);
     let text = String::from_utf8_lossy(data);

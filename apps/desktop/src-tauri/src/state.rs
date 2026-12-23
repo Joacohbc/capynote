@@ -11,11 +11,11 @@ use crate::resources::{
     archive_staged_name, check_free_memory_against, default_config_root, default_data_root,
     draft_assets_dir, draft_file, ensure_free_inodes_with, ensure_free_memory_with,
     ensure_free_space_with, ensure_private_data_dirs, ensure_private_dir,
-    history_memory_budget_with, normalize_note_save_path, safe_staged_component,
+    history_memory_budget_with, is_note_extension, normalize_note_save_path, safe_staged_component,
     session_assets_dir, session_dir, validate_absolute_path, validate_archive_asset_name,
     validate_plain_name, validate_token, InodeFn, MemoryFn, SpaceFn,
 };
-use capynote_history::{self as history, CheckpointAsset, Repository, Status, Trailer};
+use carpinote_history::{self as history, CheckpointAsset, Repository, Status, Trailer};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -420,12 +420,9 @@ impl AppState {
 
     pub fn open_document(&self, path: &str) -> Result<OpenedDocument, String> {
         let requested = validate_absolute_path(path)?;
-        let is_note = requested
-            .extension()
-            .map(|extension| extension.to_string_lossy().eq_ignore_ascii_case("capynote"))
-            .unwrap_or(false);
+        let is_note = requested.extension().is_some_and(is_note_extension);
         if !is_note {
-            return Err("la nota debe tener extensión .capynote".into());
+            return Err("la nota debe tener extensión .carpi".into());
         }
         let canonical = fs::canonicalize(&requested)
             .map_err(|error| format!("no se puede abrir {}: {error}", requested.display()))?;
@@ -445,8 +442,8 @@ impl AppState {
         if before.len() != after.len() || before.modified().ok() != after.modified().ok() {
             return Err("la nota cambió mientras se leía".into());
         }
-        let needed_disk = capynote_core::needed_bytes_to_open(&bytes)?;
-        let needed_memory = capynote_core::needed_memory_to_open(&bytes)?;
+        let needed_disk = carpinote_core::needed_bytes_to_open(&bytes)?;
+        let needed_memory = carpinote_core::needed_memory_to_open(&bytes)?;
         let token = self.next_token();
         let staging_dir = session_dir(&self.root, &token)?;
         let assets_dir = session_assets_dir(&self.root, &token)?;
@@ -456,18 +453,18 @@ impl AppState {
         let result = (|| -> Result<(OpenedDocument, Session), String> {
             ensure_private_data_dirs(&self.root)?;
             ensure_private_dir(&assets_dir)?;
-            let opened = capynote_core::open(&bytes)?;
+            let opened = carpinote_core::open(&bytes)?;
             for asset in &opened.assets {
                 let staged = archive_staged_name(asset.entry_index, &asset.asset_name);
                 let target = joined_in_dir(&assets_dir, &staged)?;
-                let data = capynote_core::asset_bytes(&bytes, asset.entry_index)?;
+                let data = carpinote_core::asset_bytes(&bytes, asset.entry_index)?;
                 atomic_write_private(&target, &data)?;
             }
             let mut repo = Some(Repository::new());
             let mut history_error = None;
             let mut original_bundle = None;
             if let Some(bundle_info) = &opened.history_bundle {
-                let bundle = capynote_core::bundle_bytes(&bytes, bundle_info.entry_index)?;
+                let bundle = carpinote_core::bundle_bytes(&bytes, bundle_info.entry_index)?;
                 original_bundle = Some(bundle.clone());
                 match self.import_history(&bundle, true) {
                     Ok(imported) => repo = Some(imported),
@@ -601,10 +598,10 @@ impl AppState {
         if bytes.is_empty() {
             return Err("la nota está vacía".into());
         }
-        let needed_disk = capynote_core::needed_bytes_to_open(bytes)?;
-        let source_version = capynote_core::source_version(bytes);
-        capynote_core::check_version(source_version)?;
-        let needed_memory = capynote_core::needed_memory_to_open(bytes)?;
+        let needed_disk = carpinote_core::needed_bytes_to_open(bytes)?;
+        let source_version = carpinote_core::source_version(bytes);
+        carpinote_core::check_version(source_version)?;
+        let needed_memory = carpinote_core::needed_memory_to_open(bytes)?;
         self.ensure_memory(needed_memory)?;
         let parent = pending
             .target
@@ -615,7 +612,7 @@ impl AppState {
             if metadata.is_file() {
                 let file = fs::File::open(&pending.target)
                     .map_err(|error| format!("no se puede leer la nota actual: {error}"))?;
-                capynote_core::check_version(capynote_core::source_version_from_reader(file))?;
+                carpinote_core::check_version(carpinote_core::source_version_from_reader(file))?;
             }
         }
         atomic_write_expected(&pending.target, bytes, pending.expected.as_ref())?;
@@ -1211,19 +1208,19 @@ fn swap_staged_assets(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capynote_history::CheckpointFiles;
+    use carpinote_history::CheckpointFiles;
     use std::sync::atomic::{AtomicU64, AtomicUsize};
 
     fn fixture(name: &str) -> PathBuf {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../crates/capynote-core/tests/fixtures")
+            .join("../../../crates/carpinote-core/tests/fixtures")
             .join(name);
         fs::canonicalize(path).unwrap()
     }
 
     fn temp_root(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "capynote-desktop-state-{label}-{}",
+            "carpinote-desktop-state-{label}-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);
@@ -1314,7 +1311,7 @@ mod tests {
         let state = permissive_state(&root);
         let fixture_path = fixture("v3-images/expected.capynote");
         let fixture_bytes = fs::read(&fixture_path).unwrap();
-        let core_opened = capynote_core::open(&fixture_bytes).unwrap();
+        let core_opened = carpinote_core::open(&fixture_bytes).unwrap();
         let staged_name = archive_staged_name(core_opened.assets[0].entry_index, "01-foto.png");
         let opened = state.open_document(fixture_path.to_str().unwrap()).unwrap();
         let png = state
@@ -1332,7 +1329,7 @@ mod tests {
         let root = temp_root("bad-bundle");
         let state = permissive_state(&root);
         let bundle = b"not a git bundle".to_vec();
-        let input = capynote_core::PackInput {
+        let input = carpinote_core::PackInput {
             markdown: "# Rota\n".into(),
             doc_json: r#"{"version":3,"title":"Rota","blocks":[]}"#.into(),
             meta: "{}".into(),
@@ -1341,8 +1338,8 @@ mod tests {
             bundle: Some(bundle.clone()),
             source_version: 3,
         };
-        let bytes = capynote_core::pack(input, 1_700_000_000_000).unwrap();
-        let note = root.join("rota.capynote");
+        let bytes = carpinote_core::pack(input, 1_700_000_000_000).unwrap();
+        let note = root.join("rota.carpi");
         fs::write(&note, bytes).unwrap();
         let opened = state.open_document(note.to_str().unwrap()).unwrap();
         assert!(opened.history_error.is_some());
@@ -1479,7 +1476,7 @@ mod tests {
         let state = permissive_state(&root);
         let fixture_path = fixture("v3-images/expected.capynote");
         let fixture_bytes = fs::read(&fixture_path).unwrap();
-        let core_opened = capynote_core::open(&fixture_bytes).unwrap();
+        let core_opened = carpinote_core::open(&fixture_bytes).unwrap();
         let mut input = input;
         input.assets[0].staged_name = Some(archive_staged_name(
             core_opened.assets[0].entry_index,
@@ -1559,10 +1556,12 @@ mod tests {
             Some("el historial no entra en la memoria disponible")
         );
         let original = fs::read(fixture("v3-history/expected.capynote")).unwrap();
-        let core_opened = capynote_core::open(&original).unwrap();
-        let bundle =
-            capynote_core::bundle_bytes(&original, core_opened.history_bundle.unwrap().entry_index)
-                .unwrap();
+        let core_opened = carpinote_core::open(&original).unwrap();
+        let bundle = carpinote_core::bundle_bytes(
+            &original,
+            core_opened.history_bundle.unwrap().entry_index,
+        )
+        .unwrap();
         assert_eq!(state.history_export(&opened.token).unwrap(), bundle);
         assert!(state.history_status(&opened.token).is_err());
         let _ = fs::remove_dir_all(&root);
@@ -1571,10 +1570,10 @@ mod tests {
     #[test]
     fn save_is_atomic_updates_version_and_checks_the_expected_version() {
         let root = temp_root("save");
-        let note = copy_fixture("v3-images/expected.capynote", &root, "nota.capynote");
+        let note = copy_fixture("v3-images/expected.capynote", &root, "nota.carpi");
         let state = permissive_state(&root);
         let fixture_bytes = fs::read(fixture("v3-images/expected.capynote")).unwrap();
-        let core_opened = capynote_core::open(&fixture_bytes).unwrap();
+        let core_opened = carpinote_core::open(&fixture_bytes).unwrap();
         let staged_name = archive_staged_name(core_opened.assets[0].entry_index, "01-foto.png");
         let opened = state.open_document(note.to_str().unwrap()).unwrap();
         assert_eq!(
@@ -1616,10 +1615,10 @@ mod tests {
         let prepared = state
             .prepare_save(&doc.token, Some(target.to_str().unwrap()), None)
             .unwrap();
-        assert_eq!(prepared.path, root.join("nueva.capynote").to_str().unwrap());
+        assert_eq!(prepared.path, root.join("nueva.carpi").to_str().unwrap());
         let saved = state.save_bytes(&doc.token, &bytes).unwrap();
-        assert_eq!(saved.path, root.join("nueva.capynote").to_str().unwrap());
-        assert_eq!(fs::read(root.join("nueva.capynote")).unwrap(), bytes);
+        assert_eq!(saved.path, root.join("nueva.carpi").to_str().unwrap());
+        assert_eq!(fs::read(root.join("nueva.carpi")).unwrap(), bytes);
         let temp_files: Vec<_> = fs::read_dir(&root)
             .unwrap()
             .filter_map(|entry| entry.ok())
@@ -1632,7 +1631,7 @@ mod tests {
     #[test]
     fn save_refuses_to_overwrite_an_unknown_file() {
         let root = temp_root("save-safe");
-        let existing = root.join("ajeno.capynote");
+        let existing = root.join("ajeno.carpi");
         fs::write(&existing, b"ajeno").unwrap();
         let state = permissive_state(&root);
         let doc = state.new_document().unwrap();
@@ -1685,7 +1684,7 @@ mod tests {
         let root = temp_root("checks");
         let fixture_path = fixture("v3-images/expected.capynote");
         let bytes = fs::read(&fixture_path).unwrap();
-        let needed_memory = capynote_core::needed_memory_to_open(&bytes).unwrap();
+        let needed_memory = carpinote_core::needed_memory_to_open(&bytes).unwrap();
         let space = |_path: &Path| Ok((1024 * 1024 * 1024 * 1024, 1024 * 1024 * 1024 * 1024));
         let low_memory = move || {
             Ok((
@@ -1718,11 +1717,11 @@ mod tests {
     fn pending_open_paths_are_drained_once() {
         let root = temp_root("pending");
         let state = permissive_state(&root);
-        state.push_pending_open("/a/una.capynote".into());
-        state.push_pending_open("/a/dos.capynote".into());
+        state.push_pending_open("/a/una.carpi".into());
+        state.push_pending_open("/a/dos.carpi".into());
         assert_eq!(
             state.take_pending_open(),
-            vec!["/a/una.capynote", "/a/dos.capynote"]
+            vec!["/a/una.carpi", "/a/dos.carpi"]
         );
         assert!(state.take_pending_open().is_empty());
         let _ = fs::remove_dir_all(&root);
@@ -1736,13 +1735,13 @@ mod tests {
         let error = state.open_document(txt.to_str().unwrap()).unwrap_err();
         assert!(error.contains("extensión"), "{error}");
 
-        let big = root.join("grande.capynote");
-        let input = capynote_core::PackInput {
+        let big = root.join("grande.carpi");
+        let input = carpinote_core::PackInput {
             markdown: "# Big\n".into(),
             doc_json: r#"{"version":3,"title":"Big","blocks":[]}"#.into(),
             meta: "{}".into(),
             title: "Big".into(),
-            assets: vec![capynote_core::PackAsset {
+            assets: vec![carpinote_core::PackAsset {
                 export_name: "01-big.bin".into(),
                 bytes: (0..2 * 1024 * 1024u32)
                     .map(|index| (index.wrapping_mul(2_654_435_761) >> 24) as u8)
@@ -1751,7 +1750,7 @@ mod tests {
             bundle: None,
             source_version: 3,
         };
-        fs::write(&big, capynote_core::pack(input, 1).unwrap()).unwrap();
+        fs::write(&big, carpinote_core::pack(input, 1).unwrap()).unwrap();
         let file_len = fs::metadata(&big).unwrap().len();
         let total = 4 * 1024 * 1024 * 1024u64;
         let margin = crate::resources::free_memory_margin(total);
@@ -1766,7 +1765,7 @@ mod tests {
     #[test]
     fn save_refuses_to_overwrite_a_future_version_note_on_disk() {
         let root = temp_root("save-future");
-        let path = root.join("futura.capynote");
+        let path = root.join("futura.carpi");
         let future_bytes = {
             use std::io::Write as _;
             let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -1815,7 +1814,7 @@ mod tests {
         )
         .unwrap();
         let bundle = history::export_bundle(&repo).unwrap().unwrap();
-        let input = capynote_core::PackInput {
+        let input = carpinote_core::PackInput {
             markdown: "# H\n".into(),
             doc_json: r#"{"version":3,"title":"H","blocks":[]}"#.into(),
             meta: "{}".into(),
@@ -1824,8 +1823,8 @@ mod tests {
             bundle: Some(bundle.clone()),
             source_version: 3,
         };
-        let note_path = root.join("historial.capynote");
-        fs::write(&note_path, capynote_core::pack(input, 1).unwrap()).unwrap();
+        let note_path = root.join("historial.carpi");
+        fs::write(&note_path, carpinote_core::pack(input, 1).unwrap()).unwrap();
 
         let needs = history::history_needs_with_budget(&bundle, u64::MAX).unwrap();
         let needed = needs
@@ -2075,7 +2074,7 @@ mod tests {
         }
         state.draft_save(&doc.token, None).unwrap();
         assert!(!draft_asset_path.exists());
-        let outside = root.join("nota.capynote");
+        let outside = root.join("nota.carpi");
         fs::write(&outside, b"ajena").unwrap();
         let error = state
             .trash_data_file(outside.to_str().unwrap())
@@ -2119,14 +2118,14 @@ mod tests {
         let big = root.join("grande.png");
         {
             let file = fs::File::create(&big).unwrap();
-            file.set_len(capynote_core::MAX_IMAGE_BYTES + 1).unwrap();
+            file.set_len(carpinote_core::MAX_IMAGE_BYTES + 1).unwrap();
         }
         let error = state.read_picked_file(big.to_str().unwrap()).unwrap_err();
         assert!(error.contains("elegido"), "{error}");
 
         state.register_picked_path(big.clone());
         let bytes = state.read_picked_file(big.to_str().unwrap()).unwrap();
-        assert_eq!(bytes.len() as u64, capynote_core::MAX_IMAGE_BYTES + 1);
+        assert_eq!(bytes.len() as u64, carpinote_core::MAX_IMAGE_BYTES + 1);
         assert!(!state.take_picked_path(&big));
 
         let small = root.join("chica.png");
@@ -2156,7 +2155,7 @@ mod tests {
     #[test]
     fn save_as_over_an_existing_file_works_after_dialog_confirmation() {
         let root = temp_root("save-as-existing");
-        let target = copy_fixture("v3-text/expected.capynote", &root, "destino.capynote");
+        let target = copy_fixture("v3-text/expected.capynote", &root, "destino.carpi");
         let state = permissive_state(&root);
         let doc = state.new_document().unwrap();
         let error = state
@@ -2179,7 +2178,7 @@ mod tests {
     #[test]
     fn save_pick_registers_only_the_exact_path_returned_by_the_dialog() {
         let root = temp_root("save-pick-exact");
-        let existing = root.join("existente.capynote");
+        let existing = root.join("existente.carpi");
         fs::write(&existing, b"ajeno").unwrap();
         let state = permissive_state(&root);
         let doc = state.new_document().unwrap();
@@ -2258,9 +2257,9 @@ mod tests {
     #[test]
     fn jump_undo_then_checkpoint_records_the_pre_jump_archive_bytes() {
         let root = temp_root("jump-undo-checkpoint");
-        let note = copy_fixture("v3-images/expected.capynote", &root, "imagenes.capynote");
+        let note = copy_fixture("v3-images/expected.capynote", &root, "imagenes.carpi");
         let fixture_bytes = fs::read(fixture("v3-images/expected.capynote")).unwrap();
-        let core_opened = capynote_core::open(&fixture_bytes).unwrap();
+        let core_opened = carpinote_core::open(&fixture_bytes).unwrap();
         let archive_staged = archive_staged_name(core_opened.assets[0].entry_index, "01-foto.png");
         let archive_bytes = fs::read(fixture("v3-images/files/01-foto.png")).unwrap();
         let state = permissive_state(&root);
@@ -2366,7 +2365,7 @@ mod tests {
     fn open_maps_capy_asset_names_to_safe_staged_names_and_history() {
         use std::io::Write as _;
         let root = temp_root("capy-names");
-        let note = root.join("capy.capynote");
+        let note = root.join("capy.carpi");
         let bytes = {
             let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
             let options = zip::write::SimpleFileOptions::default();
@@ -2384,7 +2383,7 @@ mod tests {
             zip.finish().unwrap().into_inner()
         };
         fs::write(&note, &bytes).unwrap();
-        let core_opened = capynote_core::open(&bytes).unwrap();
+        let core_opened = carpinote_core::open(&bytes).unwrap();
         let aux_idx = core_opened
             .assets
             .iter()

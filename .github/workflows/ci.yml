@@ -94,23 +94,23 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: Core WASM check
-        run: cargo check -p capynote-core --target wasm32-unknown-unknown
+        run: cargo check -p carpinote-core --target wasm32-unknown-unknown
 
       - name: WASM crate check without history
-        run: cargo check -p capynote-wasm --target wasm32-unknown-unknown
+        run: cargo check -p carpinote-wasm --target wasm32-unknown-unknown
 
       - name: Assert no gix crates in the WASM dependency tree
         shell: bash
         run: |
-          tree="$(cargo tree -e normal --target wasm32-unknown-unknown -p capynote-wasm --prefix none)"
+          tree="$(cargo tree -e normal --target wasm32-unknown-unknown -p carpinote-wasm --prefix none)"
           printf '%s\n' "$tree"
           if printf '%s\n' "$tree" | grep -Eq '^gix(-[a-z0-9-]+)? v'; then
-            echo "capynote-wasm must not depend on gix or gix-* crates" >&2
+            echo "carpinote-wasm must not depend on gix or gix-* crates" >&2
             exit 1
           fi
-          core_tree="$(cargo tree -e normal -p capynote-core --prefix none)"
+          core_tree="$(cargo tree -e normal -p carpinote-core --prefix none)"
           if printf '%s\n' "$core_tree" | grep -Eq '^gix(-[a-z0-9-]+)? v'; then
-            echo "capynote-core must not depend on gix or gix-* crates" >&2
+            echo "carpinote-core must not depend on gix or gix-* crates" >&2
             exit 1
           fi
 
@@ -119,7 +119,7 @@ jobs:
 
       - name: Test offline browser flow
         if: runner.os == 'Linux'
-        run: pnpm --filter capynote-web test:offline
+        run: pnpm --filter carpinote-web test:offline
 
       - name: Lint frontend
         run: pnpm lint
@@ -135,4 +135,4 @@ jobs:
         run: sh -n install.sh && sh -n uninstall.sh && bash -n .github/scripts/set-version.sh
 
       - name: Check Tauri crate
-        run: cargo check -p capynote-desktop
+        run: cargo check -p carpinote-desktop

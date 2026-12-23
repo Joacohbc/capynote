@@ -1,7 +1,7 @@
 //! Self-update from the GitHub releases (.docs/releases.md). Only release builds made by CI
-//! (`CAPYNOTE_RELEASE` set at compile time) update themselves; a local `cargo build` never
+//! (`CARPINOTE_RELEASE` set at compile time) update themselves; a local `cargo build` never
 //! replaces its own binary. Downloads go through `curl`, the AppImage is checked with `sha256sum`
-//! and is replaced by rename, so the running capynote keeps its old file until it restarts.
+//! and is replaced by rename, so the running carpinote keeps its old file until it restarts.
 
 use crate::state::CloseGuard;
 use serde::{Deserialize, Serialize};
@@ -11,9 +11,9 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use tauri::State;
 
-const REPO: &str = "Joacohbc/capynote";
+const REPO: &str = "Joacohbc/carpinote";
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
-const ENABLED: bool = match option_env!("CAPYNOTE_RELEASE") {
+const ENABLED: bool = match option_env!("CARPINOTE_RELEASE") {
     Some(v) => !v.is_empty(),
     None => false,
 };
@@ -23,7 +23,7 @@ const LOCAL_BUILD_ERROR: &str = "esta compilación no se actualiza sola (compila
 const PLATFORM_ERROR: &str =
     "la auto-actualización solo está disponible en Linux; descarga el instalador desde GitHub";
 
-/// Path of the capynote AppImage (or binary outside one) as launched; after an update
+/// Path of the carpinote AppImage (or binary outside one) as launched; after an update
 /// `/proc/self/exe` points at the replaced (deleted) file, so restarts use this one.
 static LAUNCHED_AS: OnceLock<PathBuf> = OnceLock::new();
 
@@ -50,7 +50,7 @@ fn exe() -> Result<PathBuf, String> {
     LAUNCHED_AS
         .get()
         .cloned()
-        .ok_or_else(|| "no se pudo ubicar el binario de capynote".into())
+        .ok_or_else(|| "no se pudo ubicar el binario de carpinote".into())
 }
 
 #[derive(Serialize, Debug)]
@@ -131,7 +131,7 @@ fn curl(url: &str, dest: Option<&Path>) -> Result<Vec<u8>, String> {
         "-H",
         "Accept: application/vnd.github+json",
         "-A",
-        "capynote-updater",
+        "carpinote-updater",
         url,
     ]);
     #[cfg(windows)]
@@ -184,7 +184,7 @@ fn replace(from: &Path, to: &Path) -> Result<(), String> {
     let name = to
         .file_name()
         .and_then(|n| n.to_str())
-        .unwrap_or("capynote");
+        .unwrap_or("carpinote");
     let staged = to.with_file_name(format!(".{name}.new"));
     std::fs::copy(from, &staged)
         .map_err(|e| format!("no se pudo copiar {}: {e}", from.display()))?;
@@ -200,7 +200,7 @@ fn replace(from: &Path, to: &Path) -> Result<(), String> {
     allow(dead_code)
 )]
 fn desktop_appimage(version: &str) -> String {
-    format!("capynote-{version}-linux-x86_64.AppImage")
+    format!("carpinote-{version}-linux-x86_64.AppImage")
 }
 
 #[cfg_attr(
@@ -224,7 +224,7 @@ fn install_linux() -> Result<InstalledUpdate, String> {
         .parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| "no se pudo ubicar la carpeta de instalación".to_string())?;
-    let probe = dir.join(".capynote-write-test");
+    let probe = dir.join(".carpinote-write-test");
     std::fs::write(&probe, b"").map_err(|_| {
         format!(
             "{} no es escribible: actualiza con install.sh",
@@ -253,7 +253,7 @@ fn install_linux() -> Result<InstalledUpdate, String> {
         return Err("el release apunta a una URL de descarga no confiable".into());
     }
 
-    let tmp = std::env::temp_dir().join(format!("capynote-update-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("carpinote-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let result = (|| {
@@ -350,7 +350,7 @@ mod tests {
 
     fn temp_dir(label: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("capynote-update-{label}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("carpinote-update-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -380,24 +380,24 @@ mod tests {
     #[test]
     fn the_update_takes_the_desktop_appimage() {
         let names = [
-            "capynote-web-0.2.0-linux-x86_64.tar.gz",
-            "capynote-0.2.0-linux-x86_64.tar.gz",
-            "capynote-0.2.0-linux-x86_64.AppImage",
+            "carpinote-web-0.2.0-linux-x86_64.tar.gz",
+            "carpinote-0.2.0-linux-x86_64.tar.gz",
+            "carpinote-0.2.0-linux-x86_64.AppImage",
         ];
         assert_eq!(
             desktop_appimage("0.2.0"),
-            "capynote-0.2.0-linux-x86_64.AppImage"
+            "carpinote-0.2.0-linux-x86_64.AppImage"
         );
         assert_eq!(
             names.iter().find(|n| **n == desktop_appimage("0.2.0")),
-            Some(&"capynote-0.2.0-linux-x86_64.AppImage")
+            Some(&"carpinote-0.2.0-linux-x86_64.AppImage")
         );
     }
 
     #[test]
     fn resolve_exe_path_prefers_appimage_over_current_exe() {
-        let appimage = PathBuf::from("/home/user/.local/bin/capynote");
-        let current = PathBuf::from("/tmp/.mount_capynote/usr/bin/capynote");
+        let appimage = PathBuf::from("/home/user/.local/bin/carpinote");
+        let current = PathBuf::from("/tmp/.mount_carpinote/usr/bin/carpinote");
         assert_eq!(
             resolve_exe_path(Some(appimage.clone().into_os_string()), Ok(current)),
             Some(appimage)
@@ -406,7 +406,7 @@ mod tests {
 
     #[test]
     fn resolve_exe_path_ignores_empty_appimage_and_falls_back() {
-        let current = PathBuf::from("/usr/bin/capynote");
+        let current = PathBuf::from("/usr/bin/carpinote");
         assert_eq!(
             resolve_exe_path(Some(OsString::new()), Ok(current.clone())),
             Some(current.clone())
@@ -424,19 +424,19 @@ mod tests {
     #[test]
     fn only_trusts_github_release_urls() {
         for url in [
-            "https://github.com/Joacohbc/capynote/releases/download/v0.2.0/capynote-0.2.0-linux-x86_64.AppImage",
-            "https://api.github.com/repos/Joacohbc/capynote/releases/assets/1",
+            "https://github.com/Joacohbc/carpinote/releases/download/v0.2.0/carpinote-0.2.0-linux-x86_64.AppImage",
+            "https://api.github.com/repos/Joacohbc/carpinote/releases/assets/1",
             "https://objects.githubusercontent.com/github-production-release-asset-2e65be/1",
             "https://release-assets.githubusercontent.com/git-lfs/1",
         ] {
             assert!(is_trusted_github_url(url), "{url}");
         }
         for url in [
-            "http://github.com/Joacohbc/capynote",
-            "https://github.com.evil.example/capynote",
-            "https://github.com@evil.example/capynote",
-            "https://raw.githubusercontent.com/Joacohbc/capynote/main/file",
-            "file:///tmp/capynote",
+            "http://github.com/Joacohbc/carpinote",
+            "https://github.com.evil.example/carpinote",
+            "https://github.com@evil.example/carpinote",
+            "https://raw.githubusercontent.com/Joacohbc/carpinote/main/file",
+            "file:///tmp/carpinote",
             "",
         ] {
             assert!(!is_trusted_github_url(url), "{url}");
@@ -446,13 +446,13 @@ mod tests {
     #[test]
     fn replace_swaps_the_binary_atomically() {
         let root = temp_dir("replace");
-        let from = root.join("capynote.new");
-        let to = root.join("capynote");
+        let from = root.join("carpinote.new");
+        let to = root.join("carpinote");
         std::fs::write(&from, b"new").unwrap();
         std::fs::write(&to, b"old").unwrap();
         replace(&from, &to).unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), b"new");
-        assert!(!root.join(".capynote.new").exists());
+        assert!(!root.join(".carpinote.new").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -461,8 +461,8 @@ mod tests {
     fn replace_preserves_executable_mode() {
         use std::os::unix::fs::PermissionsExt;
         let root = temp_dir("replace-mode");
-        let from = root.join("capynote.new");
-        let to = root.join("capynote");
+        let from = root.join("carpinote.new");
+        let to = root.join("carpinote");
         std::fs::write(&from, b"new").unwrap();
         std::fs::write(&to, b"old").unwrap();
         std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -475,7 +475,7 @@ mod tests {
     #[test]
     fn replace_reports_a_missing_source() {
         let root = temp_dir("replace-missing");
-        let result = replace(&root.join("missing"), &root.join("capynote"));
+        let result = replace(&root.join("missing"), &root.join("carpinote"));
         assert!(result.is_err());
         let _ = std::fs::remove_dir_all(&root);
     }

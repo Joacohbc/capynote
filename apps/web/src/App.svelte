@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { IconButton, NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, t } from "capynote-editor";
-  import type { Core, NoteEditorInstance, NoteHostPreferences, TranslateParams } from "capynote-editor";
+  import { IconButton, NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, t } from "carpinote-editor";
+  import type { Core, NoteEditorInstance, NoteHostPreferences, TranslateParams } from "carpinote-editor";
   import { createFontLister } from "@/lib/fonts.ts";
   import type { WebEnv } from "@/lib/env.ts";
   import type { OpenedFile } from "@/lib/fsAccess.ts";
@@ -31,7 +31,7 @@
   const tr = (text: string, params: TranslateParams = null): string => t(text, params);
 
   function inlineWasmBytes(): Uint8Array | null {
-    const el = env.document?.getElementById("capynote-wasm") as HTMLTemplateElement | null;
+    const el = env.document?.getElementById("carpinote-wasm") as HTMLTemplateElement | null;
     const raw = (el?.content?.textContent ?? el?.textContent ?? "").trim();
     if (!raw) return null;
     const binary = atob(raw.replace(/\s+/g, ""));
@@ -41,7 +41,7 @@
   }
 
   function coreForBuild(): Core {
-    if (!env.document?.getElementById("capynote-wasm")) return defaultCore;
+    if (!env.document?.getElementById("carpinote-wasm")) return defaultCore;
     let bytes: Uint8Array | null = null;
     return {
       ...defaultCore,
@@ -170,7 +170,7 @@
 
 <div class="app">
   <header class="topbar">
-    <span class="brand">capynote</span>
+    <span class="brand">carpinote</span>
     <span class="spacer"></span>
     {#if host}
       <span
@@ -209,7 +209,7 @@
     {:else}
       <section class="landing">
         <h1>{tr("Tus notas, sin servidor")}</h1>
-        <p>{tr("Abre una nota .capynote o crea una nueva. Todo se procesa en tu navegador.")}</p>
+        <p>{tr("Abre una nota .carpi o crea una nueva. Todo se procesa en tu navegador.")}</p>
         {#if error}
           <p class="error" role="alert">{error}</p>
         {/if}

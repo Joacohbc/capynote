@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { excalidrawOffline } from "capynote-editor/vite";
+import { excalidrawOffline } from "carpinote-editor/vite";
 
 const fromRoot = (path) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -18,10 +18,10 @@ export default defineConfig({
     lib: {
       entry: fromRoot("./src/index.ts"),
       formats: ["es"],
-      fileName: "capynote-editor",
+      fileName: "carpinote-editor",
     },
     rollupOptions: {
-      external: ["capynote-core-wasm"],
+      external: ["carpinote-core-wasm"],
     },
     outDir: "dist",
     emptyOutDir: true,

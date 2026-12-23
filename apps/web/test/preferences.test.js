@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import { followLanguage, getLang, setLang } from "capynote-editor";
+import { followLanguage, getLang, setLang } from "carpinote-editor";
 import App from "@/App.svelte";
 import { createWebPreferences } from "@/lib/preferences.ts";
 import { createWebHost } from "@/lib/webHost.ts";
 
-const KEY = "capynote.preferences";
+const KEY = "carpinote.preferences";
 
 function memoryStorage(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -90,4 +90,14 @@ describe("web preferences", () => {
     expect(target.querySelector(".file-pill").title).toBe("Ctrl+Shift+K descarga una copia.");
     unmount(component);
   });
+});
+
+it("starts from the preferences saved by capynote", async () => {
+  const values = new Map([["capynote.preferences", '{"theme":"light"}']]);
+  const localStorage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); } };
+  const preferences = createWebPreferences({ localStorage });
+  await preferences.load();
+  expect(preferences.get("theme")).toBe("light");
+  await preferences.set("appIcon", "sheetBlue");
+  expect(JSON.parse(values.get("carpinote.preferences"))).toEqual({ theme: "light", appIcon: "sheetBlue" });
 });

@@ -4,7 +4,7 @@
 // changes and shows host notices.
 
 import { flushSync, mount, unmount } from "svelte";
-import { Icon, NoteEditor, createShortcuts, defaultCore, followAppIcon, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "capynote-editor";
+import { Icon, NoteEditor, createShortcuts, defaultCore, followAppIcon, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "carpinote-editor";
 import type {
   Core,
   Language,
@@ -13,7 +13,7 @@ import type {
   NoteHost,
   SaveResult,
   TranslateParams,
-} from "capynote-editor";
+} from "carpinote-editor";
 import type { DesktopHost } from "@/desktopHost.ts";
 import type { UpdateInfo } from "@/commands.ts";
 import { createTitleBar } from "@/titleBar.ts";
@@ -65,7 +65,7 @@ function noteNameFromPath(path: string | null | undefined): string | null {
   if (!path) return null;
   const base = path.split(/[\\/]/).filter(Boolean).pop() ?? "";
   if (!base) return null;
-  return base.replace(/\.capynote$/i, "");
+  return base.replace(/\.(carpi|capynote)$/i, "");
 }
 
 /**

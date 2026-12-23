@@ -1,5 +1,5 @@
 {
-  "name": "capynote-editor",
+  "name": "carpinote-editor",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -30,7 +30,7 @@
     "@mermaid-js/diagram-state": "13.0.0",
     "@mermaid-js/diagram-timeline": "13.0.0",
     "@mermaid-js/mermaid-base": "13.0.0",
-    "capynote-core-wasm": "workspace:*",
+    "carpinote-core-wasm": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

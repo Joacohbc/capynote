@@ -22,7 +22,7 @@ Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de 
 
 ### En capy (después de v1)
 
-- **K1 — capy adopta v1.** Actualizar `.capynote-rev` al commit del tag y adoptar `writeImage` y los trailers del checkpoint en `CapyHost` / `crates/capy-note`. Añadir `excalidrawOffline()` (`capynote-editor/vite`) a su configuración de Vite: sin él, Excalidraw pide fuentes a un CDN.
+- **K1 — capy adopta v1.** Cambiar los nombres `capynote-*` por `carpinote-*` en sus dependencias e imports, y reconocer `.carpi` además de `.capynote`. Actualizar `.capynote-rev` al commit del tag y adoptar `writeImage` y los trailers del checkpoint en `CapyHost` / `crates/capy-note`. Añadir `excalidrawOffline()` (`carpinote-editor/vite`) a su configuración de Vite: sin él, Excalidraw pide fuentes a un CDN.
 
 ### Funciones nuevas (después de v1)
 
@@ -30,4 +30,4 @@ Orden de dependencias: primero se publica v1 y capy la adopta (K1). Después de 
 
 N12 es una mejora para después de v1, no prioritaria ahora.
 
-- **N12 — Notas de ejemplo (`.capynote`).** Incluir notas de ejemplo listas para abrir (en el repositorio, la versión web y/o desde la pantalla inicial) que muestren bloques, formato, tablas redimensionables, enlaces, código, chips de imágenes/archivos/pegados y capacidades del formato para descubrir qué se puede hacer con capynote.
+- **N12 — Notas de ejemplo (`.carpi`).** Incluir notas de ejemplo listas para abrir (en el repositorio, la versión web y/o desde la pantalla inicial) que muestren bloques, formato, tablas redimensionables, enlaces, código, chips de imágenes/archivos/pegados y capacidades del formato para descubrir qué se puede hacer con carpinote.

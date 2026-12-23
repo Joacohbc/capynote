@@ -1,5 +1,5 @@
-// Shapes that cross the WASM boundary. They mirror the structs of `capynote-core` and the
-// responses built in `crates/capynote-wasm`; test/types.test.js fails when a field is missing.
+// Shapes that cross the WASM boundary. They mirror the structs of `carpinote-core` and the
+// responses built in `crates/carpinote-wasm`; test/types.test.js fails when a field is missing.
 
 /** Warning thresholds, extension lists and memory ceilings; the core owns every value. */
 export interface Limits {

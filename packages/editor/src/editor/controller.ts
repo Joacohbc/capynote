@@ -43,7 +43,7 @@ import { isEditableDiagram } from "@/excalidraw/source.ts";
 import { mermaidCode } from "@/mermaid/source.ts";
 import { bindingOf, createShortcuts } from "@/shortcuts.ts";
 import { linkTitle } from "@/sites.ts";
-import type { Limits, ThresholdWarning } from "capynote-core-wasm";
+import type { Limits, ThresholdWarning } from "carpinote-core-wasm";
 import type { ConfirmFiles } from "@/annotate/session.ts";
 import type { Block, Chip, ChipImage, Fields, LinkChip, NoteDoc, RunInput, TextBlockType } from "@/model.ts";
 import type { ChipInfo } from "@/media.ts";

@@ -1,4 +1,4 @@
-use capynote_history::{
+use carpinote_history::{
     checkpoint, export_bundle, history_needs, import_bundle, status, CheckpointFiles, ObjectId,
     Repository,
 };
@@ -650,7 +650,7 @@ fn four_hundred_commits_sharing_a_100k_assets_tree_finish_quickly() {
 
 #[test]
 fn many_tiny_objects_with_a_small_budget_fail_with_a_spanish_memory_error() {
-    use capynote_history::OBJECT_OVERHEAD_BYTES;
+    use carpinote_history::OBJECT_OVERHEAD_BYTES;
     let (mut entries, commit_oid) = valid_history_entries();
     for index in 0..5_000u32 {
         let blob = vec![(index % 251) as u8, (index / 251) as u8];

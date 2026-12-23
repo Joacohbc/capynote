@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe("shortcut table", () => {
-  it("keeps the shortcuts that capynote always had", () => {
+  it("keeps the shortcuts that carpinote always had", () => {
     const defaults = {
       "Mod+S": "save", "Mod+Shift+S": "saveAs", "Mod+O": "open", "Mod+N": "new",
       "Mod+Z": "undo", "Mod+Y": "redo", "Mod+Shift+Z": "redo", "Mod+Shift+V": "pastePlain",

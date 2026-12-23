@@ -8,7 +8,7 @@
 #![forbid(unsafe_code)]
 
 #[cfg(target_arch = "wasm32")]
-compile_error!("capynote-history solo existe en hosts nativos; el build web no compila historial");
+compile_error!("carpinote-history solo existe en hosts nativos; el build web no compila historial");
 
 mod bundle;
 mod objects;
@@ -33,8 +33,8 @@ pub use trailers::{format_message, format_trailers, parse_trailers, Trailer};
 
 /// Maximum checkpoints kept in a note (the newest ones).
 pub const MAX_COMMITS: usize = 80;
-/// Warning threshold for `history.bundle`, shared with `capynote-core`; history only warns.
-pub use capynote_core::MAX_HISTORY_BUNDLE_BYTES;
+/// Warning threshold for `history.bundle`, shared with `carpinote-core`; history only warns.
+pub use carpinote_core::MAX_HISTORY_BUNDLE_BYTES;
 /// Warning thresholds for the bundle reader; only the host memory budget blocks (device safety).
 pub const MAX_HISTORY_OBJECTS: usize = 20_000;
 pub const MAX_HISTORY_UNCOMPRESSED_BYTES: u64 = 512 * 1024 * 1024;

@@ -196,7 +196,7 @@
       </div>
       {#if hasGpuChoice}
         <div class="row">
-          <span class="name"><label for="cn-pref-gpu">{t("Aceleración por GPU")}</label><InfoTip id="cn-pref-gpu-hint" text={t("Hace más fluidos los dibujos. Se aplica al volver a abrir capynote. Si la ventana queda en blanco, ábrelo con CAPYNOTE_GPU_COMPOSITING=0.")} /></span>
+          <span class="name"><label for="cn-pref-gpu">{t("Aceleración por GPU")}</label><InfoTip id="cn-pref-gpu-hint" text={t("Hace más fluidos los dibujos. Se aplica al volver a abrir carpinote. Si la ventana queda en blanco, ábrelo con CARPINOTE_GPU_COMPOSITING=0.")} /></span>
           <input
             id="cn-pref-gpu"
             type="checkbox"
@@ -208,7 +208,7 @@
       {/if}
       {#if clearExports}
         <div class="row">
-          <span class="name"><span class="label">{t("Notas copiadas como exportación")}</span><InfoTip id="cn-pref-exports-hint" text={t("«Copiar» deja la nota y sus archivos en una carpeta de capynote, que se borra sola a los 7 días. Al borrarla antes, las rutas que ya pegaste dejan de funcionar.")} /></span>
+          <span class="name"><span class="label">{t("Notas copiadas como exportación")}</span><InfoTip id="cn-pref-exports-hint" text={t("«Copiar» deja la nota y sus archivos en una carpeta de carpinote, que se borra sola a los 7 días. Al borrarla antes, las rutas que ya pegaste dejan de funcionar.")} /></span>
           <button type="button" id="cn-pref-exports" aria-describedby="cn-pref-exports-hint" disabled={isClearing} onclick={emptyExports}>{t("Borrar")}</button>
         </div>
         <p class="result" role="status">{exportsResult}</p>
@@ -223,7 +223,7 @@
       />
     </div>
     {#if saveFailed}
-      <p class="alert" role="alert">{t("No se pudieron guardar las preferencias. El cambio dura hasta cerrar capynote.")}</p>
+      <p class="alert" role="alert">{t("No se pudieron guardar las preferencias. El cambio dura hasta cerrar carpinote.")}</p>
     {/if}
     <div class="buttons">
       <button type="button" onclick={restore}>{t("Restaurar valores por defecto")}</button>

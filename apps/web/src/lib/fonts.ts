@@ -1,4 +1,4 @@
-import type { NoteHostSystem } from "capynote-editor";
+import type { NoteHostSystem } from "carpinote-editor";
 import type { WebEnv } from "@/lib/env.ts";
 
 /** Lists the fonts of this computer (Chromium only, asks for permission), or undefined without support. */

@@ -1,12 +1,12 @@
 [package]
-name = "capynote-core"
+name = "carpinote-core"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
 [lib]
-name = "capynote_core"
+name = "carpinote_core"
 path = "src/lib.rs"
 
 [dependencies]

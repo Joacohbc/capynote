@@ -1,6 +1,6 @@
 // Result shapes of the Tauri commands in apps/desktop/src-tauri, copied from the Rust structs
 // (serde camelCase). Binary response bodies are raw and untrusted, so they stay `unknown`.
-import type { HistoryStatus } from "capynote-editor";
+import type { HistoryStatus } from "carpinote-editor";
 
 export type Platform = "macos" | "windows" | "linux" | "unknown";
 

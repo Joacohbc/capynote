@@ -1,6 +1,6 @@
-//! capynote desktop host: Tauri v2 backend for Linux, macOS and Windows.
+//! carpinote desktop host: Tauri v2 backend for Linux, macOS and Windows.
 //!
-//! The webview runs the editor and the `.capynote` format through WASM; this crate only moves
+//! The webview runs the editor and the `.carpi` format through WASM; this crate only moves
 //! bytes, checks versions and resources, manages staging/drafts and hosts native history.
 
 mod app_icon;
@@ -15,6 +15,8 @@ mod state;
 mod update;
 #[cfg(target_os = "linux")]
 pub mod webkit;
+
+pub use resources::adopt_previous_data;
 
 use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
@@ -88,9 +90,9 @@ fn build_macos_menu<R: tauri::Runtime>(
     }
     let save_as = save_as_builder.build(app)?;
 
-    let app_menu = SubmenuBuilder::new(app, "capynote")
+    let app_menu = SubmenuBuilder::new(app, "carpinote")
         .about(Some(AboutMetadata {
-            name: Some("capynote".into()),
+            name: Some("carpinote".into()),
             version: Some(env!("CARGO_PKG_VERSION").into()),
             ..Default::default()
         }))
@@ -154,7 +156,7 @@ pub fn run() {
     let state = match AppState::system() {
         Ok(state) => Arc::new(state),
         Err(error) => {
-            eprintln!("capynote: {error}");
+            eprintln!("carpinote: {error}");
             std::process::exit(1);
         }
     };
@@ -280,7 +282,7 @@ pub fn run() {
     let app = match builder.build(tauri::generate_context!()) {
         Ok(app) => app,
         Err(error) => {
-            eprintln!("capynote: {error}");
+            eprintln!("carpinote: {error}");
             std::process::exit(1);
         }
     };

@@ -1,4 +1,4 @@
-// Lightweight Node/happy-dom harness for the built single-file app (apps/web/dist/capynote.html).
+// Lightweight Node/happy-dom harness for the built single-file app (apps/web/dist/carpinote.html).
 // It parses the artifact, evaluates the inline module script (replacing import.meta, which only
 // exists in modules and the single build never reaches), clicks the new-note button and returns typed DOM.
 import { existsSync, readFileSync } from "node:fs";
@@ -26,17 +26,17 @@ function sleep(ms) {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
 }
 
-export async function openCapynoteHtml() {
-  const htmlPath = join(rootDir, "apps/web/dist/capynote.html");
+export async function openCarpinoteHtml() {
+  const htmlPath = join(rootDir, "apps/web/dist/carpinote.html");
   if (!existsSync(htmlPath)) {
-    throw new Error("missing apps/web/dist/capynote.html; run pnpm -r build first");
+    throw new Error("missing apps/web/dist/carpinote.html; run pnpm -r build first");
   }
 
   const started = performance.now();
   const html = readFileSync(htmlPath, "utf8");
   const scriptMatch = /<script type="module">([\s\S]*?)<\/script>/.exec(html);
-  if (!scriptMatch) throw new Error("capynote.html has no inline module script");
-  const script = scriptMatch[1].replaceAll("import.meta", `({ url: "http://localhost/capynote.html" })`);
+  if (!scriptMatch) throw new Error("carpinote.html has no inline module script");
+  const script = scriptMatch[1].replaceAll("import.meta", `({ url: "http://localhost/carpinote.html" })`);
 
   const { Window } = await loadHappyDom();
   const window = new Window({
@@ -62,7 +62,7 @@ export async function openCapynoteHtml() {
         if (button) return button;
         await sleep(5);
       }
-      throw new Error("capynote.html did not render the landing buttons");
+      throw new Error("carpinote.html did not render the landing buttons");
     },
     async openNewNote() {
       const button = await this.waitForNewNoteButton();
@@ -74,10 +74,10 @@ export async function openCapynoteHtml() {
           return { doc, readyMs: performance.now() - clickedAt };
         }
         const error = window.document.querySelector(".error");
-        if (error?.textContent) throw new Error(`capynote.html failed to open a new note: ${error.textContent}`);
+        if (error?.textContent) throw new Error(`carpinote.html failed to open a new note: ${error.textContent}`);
         await sleep(5);
       }
-      throw new Error("timed out waiting for the editable note in capynote.html");
+      throw new Error("timed out waiting for the editable note in carpinote.html");
     },
     async close() {
       await window.happyDOM.close();

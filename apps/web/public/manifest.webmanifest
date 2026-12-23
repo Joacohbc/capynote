@@ -1,7 +1,7 @@
 {
-  "name": "capynote",
-  "short_name": "capynote",
-  "description": "Editor de notas .capynote sin servidor.",
+  "name": "carpinote",
+  "short_name": "carpinote",
+  "description": "Editor de notas .carpi sin servidor.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -6,7 +6,7 @@ import { initCore, limits } from "@/core.ts";
 import { makeImageChip, serializeDocJson } from "@/doc.ts";
 import { buildPayload, checkpointRequestOf, collectPayloadAssets, exportRequestOf, packInputOf, zipExportOf } from "@/payload.ts";
 
-const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 beforeAll(async () => { await initCore(wasmBytes); });
 
 const text = (value) => ({ type: "text", text: value, bold: false, italic: false, underline: false, strike: false, code: false, link: null });

@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const rootDir = resolve(packageDir, "../..");
 const outDir = join(packageDir, "pkg");
-const outName = "capynote_core_wasm";
-const cargoWasm = join(rootDir, "target/wasm32-unknown-unknown/release/capynote_wasm.wasm");
+const outName = "carpinote_core_wasm";
+const cargoWasm = join(rootDir, "target/wasm32-unknown-unknown/release/carpinote_wasm.wasm");
 
 function run(command, args) {
   const result = spawnSync(command, args, { cwd: rootDir, stdio: "inherit" });
@@ -46,7 +46,7 @@ function checkWasmBindgen() {
   }
 }
 
-run("cargo", ["build", "--target", "wasm32-unknown-unknown", "--release", "-p", "capynote-wasm"]);
+run("cargo", ["build", "--target", "wasm32-unknown-unknown", "--release", "-p", "carpinote-wasm"]);
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });

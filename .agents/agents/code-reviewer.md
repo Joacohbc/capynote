@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Reviews a capynote diff strictly against the approved SPEC / Task Card, AGENTS.md and the governing .docs/ (format compatibility rules, core purity, NoteHost boundary, JS keystroke path, offline, i18n, design variables, tests) and checks that every affected doc is updated. Read-only; runs in a clean context without conversation history.
+description: Reviews a carpinote diff strictly against the approved SPEC / Task Card, AGENTS.md and the governing .docs/ (format compatibility rules, core purity, NoteHost boundary, JS keystroke path, offline, i18n, design variables, tests) and checks that every affected doc is updated. Read-only; runs in a clean context without conversation history.
 tools: Read, Grep, Glob, Bash
 ---
 

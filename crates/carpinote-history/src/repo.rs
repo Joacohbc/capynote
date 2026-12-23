@@ -10,7 +10,7 @@ use crate::objects::{
 use crate::pack::{decode_pack, scan_pack, write_pack, ExportStats};
 use crate::trailers::{build_checkpoint_message, parse_trailers, Trailer};
 use crate::{max_objects_for_budget, MAX_COMMITS, OBJECT_OVERHEAD_BYTES};
-use capynote_core::{is_archive_asset_name, JsonHeader, FORMAT_VERSION};
+use carpinote_core::{is_archive_asset_name, JsonHeader, FORMAT_VERSION};
 use gix_hash::ObjectId;
 use gix_object::{Kind as ObjectKind, TreeRefIter};
 use serde::{Deserialize, Serialize};

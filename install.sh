@@ -1,43 +1,43 @@
 #!/bin/sh
-# Installs (or updates) capynote from the GitHub releases:
+# Installs (or updates) carpinote from the GitHub releases:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh -s -- --check
+#   curl -fsSL https://raw.githubusercontent.com/Joacohbc/carpinote/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Joacohbc/carpinote/main/install.sh | sh -s -- --check
 #
 # --check only reports dependencies. Missing required download tools stop the install before
 # anything is replaced; recommended programs and FUSE 2 only warn.
 # The script never runs sudo: it prints the command that installs what is missing.
 # A private fork can authenticate with a logged-in `gh` or GITHUB_TOKEN.
 #
-# Environment: CAPYNOTE_VERSION (e.g. v0.2.0; default latest), CAPYNOTE_BIN_DIR (default
-# ~/.local/bin). Remove capynote with uninstall.sh (saved to ~/.local/share/capynote/).
+# Environment: CARPINOTE_VERSION (e.g. v0.2.0; default latest), CARPINOTE_BIN_DIR (default
+# ~/.local/bin). Remove carpinote with uninstall.sh (saved to ~/.local/share/carpinote/).
 set -eu
 
-REPO="Joacohbc/capynote"
-BIN_DIR="${CAPYNOTE_BIN_DIR:-$HOME/.local/bin}"
+REPO="Joacohbc/carpinote"
+BIN_DIR="${CARPINOTE_BIN_DIR:-$HOME/.local/bin}"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
-VERSION="${CAPYNOTE_VERSION:-latest}"
+VERSION="${CARPINOTE_VERSION:-latest}"
 
 # program|package|what stops working without it
 RECOMMENDED="curl|curl|automatic updates
 xdg-open|xdg-utils|opening links"
 
-say() { printf 'capynote: %s\n' "$*"; }
-die() { printf 'capynote: error: %s\n' "$*" >&2; exit 1; }
+say() { printf 'carpinote: %s\n' "$*"; }
+die() { printf 'carpinote: error: %s\n' "$*" >&2; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
 
 usage() {
   cat <<'EOF'
 Usage: install.sh [--check]
 
-Installs or updates capynote from the GitHub releases (Linux x86_64 AppImage).
+Installs or updates carpinote from the GitHub releases (Linux x86_64 AppImage).
 
   --check    only check required tools, FUSE 2 and recommended programs
   -h, --help show this help
 
 Environment:
-  CAPYNOTE_VERSION       release tag to install (default: latest)
-  CAPYNOTE_BIN_DIR       install directory (default: ~/.local/bin)
+  CARPINOTE_VERSION       release tag to install (default: latest)
+  CARPINOTE_BIN_DIR       install directory (default: ~/.local/bin)
   GITHUB_TOKEN           token for private forks or rate-limited API requests
 EOF
 }
@@ -95,7 +95,7 @@ report_fuse() {
     pacman) say "  sudo pacman -S fuse2" ;;
     *) say "  install libfuse2 with your package manager" ;;
   esac
-  say "  or run capynote with APPIMAGE_EXTRACT_AND_RUN=1"
+  say "  or run carpinote with APPIMAGE_EXTRACT_AND_RUN=1"
 }
 
 # Prints "program|package|purpose" for each missing program of a list.
@@ -150,7 +150,7 @@ trap 'rm -rf "$TMP"' EXIT INT TERM
 download() {
   if [ -z "${GITHUB_TOKEN:-}" ] && has gh && gh auth status >/dev/null 2>&1; then
     tag=""; [ "$VERSION" = latest ] || tag="$VERSION"
-    gh release download $tag --repo "$REPO" --pattern "capynote-[0-9]*-linux-$ARCH.AppImage*" --dir "$TMP" \
+    gh release download $tag --repo "$REPO" --pattern "carpinote-[0-9]*-linux-$ARCH.AppImage*" --dir "$TMP" \
       || die "gh could not download release ${tag:-latest}"
     return
   fi
@@ -165,7 +165,7 @@ download() {
   tr ',' '\n' <"$TMP/release.json" \
     | sed -n -e 's/.*"url": *"\(https:[^"]*\/assets\/[0-9]*\)".*/U \1/p' -e 's/.*"name": *"\([^"]*\)".*/N \1/p' \
     | awk '$1 == "U" { u = $2 } $1 == "N" && u != "" { print u "\t" $2; u = "" }' \
-    | grep -E "$(printf '\t')capynote-[0-9][^$(printf '\t')]*-linux-$ARCH\.AppImage(\.sha256)?\$" >"$TMP/assets" || true
+    | grep -E "$(printf '\t')carpinote-[0-9][^$(printf '\t')]*-linux-$ARCH\.AppImage(\.sha256)?\$" >"$TMP/assets" || true
   [ -s "$TMP/assets" ] || die "release $VERSION has no linux-$ARCH build"
   while IFS="$(printf '\t')" read -r url name; do
     curl -fsSL ${auth:+-H "$auth"} -H "Accept: application/octet-stream" "$url" -o "$TMP/$name" \
@@ -175,15 +175,15 @@ download() {
 
 say "downloading $VERSION…"
 download
-appimage=$(ls "$TMP"/capynote-[0-9]*-linux-$ARCH.AppImage 2>/dev/null | head -n1)
+appimage=$(ls "$TMP"/carpinote-[0-9]*-linux-$ARCH.AppImage 2>/dev/null | head -n1)
 [ -n "$appimage" ] || die "AppImage not found in the release"
 (cd "$TMP" && sha256sum -c "$(basename "$appimage").sha256" >/dev/null) || die "checksum mismatch"
 chmod +x "$appimage"
 
-# Replace by rename: a running capynote keeps its old file and picks the new one on restart.
+# Replace by rename: a running carpinote keeps its old file and picks the new one on restart.
 mkdir -p "$BIN_DIR"
-install -m 755 "$appimage" "$BIN_DIR/.capynote.new"
-mv -f "$BIN_DIR/.capynote.new" "$BIN_DIR/capynote"
+install -m 755 "$appimage" "$BIN_DIR/.carpinote.new"
+mv -f "$BIN_DIR/.carpinote.new" "$BIN_DIR/carpinote"
 
 # Extract the AppImage icons so menus, the panel and alt-tab all find them.
 icons="$DATA_DIR/icons/hicolor"
@@ -195,42 +195,49 @@ if [ -d "$extracted" ]; then
     size=$(basename "$(dirname "$(dirname "$png")")")
     size=${size%@*}
     mkdir -p "$icons/$size/apps"
-    cp "$png" "$icons/$size/apps/capynote.png"
+    cp "$png" "$icons/$size/apps/carpinote.png"
   done
   touch "$icons" 2>/dev/null || true
   has gtk-update-icon-cache && gtk-update-icon-cache -f -t -q "$icons" >/dev/null 2>&1 || true
 fi
 
 # Desktops such as Cinnamon do not resolve theme icons without index.theme; use the PNG path.
-icon_entry=capynote
+icon_entry=carpinote
 for candidate in 256x256 512x512 128x128 64x64 48x48 32x32; do
-  if [ -f "$icons/$candidate/apps/capynote.png" ]; then
-    icon_entry="$icons/$candidate/apps/capynote.png"
+  if [ -f "$icons/$candidate/apps/carpinote.png" ]; then
+    icon_entry="$icons/$candidate/apps/carpinote.png"
     break
   fi
 done
 
+# Until v0.1.15 the app was called capynote: remove what that installer left. The app moves the
+# drafts and settings by itself the first time it runs.
+rm -f "$BIN_DIR/capynote" "$BIN_DIR/.capynote.new" "$DATA_DIR/applications/capynote.desktop" \
+  "$DATA_DIR/mime/packages/capynote.xml" "$DATA_DIR"/icons/hicolor/*/apps/capynote.png \
+  "$DATA_DIR/capynote/uninstall.sh"
+
 mkdir -p "$DATA_DIR/applications"
-cat >"$DATA_DIR/applications/capynote.desktop" <<DESKTOP
+cat >"$DATA_DIR/applications/carpinote.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=capynote
-Comment=Editor de notas .capynote
-Exec=$BIN_DIR/capynote %f
+Name=carpinote
+Comment=Editor de notas .carpi
+Exec=$BIN_DIR/carpinote %f
 Icon=$icon_entry
 Terminal=false
-MimeType=application/x-capynote;
+MimeType=application/x-carpinote;
 Categories=Office;Utility;TextEditor;
-StartupWMClass=capynote
+StartupWMClass=carpinote
 DESKTOP
 has update-desktop-database && update-desktop-database "$DATA_DIR/applications" >/dev/null 2>&1 || true
 
 mkdir -p "$DATA_DIR/mime/packages"
-cat >"$DATA_DIR/mime/packages/capynote.xml" <<'MIME'
+cat >"$DATA_DIR/mime/packages/carpinote.xml" <<'MIME'
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-  <mime-type type="application/x-capynote">
-    <comment>Nota de capynote</comment>
+  <mime-type type="application/x-carpinote">
+    <comment>Nota de carpinote</comment>
+    <glob pattern="*.carpi"/>
     <glob pattern="*.capynote"/>
   </mime-type>
 </mime-info>
@@ -239,13 +246,13 @@ has update-mime-database && update-mime-database "$DATA_DIR/mime" >/dev/null 2>&
 
 # Best effort: the latest uninstall.sh from the repository.
 if has curl; then
-  mkdir -p "$DATA_DIR/capynote"
+  mkdir -p "$DATA_DIR/carpinote"
   if curl -fsSL "https://raw.githubusercontent.com/$REPO/main/uninstall.sh" \
-    -o "$DATA_DIR/capynote/.uninstall.sh.new" 2>/dev/null; then
-    chmod 755 "$DATA_DIR/capynote/.uninstall.sh.new"
-    mv -f "$DATA_DIR/capynote/.uninstall.sh.new" "$DATA_DIR/capynote/uninstall.sh"
+    -o "$DATA_DIR/carpinote/.uninstall.sh.new" 2>/dev/null; then
+    chmod 755 "$DATA_DIR/carpinote/.uninstall.sh.new"
+    mv -f "$DATA_DIR/carpinote/.uninstall.sh.new" "$DATA_DIR/carpinote/uninstall.sh"
   else
-    rm -f "$DATA_DIR/capynote/.uninstall.sh.new"
+    rm -f "$DATA_DIR/carpinote/.uninstall.sh.new"
   fi
 fi
 
@@ -253,6 +260,6 @@ say "installed $(basename "$appimage") in $BIN_DIR"
 case ":${PATH:-}:" in *":$BIN_DIR:"*) ;; *) say "add $BIN_DIR to your PATH" ;; esac
 report_recommended
 report_fuse
-if has pgrep && pgrep -x capynote >/dev/null 2>&1; then
-  say "capynote is running the previous version; restart it to use the new one"
+if has pgrep && { pgrep -x carpinote || pgrep -x capynote; } >/dev/null 2>&1; then
+  say "carpinote is running the previous version; restart it to use the new one"
 fi

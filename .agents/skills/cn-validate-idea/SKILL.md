@@ -1,6 +1,6 @@
 ---
 name: cn-validate-idea
-description: Critically validate a raw product or technical idea for capynote against .docs/ (product, format compatibility rules, architecture D1–Dn, security, roadmap) to surface contradictions, hidden costs and simpler alternatives before implementation. Read-only.
+description: Critically validate a raw product or technical idea for carpinote against .docs/ (product, format compatibility rules, architecture D1–Dn, security, roadmap) to surface contradictions, hidden costs and simpler alternatives before implementation. Read-only.
 argument-hint: "[raw idea]"
 ---
 
@@ -14,7 +14,7 @@ Read-only. Be constructively critical: name real tensions, costs and simpler opt
    - **Product fit:** does it serve the single author across web, desktop and capy?
    - **Format cost:** does it need a new version, a new chip kind or new associated files? Will older readers keep the data (rules 1–5)?
    - **Architecture cost:** does it break core purity, the `NoteHost` boundary, the JS keystroke path, offline or a `Dn`?
-   - **Performance:** keystroke latency, load time, bundle and `capynote.html` size.
+   - **Performance:** keystroke latency, load time, bundle and `carpinote.html` size.
    - **Roadmap tension:** conflicts or dependencies with planned points or open decisions.
    - **MVP:** the smallest slice that delivers the value.
 

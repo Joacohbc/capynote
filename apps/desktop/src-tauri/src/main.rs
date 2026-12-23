@@ -2,7 +2,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    // Before anything reads the preferences.
+    carpinote_desktop::adopt_previous_data();
     #[cfg(target_os = "linux")]
-    capynote_desktop::webkit::configure();
-    capynote_desktop::run();
+    carpinote_desktop::webkit::configure();
+    carpinote_desktop::run();
 }

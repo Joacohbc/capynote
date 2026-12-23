@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { assetCommits, assetTrailers, readAssetVersion } from "@/assetHistory.ts";
 import { initCore } from "@/core.ts";
 
-beforeAll(() => initCore(readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"))));
+beforeAll(() => initCore(readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"))));
 
 const commit = (id, trailers = []) => ({ id, trailers });
 

@@ -1,5 +1,5 @@
 import { mount } from "svelte";
-import { followAppIcon, followFonts, followLanguage, followTheme, showTabIcon } from "capynote-editor";
+import { followAppIcon, followFonts, followLanguage, followTheme, showTabIcon } from "carpinote-editor";
 import App from "@/App.svelte";
 import { createWebPreferences } from "@/lib/preferences.ts";
 import "@/app.css";
@@ -15,7 +15,7 @@ async function main(): Promise<void> {
   const target = document.getElementById("app") as HTMLElement;
   mount(App, { target, props: { preferences } });
 
-  const isSingle = Boolean(document.getElementById("capynote-wasm"));
+  const isSingle = Boolean(document.getElementById("carpinote-wasm"));
   if (!isSingle && import.meta.env.PROD && /^https?:$/.test(location.protocol)) {
     window.addEventListener("load", () => {
       navigator.serviceWorker?.register("./sw.js").catch(() => {});

@@ -2,7 +2,7 @@ use super::objects::{
     checkpoint_author_line, encode_commit, encode_tree, insert_object, parse_commit, TreeEntry,
 };
 use super::*;
-use capynote_core::FORMAT_VERSION;
+use carpinote_core::FORMAT_VERSION;
 
 fn files(text: &str, assets: &[(&str, &[u8])]) -> CheckpointFiles {
     CheckpointFiles {

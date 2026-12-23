@@ -11,9 +11,9 @@ import initWasm, {
   pack as wasmPack,
   sourceVersion as wasmSourceVersion,
   thresholdWarnings as wasmThresholdWarnings,
-} from "./pkg/capynote_core_wasm.js";
+} from "./pkg/carpinote_core_wasm.js";
 import { checkArchiveSize, checkPackInputs } from "./budget.ts";
-import type { InitInput, InitOutput } from "./pkg/capynote_core_wasm.js";
+import type { InitInput, InitOutput } from "./pkg/carpinote_core_wasm.js";
 import type { Inspection, Limits, OpenedArchive, PackInput, ThresholdSnapshot, ThresholdWarning } from "./types.ts";
 
 export type * from "./types.ts";

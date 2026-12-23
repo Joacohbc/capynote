@@ -6,9 +6,9 @@ Se aplican los principios de `hbc-code-design`: código autoexplicativo, nombres
 
 | Capa | Qué va | Qué no va |
 | --- | --- | --- |
-| `crates/capynote-core` | Formato, límites, compatibilidad, forma del árbol del historial, con tests | `std::fs`, red, rutas del SO, `wasm-bindgen` |
-| `crates/capynote-history` | Historial git nativo en memoria sobre los crates `gix-object`, `gix-pack`, `gix-hash` y `gix-zlib`, con tests | `std::fs`, red, proceso, reloj, rutas del SO, `wasm32` |
-| `crates/capynote-wasm` | Funciones finas que convierten tipos JS ↔ Rust | Lógica (va al core), historial |
+| `crates/carpinote-core` | Formato, límites, compatibilidad, forma del árbol del historial, con tests | `std::fs`, red, rutas del SO, `wasm-bindgen` |
+| `crates/carpinote-history` | Historial git nativo en memoria sobre los crates `gix-object`, `gix-pack`, `gix-hash` y `gix-zlib`, con tests | `std::fs`, red, proceso, reloj, rutas del SO, `wasm32` |
+| `crates/carpinote-wasm` | Funciones finas que convierten tipos JS ↔ Rust | Lógica (va al core), historial |
 | `packages/editor/src/**/*.ts` | Lógica pura del editor (modelo, markdown, DOM, pegar) con `*.test.js` al lado | Acceso al host fuera de `NoteHost` |
 | `packages/editor/src/**/*.svelte` | Vistas: estado local, eventos | Reglas del formato |
 | `apps/*` | Un host: implementa `NoteHost` y nada más | Lógica del formato o del editor |
@@ -25,7 +25,7 @@ Se aplican los principios de `hbc-code-design`: código autoexplicativo, nombres
 
 - Svelte 5 con runes (`$state`, `$derived`, `$props`).
 - El código de `packages/editor/src`, `packages/core-wasm`, `apps/web/src` y `apps/desktop/ui` se escribe en TypeScript estricto (`tsconfig.base.json`) y sin `any`; las pruebas siguen en JavaScript. Lo que devuelve el WASM se declara en `packages/core-wasm/types.ts` y el contrato del host en `host.ts`. Lo que llega de fuera (JSON de una nota, IPC, preferencias) entra como `unknown` y se comprueba antes de usarlo.
-- Imports dentro de un paquete con alias absoluto y extensión (`@/doc.ts`, `@/host.ts`), nunca `./` o `../`; un test lo comprueba en el editor, la web y el escritorio. `packageAlias` (`capynote-editor/vite`) hace que `@/` sea la carpeta de cada paquete. Los archivos que Node ejecuta sin empaquetador (`core-wasm`, `vite/`, `e2e`, `bench` y las configuraciones) usan rutas relativas, porque Node no resuelve `@/`.
+- Imports dentro de un paquete con alias absoluto y extensión (`@/doc.ts`, `@/host.ts`), nunca `./` o `../`; un test lo comprueba en el editor, la web y el escritorio. `packageAlias` (`carpinote-editor/vite`) hace que `@/` sea la carpeta de cada paquete. Los archivos que Node ejecuta sin empaquetador (`core-wasm`, `vite/`, `e2e`, `bench` y las configuraciones) usan rutas relativas, porque Node no resuelve `@/`.
 - Textos visibles: `t("literal en español")` con su entrada en inglés en el mismo cambio. Las traducciones están solo en `packages/editor/src/locales/` (y en `locale.rs` las del menú y los diálogos nativos), nunca junto al código que las usa; un test detecta las que faltan y las que sobran.
 - Estilos: solo variables `--cn-*` con valor por defecto; nunca colores sueltos.
 - Binarios: `Uint8Array`, `Blob` y `ArrayBuffer`; nunca base64 ni JSON.

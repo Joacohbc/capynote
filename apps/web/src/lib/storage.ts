@@ -1,10 +1,11 @@
 // Staging and draft storage for the web host: OPFS when available, IndexedDB fallback, and an
 // in-memory adapter for file://, tests and browsers without persistent storage. Never network.
-import { t } from "capynote-editor";
+import { t } from "carpinote-editor";
 import { detectCapabilities } from "@/lib/capabilities.ts";
 import type { Capabilities } from "@/lib/capabilities.ts";
 import type { WebEnv } from "@/lib/env.ts";
 
+// Named after capynote, the first name of the app, so old browsers do not keep files nobody deletes.
 const OPFS_DIR = "capynote-staging";
 const DB_NAME = "capynote";
 const STORE_NAME = "staging";

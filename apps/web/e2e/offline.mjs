@@ -1,6 +1,6 @@
 // Real Chrome offline test: creates, edits, saves, imports and converts diagrams with the network cut,
 // in the static site (from the service worker precache, with the local server stopped) and in
-// the single-file capynote.html opened with file://.
+// the single-file carpinote.html opened with file://.
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -85,9 +85,9 @@ function remaining(deadline, what) {
 }
 
 function requireBuild() {
-  for (const file of ["index.html", "capynote.html", "sw.js"]) {
+  for (const file of ["index.html", "carpinote.html", "sw.js"]) {
     if (!existsSync(join(distDir, file))) {
-      console.error(`offline test: missing apps/web/dist/${file}; run pnpm --filter capynote-web build first`);
+      console.error(`offline test: missing apps/web/dist/${file}; run pnpm --filter carpinote-web build first`);
       process.exit(1);
     }
   }
@@ -284,9 +284,9 @@ async function assertClean(cdp, monitor, deadline) {
 async function loadCore() {
   if (!corePromise) {
     const indexPath = join(coreDir, "index.ts");
-    const wasmPath = join(coreDir, "pkg/capynote_core_wasm_bg.wasm");
+    const wasmPath = join(coreDir, "pkg/carpinote_core_wasm_bg.wasm");
     if (!existsSync(indexPath) || !existsSync(wasmPath)) {
-      throw new Error("core-wasm is not built; run pnpm --filter capynote-core-wasm build or pnpm -r build first");
+      throw new Error("core-wasm is not built; run pnpm --filter carpinote-core-wasm build or pnpm -r build first");
     }
     corePromise = (async () => {
       const core = await import(pathToFileURL(indexPath).href);
@@ -373,7 +373,7 @@ async function runCase({ name, mode, executable, deadline }) {
     if (mode === "site") server = await startServer(distDir);
     const targetUrl = mode === "site"
       ? `${server.origin}/`
-      : pathToFileURL(join(distDir, "capynote.html")).href;
+      : pathToFileURL(join(distDir, "carpinote.html")).href;
 
     await step("launch browser", async () => {
       browser = await launchBrowser({ executable, timeoutMs: remaining(deadline, "browser launch") });
@@ -593,7 +593,7 @@ let exitCode = 0;
 try {
   const results = await Promise.allSettled([
     runCase({ name: "site", mode: "site", executable, deadline }),
-    runCase({ name: "capynote.html", mode: "file", executable, deadline }),
+    runCase({ name: "carpinote.html", mode: "file", executable, deadline }),
   ]);
   for (const result of results) {
     if (result.status === "fulfilled") {

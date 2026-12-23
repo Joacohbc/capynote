@@ -10,7 +10,7 @@ import { collectPayloadAssets } from "@/payload.ts";
 const layer = { type: "rect", x: 1, y: 1, w: 9, h: 9, color: "#ff0000", width: 2 };
 const plain = { staged: "s1", name: "foto.jpg", size: 3, imageWidth: 40, imageHeight: 30, files: [], extra: { future: 1 } };
 
-beforeAll(() => initCore(readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/capynote_core_wasm_bg.wasm"))));
+beforeAll(() => initCore(readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"))));
 
 beforeEach(() => {
   URL.createObjectURL = vi.fn(() => "blob:test");

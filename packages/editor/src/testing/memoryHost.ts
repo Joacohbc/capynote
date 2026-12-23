@@ -161,7 +161,7 @@ export interface MemoryHostOptions {
 
 export function createMemoryHost(options: MemoryHostOptions = {}): MemoryHost {
   let currentFile: { path: string; bytes: Uint8Array } | null = options.file ? {
-    path: options.file.path ?? "nota.capynote",
+    path: options.file.path ?? "nota.carpi",
     bytes: toBytes(options.file.bytes),
   } : null;
   let seq = 0;
@@ -246,7 +246,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): MemoryHost {
       pickQueue.push(Array.isArray(files) ? files : [files]);
     },
     setFile(file: NoteFile | null) {
-      currentFile = file ? { path: file.path ?? "nota.capynote", bytes: toBytes(file.bytes) } : null;
+      currentFile = file ? { path: file.path ?? "nota.carpi", bytes: toBytes(file.bytes) } : null;
     },
     savedBytes(): Uint8Array | null {
       return calls.saves[calls.saves.length - 1]?.bytes ?? null;
@@ -268,7 +268,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): MemoryHost {
       },
       async saveFile({ path, bytes, suggestedName }: SaveRequest): Promise<SaveResult> {
         if (options.cancelSave) return { cancelled: true };
-        const savedPath = path ?? suggestedName ?? "nota.capynote";
+        const savedPath = path ?? suggestedName ?? "nota.carpi";
         const version = options.savedVersion ?? { mtimeMs: 2000 + calls.saves.length + 1, hash: "f".repeat(40) };
         const saved: MemoryHostSavedFile = { path: savedPath, bytes, version };
         calls.saves.push(saved);

@@ -1,5 +1,5 @@
 // Shared service contract between the editor controller and its tool factories.
-import type { ThresholdSnapshot, ThresholdWarning } from "capynote-core-wasm";
+import type { ThresholdSnapshot, ThresholdWarning } from "carpinote-core-wasm";
 import type { ConfirmFiles } from "@/annotate/session.ts";
 import type { ClipboardImage, NoteHostSystem, PickedFile, StagedAsset, Translate } from "@/host.ts";
 import type { ChipImage } from "@/model.ts";

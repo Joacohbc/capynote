@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLang, t } from "capynote-editor";
+import { setLang, t } from "carpinote-editor";
 import {
   createDesktopHost,
   rgbaToPng,
@@ -18,7 +18,7 @@ function bytesOf(value) {
 }
 
 function makeHost(overrides = {}) {
-  const { openPath = "/notas/una.capynote", ...hostOptions } = overrides;
+  const { openPath = "/notas/una.carpi", ...hostOptions } = overrides;
   let preparedPath = openPath;
   const invoke = vi.fn(async (cmd, args, options) => {
     switch (cmd) {
@@ -43,7 +43,7 @@ function makeHost(overrides = {}) {
       case "file_pick_open":
         return openPath;
       case "file_pick_save":
-        return "/notas/nueva.capynote";
+        return "/notas/nueva.carpi";
       case "stage_asset":
         return { stagedName: "00000001-foto.png", sizeBytes: 2 };
       case "read_staged_asset":
@@ -78,7 +78,7 @@ function makeHost(overrides = {}) {
           latest: "0.2.0",
           available: true,
           notes: "Novedades",
-          url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+          url: "https://github.com/Joacohbc/carpinote/releases/tag/v0.2.0",
         };
       case "update_install":
         return { version: "0.2.0" };
@@ -108,26 +108,26 @@ describe("DesktopHost contract", () => {
 
   it("opens a file by path with bytes and version, and by dialog when path is omitted", async () => {
     const { host, invoke } = makeHost();
-    const opened = await host.openFile("/notas/una.capynote");
+    const opened = await host.openFile("/notas/una.carpi");
     expect(opened.bytes).toBeInstanceOf(Uint8Array);
     expect(Array.from(opened.bytes)).toEqual([1, 2, 3, 4]);
     expect(opened.version).toEqual({ mtimeMs: 10, hash: "a".repeat(40) });
-    expect(invoke).toHaveBeenCalledWith("document_open", { path: "/notas/una.capynote" });
+    expect(invoke).toHaveBeenCalledWith("document_open", { path: "/notas/una.carpi" });
     expect(invoke).toHaveBeenCalledWith("document_bytes", { token: "doc-open" });
 
     const picked = await host.openFile();
-    expect(picked.name).toBe("una.capynote");
+    expect(picked.name).toBe("una.carpi");
     expect(invoke).toHaveBeenCalledWith("file_pick_open", { locale: "es" });
   });
 
   it("saves bytes as a raw body with the session token header and expected version", async () => {
     const { host, invoke } = makeHost();
-    await host.openFile("/notas/una.capynote");
+    await host.openFile("/notas/una.carpi");
     const bytes = new Uint8Array([1, 2]);
-    const saved = await host.saveFile({ path: "/notas/una.capynote", bytes });
+    const saved = await host.saveFile({ path: "/notas/una.carpi", bytes });
     expect(invoke).toHaveBeenCalledWith("document_prepare_save", {
       token: "doc-open",
-      path: "/notas/una.capynote",
+      path: "/notas/una.carpi",
       expectedVersion: { mtimeMs: 10, hash: "a".repeat(40) },
     });
     const saveCall = invoke.mock.calls.find(([cmd]) => cmd === "document_save_bytes");
@@ -135,7 +135,7 @@ describe("DesktopHost contract", () => {
     expect(Array.from(saveCall[1])).toEqual([1, 2]);
     expect(saveCall[2]).toEqual({ headers: { token: "doc-open" } });
     expect(saved.version.mtimeMs).toBe(11);
-    expect(saved.path).toBe("/notas/una.capynote");
+    expect(saved.path).toBe("/notas/una.carpi");
   });
 
   it("asks for a save path when none is given and returns null on cancel", async () => {
@@ -143,7 +143,7 @@ describe("DesktopHost contract", () => {
     await host.newFile();
     const saved = await host.saveFile({ bytes: new Uint8Array([1]) });
     expect(invoke).toHaveBeenCalledWith("file_pick_save", { suggestedName: null, locale: "es" });
-    expect(saved.path).toBe("/notas/nueva.capynote");
+    expect(saved.path).toBe("/notas/nueva.carpi");
     const cancelledInvoke = vi.fn(async (cmd) => (cmd === "file_pick_save" ? null : undefined));
     const cancelled = createDesktopHost({ invoke: cancelledInvoke, listen: vi.fn(), platform: "windows" });
     expect(await cancelled.saveFile({ bytes: new Uint8Array([1]) })).toEqual({ cancelled: true });
@@ -229,7 +229,7 @@ describe("DesktopHost contract", () => {
 
   it("wires history.* to history_status/checkpoint/jump/export", async () => {
     const { host, invoke } = makeHost();
-    await host.openFile("/notas/una.capynote");
+    await host.openFile("/notas/una.carpi");
     const status = await host.history.status();
     expect(status.total).toBe(1);
     expect(invoke).toHaveBeenCalledWith("history_status", { token: "doc-open" });
@@ -276,8 +276,8 @@ describe("DesktopHost contract", () => {
 
   it("saves and loads drafts through a stable token per file path, not the session pid token", async () => {
     const { host, invoke } = makeHost();
-    await host.openFile("/notas/una.capynote");
-    const token = draftTokenFor("/notas/una.capynote");
+    await host.openFile("/notas/una.carpi");
+    const token = draftTokenFor("/notas/una.carpi");
     expect(token).toMatch(/^draft-[0-9a-f]{16}$/);
     await host.drafts.write("{\"doc\":1}");
     expect(invoke).toHaveBeenCalledWith("draft_save", { token, draft: "{\"doc\":1}" });
@@ -287,15 +287,15 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("draft_save", { token, draft: null });
 
     const second = makeHost();
-    await second.host.openFile("/notas/una.capynote");
+    await second.host.openFile("/notas/una.carpi");
     await second.host.drafts.write("x");
     expect(second.invoke).toHaveBeenCalledWith("draft_save", { token, draft: "x" });
     expect(token).not.toContain(String(process.pid));
 
-    const other = makeHost({ openPath: "/notas/otra.capynote" });
-    await other.host.openFile("/notas/otra.capynote");
+    const other = makeHost({ openPath: "/notas/otra.carpi" });
+    await other.host.openFile("/notas/otra.carpi");
     await other.host.drafts.write("y");
-    const otherToken = draftTokenFor("/notas/otra.capynote");
+    const otherToken = draftTokenFor("/notas/otra.carpi");
     expect(otherToken).not.toBe(token);
     expect(other.invoke).toHaveBeenCalledWith("draft_save", { token: otherToken, draft: "y" });
   });
@@ -307,11 +307,11 @@ describe("DesktopHost contract", () => {
     const untitledToken = firstDraftSave[1].token;
     expect(untitledToken).toMatch(/^draft-u-/);
 
-    await host.saveFile({ path: "/notas/otra.capynote", bytes: new Uint8Array([1]) });
+    await host.saveFile({ path: "/notas/otra.carpi", bytes: new Uint8Array([1]) });
     expect(invoke).toHaveBeenCalledWith("draft_save", { token: untitledToken, draft: null });
     await host.drafts.write("{\"guardada\":1}");
     expect(invoke).toHaveBeenCalledWith("draft_save", {
-      token: draftTokenFor("/notas/otra.capynote"),
+      token: draftTokenFor("/notas/otra.carpi"),
       draft: "{\"guardada\":1}",
     });
 
@@ -320,12 +320,12 @@ describe("DesktopHost contract", () => {
     const draftSaves = invoke.mock.calls.filter(([cmd]) => cmd === "draft_save");
     const newest = draftSaves.at(-1)[1];
     expect(newest.token).not.toBe(untitledToken);
-    expect(newest.token).not.toBe(draftTokenFor("/notas/otra.capynote"));
+    expect(newest.token).not.toBe(draftTokenFor("/notas/otra.carpi"));
   });
 
   it("persists staged draft assets before the snapshot and restores them into a new session", async () => {
     const { host, invoke } = makeHost();
-    await host.openFile("/notas/una.capynote");
+    await host.openFile("/notas/una.carpi");
     await host.drafts.write("{\"snapshot\":1}", [{ key: "staged-1-foto.png", name: "foto.png" }]);
     const assetSaveIndex = invoke.mock.calls.findIndex(([cmd]) => cmd === "draft_asset_save");
     const draftSaveIndex = invoke.mock.calls.findIndex(([cmd]) => cmd === "draft_save");
@@ -333,19 +333,19 @@ describe("DesktopHost contract", () => {
     expect(draftSaveIndex).toBeGreaterThan(assetSaveIndex);
     const assetCall = invoke.mock.calls[assetSaveIndex];
     expect(assetCall[1]).toBeInstanceOf(Uint8Array);
-    expect(assetCall[2]).toEqual({ headers: { token: draftTokenFor("/notas/una.capynote"), name: "staged-1-foto.png" } });
+    expect(assetCall[2]).toEqual({ headers: { token: draftTokenFor("/notas/una.carpi"), name: "staged-1-foto.png" } });
 
     const restored = await host.drafts.restoreAsset({ key: "staged-1-foto.png", name: "foto.png" });
     expect(restored.stagedName).toBe("00000001-foto.png");
     expect(invoke).toHaveBeenCalledWith("draft_asset_read", {
-      token: draftTokenFor("/notas/una.capynote"),
+      token: draftTokenFor("/notas/una.carpi"),
       name: "staged-1-foto.png",
     });
   });
 
   it("stages restored draft assets under a safe name derived from name instead of the hex key", async () => {
     const { host, invoke } = makeHost();
-    await host.openFile("/notas/una.capynote");
+    await host.openFile("/notas/una.carpi");
     await host.drafts.restoreAsset({ key: "00000001-foto.png", name: "foto.png" });
     await host.drafts.restoreAsset({ key: "00000002-foto.png", name: "foto.png" });
     await host.drafts.restoreAsset({ key: "00000003-foto.png", name: "a:b?.png" });
@@ -430,7 +430,7 @@ describe("DesktopHost contract", () => {
   it("subscribes to open-file and menu-action events and drains pending paths", async () => {
     const handlers = new Map();
     const invoke = vi.fn(async (cmd) => {
-      if (cmd === "take_pending_open") return ["/notas/pendiente.capynote"];
+      if (cmd === "take_pending_open") return ["/notas/pendiente.carpi"];
       return undefined;
     });
     const listen = vi.fn(async (event, handler) => {
@@ -444,9 +444,9 @@ describe("DesktopHost contract", () => {
     const stopMenu = host.onMenuAction(menu);
     await Promise.resolve();
     await Promise.resolve();
-    expect(open).toHaveBeenCalledWith("/notas/pendiente.capynote");
-    handlers.get("open-file")({ payload: "/notas/evento.capynote" });
-    expect(open).toHaveBeenLastCalledWith("/notas/evento.capynote");
+    expect(open).toHaveBeenCalledWith("/notas/pendiente.carpi");
+    handlers.get("open-file")({ payload: "/notas/evento.carpi" });
+    expect(open).toHaveBeenLastCalledWith("/notas/evento.carpi");
     handlers.get("menu-action")({ payload: "save-as" });
     expect(menu).toHaveBeenCalledWith("save-as");
     stopOpen();
@@ -498,9 +498,9 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("update_install");
     await host.restartApp();
     expect(invoke).toHaveBeenCalledWith("app_restart");
-    await host.openUrl("https://github.com/Joacohbc/capynote/releases/tag/v0.2.0");
+    await host.openUrl("https://github.com/Joacohbc/carpinote/releases/tag/v0.2.0");
     expect(invoke).toHaveBeenCalledWith("open_url", {
-      url: "https://github.com/Joacohbc/capynote/releases/tag/v0.2.0",
+      url: "https://github.com/Joacohbc/carpinote/releases/tag/v0.2.0",
     });
   });
 
@@ -520,8 +520,8 @@ describe("DesktopHost contract", () => {
 
   it("trashes files and returns app/codec info", async () => {
     const { host, invoke } = makeHost();
-    await host.trashFile("/notas/vieja.capynote");
-    expect(invoke).toHaveBeenCalledWith("trash_file", { path: "/notas/vieja.capynote" });
+    await host.trashFile("/notas/vieja.carpi");
+    expect(invoke).toHaveBeenCalledWith("trash_file", { path: "/notas/vieja.carpi" });
     const table = await host.codecTable();
     expect(table.webview).toBe("WebView2");
     expect(await host.codecTable()).toBe(table);
@@ -535,8 +535,8 @@ describe("DesktopHost contract", () => {
       if (cmd === "document_open") {
         return {
           token: "doc-open",
-          path: "/notas/una.capynote",
-          name: "una.capynote",
+          path: "/notas/una.carpi",
+          name: "una.carpi",
           sizeBytes: 1,
           version: { mtimeMs: 1, hash: "a" },
           historyError: "historial inválido: falta note.md",
@@ -550,7 +550,7 @@ describe("DesktopHost contract", () => {
     setLang("en");
     try {
       const host = createDesktopHost({ invoke, listen: vi.fn(), platform: "windows" });
-      const opened = await host.openFile("/notas/una.capynote");
+      const opened = await host.openFile("/notas/una.carpi");
       expect(opened.historyError).toBe("invalid history: missing note.md");
 
       let raw;
@@ -562,7 +562,7 @@ describe("DesktopHost contract", () => {
       expect(typeof raw).toBe("string");
       expect(raw).toBe("invalid history: missing doc.json");
 
-      await expect(host.trashFile("/notas/una.capynote")).rejects.toThrow(
+      await expect(host.trashFile("/notas/una.carpi")).rejects.toThrow(
         "cannot read the note: invalid history: missing note.md",
       );
 

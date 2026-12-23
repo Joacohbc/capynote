@@ -232,7 +232,7 @@ mod tests {
 
     fn temp_root(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "capynote-desktop-export-{label}-{}",
+            "carpinote-desktop-export-{label}-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);

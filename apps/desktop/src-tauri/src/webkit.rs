@@ -7,10 +7,10 @@ use std::path::Path;
 
 use crate::resources::default_config_root;
 
-const GPU_VARIABLE: &str = "CAPYNOTE_GPU_COMPOSITING";
+const GPU_VARIABLE: &str = "CARPINOTE_GPU_COMPOSITING";
 const WEBKIT_VARIABLE: &str = "WEBKIT_DISABLE_COMPOSITING_MODE";
 
-/// `CAPYNOTE_GPU_COMPOSITING` wins over the preference: it is the way back from a blank window.
+/// `CARPINOTE_GPU_COMPOSITING` wins over the preference: it is the way back from a blank window.
 fn is_gpu_enabled(variable: Option<&OsStr>, config_root: Option<&Path>) -> bool {
     match variable.and_then(OsStr::to_str) {
         Some("1") => true,
@@ -36,7 +36,7 @@ pub fn configure() {
     // SAFETY: called at startup before any threads or GTK/WebKit initialization.
     unsafe {
         if is_enabled {
-            // It may be inherited from the program that opened capynote.
+            // It may be inherited from the program that opened carpinote.
             std::env::remove_var(WEBKIT_VARIABLE);
         } else if std::env::var_os(WEBKIT_VARIABLE).is_none() {
             std::env::set_var(WEBKIT_VARIABLE, "1");
@@ -50,7 +50,7 @@ mod tests {
 
     fn with_preferences(name: &str, text: Option<&str>, check: impl Fn(&Path)) {
         let root =
-            std::env::temp_dir().join(format!("capynote-webkit-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("carpinote-webkit-{}-{name}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         if let Some(text) = text {
             fs::write(root.join("preferences.json"), text).unwrap();

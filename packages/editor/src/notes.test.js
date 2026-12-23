@@ -9,7 +9,7 @@ import {
 import { adjacentChip, blocksFromDom, removeChipNode, renderBlocks } from "@/dom.ts";
 import { planPaste } from "@/editing.ts";
 
-const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+const wasmBytes = readFileSync(join(import.meta.dirname, "../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 await initCore(wasmBytes);
 const limits = coreLimits();
 const MAX_ARCHIVE_BYTES = limits.maxArchiveBytes;

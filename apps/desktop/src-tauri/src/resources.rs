@@ -1,6 +1,6 @@
 //! Host-side resource checks and per-OS application directories.
 //!
-//! Core estimates (`capynote_core::needed_*`) decide how much memory and disk a note needs;
+//! Core estimates (`carpinote_core::needed_*`) decide how much memory and disk a note needs;
 //! this module reads the machine's free space through `fs4` (`statvfs` on Unix,
 //! `GetDiskFreeSpaceExW` on Windows) and free memory through `sysinfo`.
 
@@ -141,7 +141,7 @@ pub fn ensure_free_inodes_with(
 }
 
 /// Checks the memory needed to import an untrusted history bundle and returns the budget that
-/// `capynote_history::import_bundle` must receive, already discounted by the safety margin.
+/// `carpinote_history::import_bundle` must receive, already discounted by the safety margin.
 pub fn history_memory_budget_with(needed: u64, memory: MemoryFn<'_>) -> Result<u64, String> {
     let (total, available) = memory()?;
     let margin = free_memory_margin(total);
@@ -152,12 +152,41 @@ pub fn history_memory_budget_with(needed: u64, memory: MemoryFn<'_>) -> Result<u
     Ok(available.saturating_sub(margin))
 }
 
+/// Moves what the app stored when it was called capynote. The installer may have created the new
+/// folder already, so each entry moves on its own and never replaces another.
+pub fn adopt_previous_data() {
+    for base in [dirs::data_dir(), dirs::config_dir()].into_iter().flatten() {
+        adopt_folder(&base.join("capynote"), &base.join("carpinote"));
+    }
+}
+
+fn adopt_folder(old: &Path, new: &Path) {
+    let Ok(entries) = std::fs::read_dir(old) else {
+        return;
+    };
+    if let Err(error) = std::fs::create_dir_all(new) {
+        eprintln!("{}: {error}", new.display());
+        return;
+    }
+    for entry in entries.flatten() {
+        let target = new.join(entry.file_name());
+        if target.exists() {
+            continue;
+        }
+        if let Err(error) = std::fs::rename(entry.path(), &target) {
+            eprintln!("{}: {error}", entry.path().display());
+        }
+    }
+    // Only succeeds when nothing was left behind.
+    let _ = std::fs::remove_dir(old);
+}
+
 /// Base directory for staging and drafts: AppData on Windows, Application Support on macOS and
 /// XDG_DATA_HOME (or ~/.local/share) on Linux, joined with the app name.
 pub fn default_data_root() -> Result<PathBuf, String> {
     let base = dirs::data_dir()
         .ok_or_else(|| "no se pudo determinar la carpeta de datos de la aplicación".to_string())?;
-    Ok(base.join("capynote"))
+    Ok(base.join("carpinote"))
 }
 
 /// Base directory for stored preferences: AppData on Windows, Application Support on macOS and
@@ -166,7 +195,7 @@ pub fn default_config_root() -> Result<PathBuf, String> {
     let base = dirs::config_dir().ok_or_else(|| {
         "no se pudo determinar la carpeta de configuración de la aplicación".to_string()
     })?;
-    Ok(base.join("capynote"))
+    Ok(base.join("carpinote"))
 }
 
 pub fn staging_root(root: &Path) -> PathBuf {
@@ -284,22 +313,31 @@ pub fn validate_absolute_path(path: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Save targets always end in `.capynote`; a missing extension is completed, another one refused.
+/// The extension of new notes, and the one they had when the app was called capynote.
+pub const NOTE_EXTENSIONS: [&str; 2] = ["carpi", "capynote"];
+
+pub fn is_note_extension(extension: &std::ffi::OsStr) -> bool {
+    NOTE_EXTENSIONS
+        .iter()
+        .any(|known| extension.eq_ignore_ascii_case(known))
+}
+
+/// Save targets end in a note extension; a missing extension is completed, another one refused.
 pub fn normalize_note_save_path(path: &str) -> Result<PathBuf, String> {
     let mut path = validate_absolute_path(path)?;
     match path.extension() {
         None => {
-            path.set_extension("capynote");
+            path.set_extension(NOTE_EXTENSIONS[0]);
         }
-        Some(extension) if extension.to_string_lossy().eq_ignore_ascii_case("capynote") => {}
-        Some(_) => return Err("la nota debe tener extensión .capynote".into()),
+        Some(extension) if is_note_extension(extension) => {}
+        Some(_) => return Err("la nota debe tener extensión .carpi".into()),
     }
     Ok(path)
 }
 
 /// A plain file name for attachments, with no path separators or hidden-file prefix.
 pub fn validate_plain_name(name: &str) -> Result<(), String> {
-    if capynote_core::is_plain_name(name) {
+    if carpinote_core::is_plain_name(name) {
         Ok(())
     } else {
         Err(format!("nombre de adjunto inválido: {name}"))
@@ -309,7 +347,7 @@ pub fn validate_plain_name(name: &str) -> Result<(), String> {
 /// Asset names stored in notes/history keep capy compatibility; hosts map them to safe staging
 /// file names instead of rejecting the note.
 pub fn validate_archive_asset_name(name: &str) -> Result<(), String> {
-    if capynote_core::is_archive_asset_name(name) {
+    if carpinote_core::is_archive_asset_name(name) {
         Ok(())
     } else {
         Err(format!("nombre de asset inválido: {name}"))
@@ -358,7 +396,7 @@ mod tests {
     }
 
     fn temp_root() -> PathBuf {
-        std::env::temp_dir().join("capynote-desktop-resources-test")
+        std::env::temp_dir().join("carpinote-desktop-resources-test")
     }
 
     #[test]
@@ -385,21 +423,21 @@ mod tests {
     }
 
     #[test]
-    fn save_paths_require_absolute_parenthood_and_capynote_extension() {
+    fn save_paths_require_absolute_parenthood_and_carpinote_extension() {
         let dir = temp_root();
         let no_ext = dir.join("nota").to_string_lossy().into_owned();
         assert_eq!(
             normalize_note_save_path(&no_ext).unwrap(),
-            dir.join("nota.capynote")
+            dir.join("nota.carpi")
         );
-        let with_ext = dir.join("nota.capynote").to_string_lossy().into_owned();
+        let with_ext = dir.join("nota.carpi").to_string_lossy().into_owned();
         assert_eq!(
             normalize_note_save_path(&with_ext).unwrap(),
-            dir.join("nota.capynote")
+            dir.join("nota.carpi")
         );
-        assert!(normalize_note_save_path("relative.capynote").is_err());
+        assert!(normalize_note_save_path("relative.carpi").is_err());
         let parent = format!(
-            "{}{}..{}etc{}x.capynote",
+            "{}{}..{}etc{}x.carpi",
             dir.display(),
             std::path::MAIN_SEPARATOR,
             std::path::MAIN_SEPARATOR,
@@ -470,5 +508,41 @@ mod tests {
         let (total, available) = filesystem_space(&dir).unwrap();
         assert!(total > 0);
         assert!(available <= total);
+    }
+
+    #[test]
+    fn keeps_the_extension_of_the_notes_made_by_capynote() {
+        let dir = std::env::temp_dir();
+        for name in ["vieja.capynote", "VIEJA.CAPYNOTE", "nueva.carpi"] {
+            let path = dir.join(name);
+            assert_eq!(
+                normalize_note_save_path(path.to_str().unwrap()).unwrap(),
+                path
+            );
+        }
+    }
+
+    #[test]
+    fn adopts_the_data_of_capynote_without_replacing_anything() {
+        let root = std::env::temp_dir().join(format!("carpinote-adopt-{}", std::process::id()));
+        let (old, new) = (root.join("capynote"), root.join("carpinote"));
+        adopt_folder(&old, &new);
+        assert!(!root.exists());
+
+        std::fs::create_dir_all(old.join("drafts")).unwrap();
+        std::fs::write(old.join("drafts/a.json"), "borrador").unwrap();
+        std::fs::write(old.join("uninstall.sh"), "viejo").unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("uninstall.sh"), "nuevo").unwrap();
+        adopt_folder(&old, &new);
+        let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
+        assert_eq!(read(new.join("drafts/a.json")), "borrador");
+        assert_eq!(read(new.join("uninstall.sh")), "nuevo");
+        assert_eq!(read(old.join("uninstall.sh")), "viejo");
+
+        std::fs::remove_file(old.join("uninstall.sh")).unwrap();
+        adopt_folder(&old, &new);
+        assert!(!old.exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

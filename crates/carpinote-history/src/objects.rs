@@ -1,6 +1,6 @@
 //! Git object ids, blob/tree/commit encoding, commit parsing and the borrowed tree shape walker.
 
-use capynote_core::{HistoryEntry, TreeShape};
+use carpinote_core::{HistoryEntry, TreeShape};
 use gix_hash::ObjectId;
 use gix_object::{compute_hash, Kind as ObjectKind, TreeRefIter};
 use std::cmp::Ordering;

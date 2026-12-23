@@ -24,11 +24,14 @@ pub fn png(name: &str) -> Result<&'static [u8], String> {
 /// not the one of the window. Without an installed launcher there is nothing to do.
 #[cfg(target_os = "linux")]
 pub fn replace_launcher_icon(data_dir: &std::path::Path, png: &[u8]) -> Result<(), String> {
-    let target = data_dir.join("icons/hicolor/256x256/apps/capynote.png");
-    match std::fs::read(&target) {
-        Ok(current) if current != png => crate::atomic::atomic_write_replacing(&target, png),
-        _ => Ok(()),
+    // An app that updated itself from capynote still has the launcher of that name.
+    for name in ["carpinote.png", "capynote.png"] {
+        let target = data_dir.join("icons/hicolor/256x256/apps").join(name);
+        if std::fs::read(&target).is_ok_and(|current| current != png) {
+            crate::atomic::atomic_write_replacing(&target, png)?;
+        }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -54,17 +57,17 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn replaces_only_an_installed_launcher_icon() {
-        let root = std::env::temp_dir().join(format!("capynote-app-icon-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("carpinote-app-icon-{}", std::process::id()));
         let folder = root.join("icons/hicolor/256x256/apps");
         replace_launcher_icon(&root, SHEET_LIGHT).unwrap();
         assert!(!root.exists());
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("capynote.png"), NOTEPAD_DARK).unwrap();
-        replace_launcher_icon(&root, SHEET_LIGHT).unwrap();
-        assert_eq!(
-            std::fs::read(folder.join("capynote.png")).unwrap(),
-            SHEET_LIGHT
-        );
+        for name in ["carpinote.png", "capynote.png"] {
+            let icon = folder.join(name);
+            std::fs::write(&icon, NOTEPAD_DARK).unwrap();
+            replace_launcher_icon(&root, SHEET_LIGHT).unwrap();
+            assert_eq!(std::fs::read(&icon).unwrap(), SHEET_LIGHT);
+        }
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

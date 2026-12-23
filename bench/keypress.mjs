@@ -1,11 +1,11 @@
 // Measures the JS keystroke path (beforeinput + DOM input handler + reactive flush) in the built
-// editor inside capynote.html, with a 60-block note so decoration and state sync cover a real DOM.
+// editor inside carpinote.html, with a 60-block note so decoration and state sync cover a real DOM.
 import {
   createTextBlock,
-  openCapynoteHtml,
+  openCarpinoteHtml,
   placeCaretAtEnd,
   typeOnce,
-} from "./lib/capynote-app.mjs";
+} from "./lib/carpinote-app.mjs";
 import { THRESHOLDS, reportMetric } from "./thresholds.mjs";
 
 const BLOCKS = 60;
@@ -13,7 +13,7 @@ const WARMUP_KEYS = 30;
 const MEASURED_KEYS = 300;
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz";
 
-const app = await openCapynoteHtml();
+const app = await openCarpinoteHtml();
 try {
   const { doc } = await app.openNewNote();
   const firstParagraph = doc.querySelector("p");

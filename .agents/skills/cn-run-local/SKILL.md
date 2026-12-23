@@ -1,6 +1,6 @@
 ---
 name: cn-run-local
-description: Build, test, lint and check capynote inside the devcontainer — frontend tests (Vitest via pnpm), Rust tests, clippy, the wasm32 core check and builds — using devcontainer-cli, with troubleshooting for the toolchain and wasm32 target.
+description: Build, test, lint and check carpinote inside the devcontainer — frontend tests (Vitest via pnpm), Rust tests, clippy, the wasm32 core check and builds — using devcontainer-cli, with troubleshooting for the toolchain and wasm32 target.
 ---
 
 # Run commands locally
@@ -21,13 +21,13 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | --- | --- |
 | Container missing | `devcontainer-cli agent create --modules rust,nodejs,pnpm,c-cpp --script .devcontainer-scripts/tauri-deps.sh:build` |
 | Frontend deps | `pnpm install` (root) |
-| Frontend tests | `pnpm test` (one test: `pnpm --filter capynote-editor exec vitest run src/imports.test.js`) |
+| Frontend tests | `pnpm test` (one test: `pnpm --filter carpinote-editor exec vitest run src/imports.test.js`) |
 | Frontend lint | `pnpm lint` |
 | Frontend types | `pnpm typecheck` |
 | Frontend build | `pnpm build` |
-| Rust tests | `cargo test --workspace` (one crate: `cargo test -p capynote-core`) |
+| Rust tests | `cargo test --workspace` (one crate: `cargo test -p carpinote-core`) |
 | Rust clippy | `cargo clippy --workspace --all-targets -- -D warnings` |
-| Core WASM check | `cargo check -p capynote-core --target wasm32-unknown-unknown` |
+| Core WASM check | `cargo check -p carpinote-core --target wasm32-unknown-unknown` |
 | Full build | `pnpm build && cargo build --workspace` |
 
 ## Troubleshooting

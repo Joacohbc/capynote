@@ -184,7 +184,7 @@ export class CdpSession {
 }
 
 export async function launchBrowser({ executable, timeoutMs = 15_000 }) {
-  const profileDir = mkdtempSync(join(tmpdir(), "capynote-offline-"));
+  const profileDir = mkdtempSync(join(tmpdir(), "carpinote-offline-"));
   const args = [
     "--headless=new",
     "--remote-debugging-port=0",

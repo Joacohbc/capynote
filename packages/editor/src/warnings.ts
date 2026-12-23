@@ -1,6 +1,6 @@
 // Warning details for open (inspect) and editing threshold crossings. Every warning is a
 // confirmation the user must see; nothing here can mark a warning as silenced.
-import type { Inspection, ThresholdWarning } from "capynote-core-wasm";
+import type { Inspection, ThresholdWarning } from "carpinote-core-wasm";
 import type { ConfirmRequest, Translate } from "@/host.ts";
 import { formatBytes } from "@/media.ts";
 import { translateMessage } from "@/i18n.ts";

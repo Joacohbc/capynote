@@ -1,4 +1,4 @@
-//! In-memory `.capynote` archive: `note.md`, `doc.json`, `meta.json`, `history.bundle` and
+//! In-memory `.carpi` archive: `note.md`, `doc.json`, `meta.json`, `history.bundle` and
 //! `assets/NN-name.ext` ([format.md](../../../.docs/format.md)).
 //!
 //! No filesystem, clock or OS access lives here: hosts pass bytes in and get bytes out.
@@ -795,7 +795,7 @@ impl<'de> Deserialize<'de> for JsonHeader {
 }
 
 fn future_version_error(version: u64) -> String {
-    format!("la nota usa una versión más nueva ({version}) y esta versión de capynote no puede guardarla")
+    format!("la nota usa una versión más nueva ({version}) y esta versión de carpinote no puede guardarla")
 }
 
 pub fn check_version(version: u64) -> Result<(), String> {
@@ -1422,7 +1422,7 @@ pub fn pack_with_capacity(
 }
 
 /// Plain zip to share a note with other programs: `nota.md` and the files it shows in `assets/`.
-/// It is not a `.capynote`: it has no `doc.json`, metadata or history.
+/// It is not a `.carpi`: it has no `doc.json`, metadata or history.
 pub fn export_zip(markdown: &str, assets: &[PackAsset]) -> Result<Vec<u8>, String> {
     let assets = unique_pack_assets(assets)?;
     let size = assets.iter().map(|a| a.bytes.len()).sum::<usize>() + markdown.len();

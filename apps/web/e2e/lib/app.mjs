@@ -103,7 +103,7 @@ export async function installPageHooks(cdp, deadline) {
     return new Uint8Array(0);
   };
   window.showSaveFilePicker = async (options = {}) => {
-    const name = options && options.suggestedName ? String(options.suggestedName) : "nota.capynote";
+    const name = options && options.suggestedName ? String(options.suggestedName) : "nota.carpi";
     return {
       kind: "file",
       name,
@@ -429,7 +429,7 @@ export async function saveAndReadNote(cdp, deadline) {
       if (!blobs.length) return null;
       const blob = blobs[blobs.length - 1];
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      return { via: "download", name: "nota.capynote", base64: toBase64(bytes) };
+      return { via: "download", name: "nota.carpi", base64: toBase64(bytes) };
     })()`,
     deadline,
     "reading saved note bytes",

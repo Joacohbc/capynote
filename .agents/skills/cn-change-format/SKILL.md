@@ -1,11 +1,11 @@
 ---
 name: cn-change-format
-description: Change the .capynote format - zip entries, doc.json blocks/runs/chips, meta.json, versions, limits, associated files or git history - without losing data in older or newer readers and while staying byte-identical with capy. Use for edits in crates/capynote-core, the editor's doc model, or capy's capy-note/app/src/notes.
+description: Change the .carpi format - zip entries, doc.json blocks/runs/chips, meta.json, versions, limits, associated files or git history - without losing data in older or newer readers and while staying byte-identical with capy. Use for edits in crates/carpinote-core, the editor's doc model, or capy's capy-note/app/src/notes.
 ---
 
 # Change the note format
 
-**Entry rule:** the format is a contract between capy and capynote. A note written by one must open in the other, and no reader may drop what it does not understand (`.docs/format.md` §4).
+**Entry rule:** the format is a contract between capy and carpinote. A note written by one must open in the other, and no reader may drop what it does not understand (`.docs/format.md` §4).
 
 ## Rules
 - **Five compatibility rules** (`.docs/format.md` §4): future version → read-only; unknown block/chip/meta fields preserved; associated `files` preserved; new content as image chips; limits per chip.

@@ -1,5 +1,5 @@
 {
-  "name": "capynote-web",
+  "name": "carpinote-web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,8 +12,8 @@
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "dependencies": {
-    "capynote-core-wasm": "workspace:*",
-    "capynote-editor": "workspace:*"
+    "carpinote-core-wasm": "workspace:*",
+    "carpinote-editor": "workspace:*"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.2",

@@ -71,18 +71,18 @@ describe("service worker updates", () => {
 
   const respond = (body) => ({ ok: true, type: "basic", body, clone() { return this; } });
   const versionOf = (name) => readFileSync(SW_PATH, "utf8")
-    .replace(/const CACHE = "[^"]+"/, `const CACHE = "capynote-${name}"`)
+    .replace(/const CACHE = "[^"]+"/, `const CACHE = "carpinote-${name}"`)
     .replace(/const SHELL = \[[\s\S]*?\];/, `const SHELL = ["./index.html", "./assets/drawing-${name}.js"];`);
 
   beforeEach(async () => {
-    expect(existsSync(SW_PATH), "run pnpm --filter capynote-web build before tests").toBe(true);
+    expect(existsSync(SW_PATH), "run pnpm --filter carpinote-web build before tests").toBe(true);
     release = "old";
     requests = [];
     browser = createBrowser(async (request) => {
       requests.push(request);
       const path = urlOf(request).slice(SCOPE.length);
       if (path === "" || path === "index.html") return respond(`index ${release}`);
-      if (path === "capynote.html") return respond("single file");
+      if (path === "carpinote.html") return respond("single file");
       return path === `assets/drawing-${release}.js` ? respond(path) : { ok: false, status: 404 };
     });
     await browser.install(versionOf("old"));
@@ -104,7 +104,7 @@ describe("service worker updates", () => {
   });
 
   it("still serves the single-file version", async () => {
-    expect((await browser.request("./capynote.html", { mode: "navigate" })).body).toBe("single file");
+    expect((await browser.request("./carpinote.html", { mode: "navigate" })).body).toBe("single file");
   });
 
   it("does not install files from a stale HTTP cache", async () => {

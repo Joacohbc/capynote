@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 const appDir = resolve(import.meta.dirname, "..");
 const distDir = join(appDir, "dist");
-const singlePath = join(distDir, "capynote.html");
+const singlePath = join(distDir, "carpinote.html");
 
 function sha256(text) {
   return `sha256-${createHash("sha256").update(text, "utf8").digest("base64")}`;
@@ -21,8 +21,8 @@ function allFiles(dir) {
 }
 
 describe("static web build output", () => {
-  it("ships a self-contained capynote.html with hashed CSP and inline WASM", () => {
-    expect(existsSync(singlePath), "run pnpm --filter capynote-web build before tests").toBe(true);
+  it("ships a self-contained carpinote.html with hashed CSP and inline WASM", () => {
+    expect(existsSync(singlePath), "run pnpm --filter carpinote-web build before tests").toBe(true);
     const html = readFileSync(singlePath, "utf8");
     const meta = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html);
     expect(meta).not.toBeNull();
@@ -47,7 +47,7 @@ describe("static web build output", () => {
       expect(csp).toContain(`'${sha256(body)}'`);
     }
 
-    const template = /<template id="capynote-wasm"[^>]*>([A-Za-z0-9+/=]+)<\/template>/.exec(html);
+    const template = /<template id="carpinote-wasm"[^>]*>([A-Za-z0-9+/=]+)<\/template>/.exec(html);
     expect(template).not.toBeNull();
     expect(template[1].length).toBeGreaterThan(100_000);
 
@@ -100,7 +100,7 @@ describe("static web build output", () => {
   });
 
   it("ships no esm.sh fallback and does not load the Excalidraw chunk from index.html", () => {
-    expect(existsSync(distDir), "run pnpm --filter capynote-web build before tests").toBe(true);
+    expect(existsSync(distDir), "run pnpm --filter carpinote-web build before tests").toBe(true);
     const esmFiles = allFiles(distDir).filter((file) => readFileSync(file).includes(Buffer.from("esm.sh")));
     expect(esmFiles).toEqual([]);
     const assetsDir = join(distDir, "assets");
@@ -157,11 +157,11 @@ describe("static web build output", () => {
 
   it("reports the sizes of the built artifacts", () => {
     const html = readFileSync(singlePath);
-    const wasmPath = join(appDir, "../../packages/core-wasm/pkg/capynote_core_wasm_bg.wasm");
+    const wasmPath = join(appDir, "../../packages/core-wasm/pkg/carpinote_core_wasm_bg.wasm");
     const wasm = readFileSync(wasmPath);
     expect(statSync(singlePath).size).toBeGreaterThan(wasm.byteLength);
     console.log(
-      `build sizes: capynote.html ${(html.byteLength / 1024).toFixed(1)} KiB raw / ${(gzipSync(html).length / 1024).toFixed(1)} KiB gzip; `
+      `build sizes: carpinote.html ${(html.byteLength / 1024).toFixed(1)} KiB raw / ${(gzipSync(html).length / 1024).toFixed(1)} KiB gzip; `
       + `wasm ${(wasm.byteLength / 1024).toFixed(1)} KiB raw / ${(gzipSync(wasm).length / 1024).toFixed(1)} KiB gzip`,
     );
   });

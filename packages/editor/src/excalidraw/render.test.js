@@ -120,10 +120,10 @@ describe("mountScene", () => {
     expect(exported.svg).not.toContain("d1");
 
     const data = JSON.parse(exported.scene);
-    expect(data.source).toBe("capynote");
+    expect(data.source).toBe("carpinote");
     expect(data.elements).toEqual([active]);
     expect(data.elements[0].text).toBe('"source": "x"');
-    expect(exported.scene).toContain('\n  "source": "capynote"');
+    expect(exported.scene).toContain('\n  "source": "carpinote"');
 
     scene.destroy();
     expect(mocks.unmount).toHaveBeenCalledTimes(1);
@@ -135,7 +135,7 @@ describe("mountScene", () => {
     const scene = {
       type: "excalidraw",
       version: 2,
-      source: "capynote",
+      source: "carpinote",
       elements,
       appState: { viewBackgroundColor: "#123456", theme: "dark", zoom: { value: 3 }, selectedElementIds: { a1: true } },
       files,
@@ -294,18 +294,18 @@ describe("mountScene", () => {
     expect(exported.width).toBe(40);
     expect(exported.height).toBe(30);
     expect(JSON.parse(exported.scene)).toMatchObject({
-      source: "capynote",
+      source: "carpinote",
       elements: [active],
       appState: { theme: "light", viewBackgroundColor: "#ffffff" },
     });
   });
 
-  it("converts a Mermaid SVG into a capynote scene through the mocked package", async () => {
+  it("converts a Mermaid SVG into a carpinote scene through the mocked package", async () => {
     const elements = [{ id: "converted", type: "rectangle", groupIds: [] }];
     mocks.convertToExcalidrawElements.mockReturnValue(elements);
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="#ffffff"/><rect x="10" y="20" width="30" height="40" fill="#123456" stroke="#654321"/></svg>';
     const scene = await sceneFromMermaid({ code: "", svg });
-    expect(scene).toEqual({ type: "excalidraw", version: 2, source: "capynote", elements, appState: {}, files: {} });
+    expect(scene).toEqual({ type: "excalidraw", version: 2, source: "carpinote", elements, appState: {}, files: {} });
     expect(mocks.convertToExcalidrawElements).toHaveBeenCalledWith([
       expect.objectContaining({ type: "rectangle", x: 10, y: 20, width: 30, height: 40, backgroundColor: "#123456", strokeColor: "#654321" }),
     ]);

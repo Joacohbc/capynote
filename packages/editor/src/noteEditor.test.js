@@ -16,8 +16,8 @@ const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn(), exportStoredSc
 vi.mock("@/excalidraw/render.ts", () => excalidrawRender);
 
 const packageDir = join(import.meta.dirname, "..");
-const fixturesDir = join(packageDir, "../../crates/capynote-core/tests/fixtures");
-const wasmBytes = readFileSync(join(packageDir, "../core-wasm/pkg/capynote_core_wasm_bg.wasm"));
+const fixturesDir = join(packageDir, "../../crates/carpinote-core/tests/fixtures");
+const wasmBytes = readFileSync(join(packageDir, "../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 
 const mounted = [];
 
@@ -36,7 +36,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function fixtureFile(caseName, path = `${caseName}.capynote`) {
+function fixtureFile(caseName, path = `${caseName}.carpi`) {
   return {
     path,
     bytes: new Uint8Array(readFileSync(join(fixturesDir, caseName, "expected.capynote"))),
@@ -189,7 +189,7 @@ describe("NoteEditor with a memory NoteHost", () => {
     expect(opened.markdown).toBe("# Notas de prueba\n\nHola desde capynote.\n");
     expect(JSON.parse(opened.meta).version).toBe(3);
 
-    const secondHost = createMemoryHost({ file: { path: "v3-text.capynote", bytes: first } });
+    const secondHost = createMemoryHost({ file: { path: "v3-text.carpi", bytes: first } });
     const second = mountEditor(secondHost, { clock: () => 1700000000000 });
     await waitFor(() => second.target.querySelector(".doc p"), "second editor paragraph");
     second.target.querySelector('button[title="Guardar (Ctrl+S)"]').click();
@@ -212,7 +212,7 @@ describe("NoteEditor with a memory NoteHost", () => {
       ["doc.json", JSON.stringify({ version: 5, title: "Futura", blocks: [] })],
       ["note.md", "# Futura\n"],
     ]);
-    const host = createMemoryHost({ file: { path: "futura.capynote", bytes: v5 } });
+    const host = createMemoryHost({ file: { path: "futura.carpi", bytes: v5 } });
     const { core, packCalls } = spyCore();
     const { target } = mountEditor(host, { core });
     const doc = await waitFor(() => target.querySelector(".doc"), "read-only editor");
@@ -518,7 +518,7 @@ describe("NoteEditor with a memory NoteHost", () => {
     const button = (node, label) => [...node.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
     const EXPORTED = {
       svg: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"></svg>',
-      scene: '{"type":"excalidraw","version":2,"source":"capynote","elements":[],"appState":{},"files":{}}',
+      scene: '{"type":"excalidraw","version":2,"source":"carpinote","elements":[],"appState":{},"files":{}}',
       width: 120,
       height: 80,
     };
@@ -1844,7 +1844,7 @@ describe("NoteEditor review fixes", () => {
         ],
       }],
     });
-    const host = createMemoryHost({ file: { path: "links.capynote", bytes } });
+    const host = createMemoryHost({ file: { path: "links.carpi", bytes } });
     const { target } = mountEditor(host);
     const doc = await waitFor(() => target.querySelector(".doc"), "editor");
     const link = await waitFor(() => doc.querySelector('a[href="https://example.com"]'), "https link");
@@ -1872,7 +1872,7 @@ describe("NoteEditor review fixes", () => {
         children: [textRun("web", { link: "https://example.com" })],
       }],
     });
-    const host = createMemoryHost({ file: { path: "futura.capynote", bytes } });
+    const host = createMemoryHost({ file: { path: "futura.carpi", bytes } });
     const { target } = mountEditor(host);
     const doc = await waitFor(() => target.querySelector(".doc"), "read-only editor");
     await waitFor(() => target.querySelector(".notice"), "read-only notice");
@@ -1891,7 +1891,7 @@ describe("NoteEditor review fixes", () => {
       blocks: [{ id: "b1", type: "paragraph", children: [textRun("Original")] }],
     });
     const host = createMemoryHost({
-      file: { path: "sesion.capynote", bytes },
+      file: { path: "sesion.carpi", bytes },
       features: { history: true },
       history: jumpHistory(),
     });
@@ -2048,7 +2048,7 @@ describe("NoteEditor review fixes", () => {
       ["doc.json", JSON.stringify({ version: 5, title: "Futura", blocks: [] })],
       ["note.md", "# Futura\n"],
     ]);
-    const roHost = createMemoryHost({ file: { path: "futura.capynote", bytes: v5 } });
+    const roHost = createMemoryHost({ file: { path: "futura.carpi", bytes: v5 } });
     const ro = mountEditor(roHost, {});
     await waitFor(() => ro.target.querySelector(".doc"), "read-only editor");
     await expect(ro.component.saveNow()).rejects.toThrow(/solo lectura/);
@@ -2476,20 +2476,20 @@ describe("NoteEditor review fixes", () => {
 
     const tHost = createMemoryHost({
       t: (text, params) => {
-        if (text === "sin-titulo.capynote") return "borrador.capynote";
+        if (text === "sin-titulo.carpi") return "borrador.carpi";
         return t(text, params);
       },
     });
     const savedT = mountEditor(tHost, {});
     await waitFor(() => savedT.target.querySelector(".doc"), "blank editor");
     await savedT.component.saveNow();
-    expect(tHost.calls.saves[0].path).toBe("borrador.capynote");
+    expect(tHost.calls.saves[0].path).toBe("borrador.carpi");
 
-    const hookHost = createMemoryHost({ defaultFilename: () => "elegida.capynote" });
+    const hookHost = createMemoryHost({ defaultFilename: () => "elegida.carpi" });
     const savedHook = mountEditor(hookHost, {});
     await waitFor(() => savedHook.target.querySelector(".doc"), "blank hook editor");
     await savedHook.component.saveNow();
-    expect(hookHost.calls.saves[0].path).toBe("elegida.capynote");
+    expect(hookHost.calls.saves[0].path).toBe("elegida.carpi");
   });
 
   it("lets host.system.exportSelection rewrite copied markdown with the selected asset plan", async () => {
@@ -2740,7 +2740,7 @@ describe("real input events (H1)", () => {
     expect(opened.markdown).toContain("uno\ndos");
     expect(opened.markdown).toContain("tres\ncuatro");
 
-    const secondHost = createMemoryHost({ file: { path: "reabierta.capynote", bytes: firstBytes } });
+    const secondHost = createMemoryHost({ file: { path: "reabierta.carpi", bytes: firstBytes } });
     const second = mountEditor(secondHost, { clock: () => 1700000000000 });
     const reopened = await waitFor(() => second.target.querySelector(".doc"), "reopened editor");
     await waitFor(() => reopened.querySelectorAll("pre").length === 2, "reopened code blocks");

@@ -1,6 +1,6 @@
 ---
 name: cn-explain
-description: Read-only high-level explanation of a capynote flow, module or diff (open/save, history, NoteHost, chips and associated files, WASM boundary), grounded in real code and supported by syntax-safe Mermaid diagrams.
+description: Read-only high-level explanation of a carpinote flow, module or diff (open/save, history, NoteHost, chips and associated files, WASM boundary), grounded in real code and supported by syntax-safe Mermaid diagrams.
 argument-hint: "[flow, module, or branch/PR]"
 ---
 

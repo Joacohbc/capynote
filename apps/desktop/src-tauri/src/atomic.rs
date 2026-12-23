@@ -264,7 +264,7 @@ mod tests {
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("capynote-desktop-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("carpinote-desktop-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn atomic_write_replaces_existing_and_leaves_no_temp_files() {
         let dir = temp_dir("atomic");
-        let target = dir.join("nota.capynote");
+        let target = dir.join("nota.carpi");
         atomic_write(&target, b"uno").unwrap();
         assert_eq!(read(&target), b"uno");
         atomic_write(&target, b"dos").unwrap();
@@ -292,19 +292,19 @@ mod tests {
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(names, vec!["nota.capynote".to_string()]);
+        assert_eq!(names, vec!["nota.carpi".to_string()]);
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn failed_atomic_write_keeps_the_previous_file() {
         let dir = temp_dir("atomic-fail");
-        let target = dir.join("nota.capynote");
+        let target = dir.join("nota.carpi");
         fs::write(&target, b"original").unwrap();
         let directory_target = dir.join("carpeta");
         fs::create_dir(&directory_target).unwrap();
         assert!(atomic_write(&directory_target, b"x").is_err());
-        let blocked = dir.join("bloqueado.capynote");
+        let blocked = dir.join("bloqueado.carpi");
         fs::create_dir(&blocked).unwrap();
         assert!(atomic_write(&blocked, b"x").is_err());
         assert_eq!(read(&target), b"original");
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn version_check_detects_mtime_and_content_changes() {
         let dir = temp_dir("version");
-        let target = dir.join("nota.capynote");
+        let target = dir.join("nota.carpi");
         atomic_write(&target, b"uno").unwrap();
         let version = file_version(&target).unwrap();
         assert!(check_expected_version(&target, Some(&version)).is_ok());
@@ -346,11 +346,11 @@ mod tests {
     #[test]
     fn version_check_refuses_overwriting_an_unknown_existing_file() {
         let dir = temp_dir("version-existing");
-        let target = dir.join("nota.capynote");
+        let target = dir.join("nota.carpi");
         fs::write(&target, b"ajeno").unwrap();
         let error = check_expected_version(&target, None).unwrap_err();
         assert!(error.starts_with("ya existe"), "{error}");
-        let missing = dir.join("falta.capynote");
+        let missing = dir.join("falta.carpi");
         assert!(check_expected_version(&missing, None).is_ok());
         let expected = FileVersion {
             mtime_ms: 1,
@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn checked_write_rechecks_the_expected_version_right_before_rename() {
         let dir = temp_dir("atomic-recheck");
-        let target = dir.join("nota.capynote");
+        let target = dir.join("nota.carpi");
         fs::write(&target, b"original").unwrap();
         let version = file_version(&target).unwrap();
         let error = write_inner(
@@ -393,7 +393,7 @@ mod tests {
     fn atomic_write_preserves_existing_mode_and_private_files_are_0600() {
         use std::os::unix::fs::PermissionsExt;
         let dir = temp_dir("atomic-mode");
-        let target = dir.join("nota.capynote");
+        let target = dir.join("nota.carpi");
         fs::write(&target, b"uno").unwrap();
         fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
         atomic_write(&target, b"dos").unwrap();
@@ -403,7 +403,7 @@ mod tests {
         );
         assert_eq!(read(&target), b"dos");
 
-        let fresh = dir.join("nueva.capynote");
+        let fresh = dir.join("nueva.carpi");
         atomic_write(&fresh, b"tres").unwrap();
         assert_eq!(
             fs::metadata(&fresh).unwrap().permissions().mode() & 0o777,
@@ -439,7 +439,7 @@ mod tests {
     #[test]
     fn file_version_streams_large_files_with_the_same_sha1() {
         let dir = temp_dir("version-stream");
-        let target = dir.join("grande.capynote");
+        let target = dir.join("grande.carpi");
         let bytes: Vec<u8> = (0..(3 * HASH_CHUNK_BYTES + 123))
             .map(|index| (index.wrapping_mul(31) & 0xff) as u8)
             .collect();

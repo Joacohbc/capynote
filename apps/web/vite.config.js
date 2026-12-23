@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { excalidrawOffline, packageAlias } from "capynote-editor/vite";
+import { excalidrawOffline, packageAlias } from "carpinote-editor/vite";
 
 const fromRoot = (path) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -24,7 +24,7 @@ function pwaPlugin(mode) {
   ].join("; ");
 
   return {
-    name: "capynote-pwa",
+    name: "carpinote-pwa",
     transformIndexHtml: {
       order: "pre",
       handler(html) {
@@ -50,7 +50,7 @@ function pwaPlugin(mode) {
         .sort();
       const version = createHash("sha256").update(shell.join("\n")).digest("hex").slice(0, 12);
       const source = `// Generated app-shell service worker. No external origins.
-const CACHE = "capynote-${version}";
+const CACHE = "carpinote-${version}";
 const SHELL = ${JSON.stringify(shell, null, 2)};
 
 // It waits until the pages of the previous version are closed: they still load files of its cache.

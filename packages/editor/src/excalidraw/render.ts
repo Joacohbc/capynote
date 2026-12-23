@@ -62,7 +62,7 @@ interface LocalScene extends Fields {
 
 function localScene(elements: readonly ExcalidrawElement[], appState: Partial<AppState>, files: BinaryFiles, look: LookId): string {
   const scene = JSON.parse(serializeAsJSON(elements, appState, files, "local")) as LocalScene;
-  scene.source = "capynote";
+  scene.source = "carpinote";
   // Excalidraw reads these fields but leaves them out of its files.
   if (look !== DEFAULT_LOOK) scene.appState = { ...scene.appState, ...lookFields(look) };
   return JSON.stringify(scene, null, 2);
@@ -108,7 +108,7 @@ async function mermaidElements(drawing: MermaidDrawing): Promise<OrderedExcalidr
 /** Scene with the shapes of a Mermaid diagram. */
 export async function sceneFromMermaid(drawing: MermaidDrawing): Promise<ParsedScene> {
   const elements = await mermaidElements(drawing);
-  return { type: "excalidraw", version: 2, source: "capynote", elements, appState: {}, files: {} };
+  return { type: "excalidraw", version: 2, source: "carpinote", elements, appState: {}, files: {} };
 }
 
 const INSERT_GAP = 80;
