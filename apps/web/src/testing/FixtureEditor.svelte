@@ -30,3 +30,4 @@
 </script>
 
 <button class="fixture-dirty" onclick={() => onDirtyChange(true)}>dirty</button>
+<button class="fixture-notice" onclick={() => host.notice?.("No hay nada que copiar")}>notice</button>
