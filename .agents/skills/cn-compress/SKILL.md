@@ -25,7 +25,7 @@ Default `audit` (read-only). Edit only with `/cn-compress apply` or after the us
 1. Baseline: `wc -l -c AGENTS.md .docs/*.md .agents/skills/*/SKILL.md .agents/agents/*.md`.
 2. Scan the six axes; verify contradictions against code (the code wins).
 3. `audit`: report findings per owning file with estimated savings; ask.
-4. `apply`: edit, check links, run `grep -rnE "\b(tenés|podés|hacé|fijate|borrá|agregá|acá)\b" .docs/ README.md`, re-measure.
+4. `apply`: edit, check links, run `grep -rnE "\b(tenés|podés|hacé|fijate|borrá|agregá|acá)\b" .docs/ README.es.md`, re-measure.
 
 ## Output
 `File | Before | After | Saved`, consolidations (`owner ← removed duplicates`), and the verification results.

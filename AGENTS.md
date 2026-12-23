@@ -104,7 +104,8 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 
 - Code, identifiers, comments, logs, commits, `AGENTS.md`, skills, subagents: **English**.
 - Error messages returned from Rust to the UI: **Spanish**.
-- `.docs/*.md`, `README.md`, conversation: **Spanish** (standard neutral Spanish; no voseo or regionalisms).
+- `README.md`: **English**, with its Spanish version in `README.es.md`; change both together.
+- `.docs/*.md`, `README.es.md`, conversation: **Spanish** (standard neutral Spanish; no voseo or regionalisms).
 - Commits follow Conventional Commits with a scope (`feat(core):`, `fix(editor):`, `feat(web):`, `feat(desktop):`, `docs:`, `ci:`) and explain the *why*.
 
 ## Skills (`.agents/skills/`)
@@ -133,7 +134,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 | `format-auditor` | A diff touches the format: checks the compatibility rules, golden output and limits |
 | `security-auditor` | A diff touches zip/bundle parsing, SVG, `.excalidraw`, pastes, CSP or file writes |
 | `perf-gate` | A diff can affect keystroke latency, open/save time or bundle size |
-| `doc-editor` | Syncing `.docs/`, `context.md`, `README.md` and `AGENTS.md` with the code |
+| `doc-editor` | Syncing `.docs/`, `context.md`, both READMEs and `AGENTS.md` with the code |
 
 ## Workflow
 

@@ -1,92 +1,171 @@
+<div align="center">
+
+<p>
+  <img src="packages/editor/src/icons/app/notepadDark.svg" width="88" alt="capynote (dark notepad)">
+  &nbsp;
+  <img src="packages/editor/src/icons/app/notepadOrange.svg" width="88" alt="capynote (notepad with an orange)">
+  &nbsp;
+  <img src="packages/editor/src/icons/app/sheetBlue.svg" width="88" alt="capynote (blue sheet)">
+</p>
+
 # capynote
 
-Editor de notas `.capynote`: texto con formato, tablas, imágenes, video, audio e historial de versiones en un solo archivo. Una sola base de código para:
+[![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](#)
+[![WebAssembly](https://img.shields.io/badge/WebAssembly-654FF0?logo=webassembly&logoColor=white)](#)
+[![Tauri](https://img.shields.io/badge/Tauri_v2-24C8D8?logo=tauri&logoColor=white)](#)
+[![Svelte](https://img.shields.io/badge/Svelte_5-FF3E00?logo=svelte&logoColor=white)](#)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-- **Escritorio:** Linux, macOS y Windows (Tauri v2), un archivo portable por sistema, con escritura atómica, historial nativo, menú de macOS y asociación `.capynote`.
-- **Web sin servidor:** sitio estático o un único `capynote.html` que se abre con doble clic; «Guardar como» pide un archivo nuevo con su nombre sugerido en vez de pisar el actual.
-- **capy:** el mismo editor como panel de notas.
+**English** | [Español](README.es.md)
 
-En los enlaces, el editor solo acepta `http:`, `https:` y `mailto:` (el resto se muestra como texto): en modo edición se abren con Ctrl/Cmd+clic y en solo lectura con un clic normal. El pegado de HTML se procesa en un documento inerte y nunca ejecuta manejadores del origen pegado.
+**A note editor that keeps text, images, video, audio, and version history in a single file. On the desktop, in the browser, and offline.**
 
-> **Estado:** workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/capynote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4), app web con `capynote.html` en `apps/web` (S5), app de escritorio Tauri v2 en `apps/desktop` (S6) y workflows de CI, releases, Pages y bench en `.github/workflows/` y `bench/` (S7). El plan está en [`.docs/roadmap.md`](.docs/roadmap.md), el entorno en [`.docs/dev-environment.md`](.docs/dev-environment.md) y las releases en [`.docs/releases.md`](.docs/releases.md).
+[**Open it in your browser**](https://joacohbc.github.io/capynote/) · [Download](https://github.com/Joacohbc/capynote/releases/latest)
 
-## Instalación
+</div>
 
-- **Linux (`x86_64`)**:
-  ```bash
-  curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh
-  ```
-  También puedes descargar el `.AppImage` o el `.deb` desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases). Para desinstalar, ejecuta `sh ~/.local/share/capynote/uninstall.sh` (añade `--stop --purge` para borrar también borradores y configuración).
+---
 
-- **macOS (universal):** descarga el `.dmg` o el `.zip` desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases) y arrastra `capynote.app` a Aplicaciones. Si la app no está firmada, ábrela la primera vez con clic derecho → Abrir o ejecuta `xattr -dr com.apple.quarantine /Applications/capynote.app`.
+## What is capynote?
 
-- **Windows:** descarga y ejecuta el instalador `.exe` desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases). Si SmartScreen lo bloquea, elige «Más información» → «Ejecutar de todas formas».
+`capynote` edits `.capynote` notes: one zip file with your text and everything attached to it. There is no account and no server, and the editor makes no network requests once loaded; only the desktop app checks for new versions.
 
-- **Web (sin servidor):** descarga `capynote.html` desde [GitHub Releases](https://github.com/Joacohbc/capynote/releases) y ábrelo directamente en el navegador.
+Use it to:
+- **Write rich notes**: headings, lists, checklists, resizable tables, code, and links shown as chips with the logo of their site.
+- **Keep the files inside the note**: paste or insert images, video, audio, and any other file. They travel with the note.
+- **Annotate images**: arrows, rectangles, text, freehand, numbered points, pixelate, and crop. The note keeps the original, so edits can be undone later; apply them for good to remove it.
+- **Draw diagrams**: built-in Excalidraw and Mermaid, and Mermaid diagrams can be converted to Excalidraw.
+- **Go back in time**: the desktop app stores a version history inside the note, with a separate history per image.
+- **Take it anywhere**: export to PDF or ZIP, or copy the note as Markdown with its files, ready to paste into an AI agent.
+- **Make it yours**: light, dark, or system theme, custom colors, fonts, shortcuts, and six app icons. In English and Spanish.
 
-Opciones del instalador (`CAPYNOTE_VERSION`, `CAPYNOTE_BIN_DIR`, `--check`, FUSE 2) y actualizaciones automáticas en [`.docs/releases.md`](.docs/releases.md).
+The same editor is the notes panel of [capy](https://github.com/Joacohbc/capy), a terminal manager for AI coding agents.
 
-## Uso de la app web
+---
+
+## Installation
+
+| System | How |
+| --- | --- |
+| **Browser** | Open [joacohbc.github.io/capynote](https://joacohbc.github.io/capynote/), or download `capynote.html` and double-click it |
+| **Linux** `x86_64` | Run the installer below, or download the `.AppImage` or `.deb` |
+| **macOS** (universal) | Download the `.dmg` and drag `capynote.app` to Applications |
+| **Windows** | Download and run the `.exe` installer |
+
+All downloads are in [GitHub Releases](https://github.com/Joacohbc/capynote/releases/latest).
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Joacohbc/capynote/main/install.sh | sh
+```
+
+The installer downloads the latest release, verifies its `sha256`, installs `capynote` into `~/.local/bin`, and creates a menu entry that opens `.capynote` files. Re-run it to update. It never runs `sudo`; if something is missing, it prints the exact `apt`, `dnf`, or `pacman` command (`... | sh -s -- --check` only checks dependencies).
+
+> The macOS and Windows builds are not signed. On macOS, run `xattr -dr com.apple.quarantine /Applications/capynote.app` if it refuses to open. On Windows, choose "More info" → "Run anyway" in SmartScreen.
+
+<details>
+<summary><b>Installer options and uninstall (Linux)</b></summary>
+
+- `CAPYNOTE_VERSION=vX.Y.Z` installs a specific release and `CAPYNOTE_BIN_DIR` changes the folder.
+- The AppImage needs FUSE 2. Without it, run capynote with `APPIMAGE_EXTRACT_AND_RUN=1`.
+
+```bash
+# Uninstall (keeps drafts and settings)
+sh ~/.local/share/capynote/uninstall.sh
+
+# Full removal: closes capynote and deletes drafts and settings (your saved notes are untouched)
+sh ~/.local/share/capynote/uninstall.sh --stop --purge
+```
+
+</details>
+
+### Desktop or browser?
+
+| | Desktop | Browser |
+| --- | --- | --- |
+| Edit, annotate, draw, and export to PDF or ZIP | Yes | Yes |
+| Save over the same file | Yes | Chrome and Edge, from the site; otherwise it downloads a copy |
+| Version history | Yes | No, but it is kept intact when saving |
+| Copy the note with its files as a folder | Yes | No |
+| Works offline | Yes | Yes, after the first visit, or with `capynote.html` |
+
+---
+
+## Quick Start
+
+```bash
+capynote                  # new note
+capynote note.capynote    # open a note
+```
+
+1. **Write**: use the toolbar or the shortcuts below for headings, lists, tables, and code.
+2. **Add files**: paste an image or insert a file. Hover over an image to copy, open, or annotate it.
+3. **Save**: press `Ctrl+S`. The desktop app also keeps a draft, so unsaved work survives a crash.
+4. **Share**: export to PDF or ZIP from the action bar, or press `Ctrl+Shift+C` on the desktop to copy the note as Markdown with the paths of its files.
+
+A `.capynote` file is a regular zip: open it with any tool and read `note.md`, even without capynote.
+
+---
+
+## Essential Shortcuts
+
+On macOS, use `Cmd` instead of `Ctrl`. All of them can be changed in Preferences.
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+N` / `Ctrl+O` | New note / open |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / save as |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Ctrl+B` / `Ctrl+I` / `Ctrl+U` / `Alt+Shift+5` | Bold / italic / underline / strikethrough |
+| `Ctrl+E` / `Ctrl+\` | Code / clear formatting |
+| `Ctrl+K` | Add or edit a link |
+| `Ctrl+Alt+1..6` / `Ctrl+Alt+0` | Heading / paragraph |
+| `Ctrl+Shift+7` / `Ctrl+Shift+8` / `Ctrl+Shift+9` | Numbered / bulleted / check list |
+| `Ctrl+]` / `Ctrl+[` | Indent / outdent |
+| `Ctrl+Shift+V` | Paste without formatting |
+| `Ctrl+Shift+C` | Copy as Markdown with files (desktop) |
+
+---
+
+## Development
+
+Builds and tests run inside the devcontainer, so no toolchains are installed on the host. Setup is in [`.docs/dev-environment.md`](.docs/dev-environment.md) (Spanish).
 
 ```bash
 pnpm install
-pnpm --filter capynote-web build
+pnpm build && pnpm test                                 # web app and frontend tests
+cargo test --workspace                                  # Rust tests
+pnpm --filter capynote-web dev                          # web app on port 5173
+cd apps/desktop && pnpm tauri dev                       # desktop app
+cd apps/desktop && pnpm tauri build --bundles appimage  # Linux package
 ```
 
-Quedan dos formas de usarla:
+<details>
+<summary><b>Repository layout</b></summary>
 
-- **Sitio estático con PWA:** servir `apps/web/dist/index.html` y sus assets por `http(s)` (por ejemplo `pnpm --filter capynote-web preview` desde el devcontainer y reenviar el puerto 4173). Usa File System Access en Chrome/Edge y `<input type=file>` + descarga en el resto; el service worker cachea la app para usarla sin conexión, y una versión nueva se activa al cerrar todas sus pestañas.
-- **Un solo archivo:** abrir `apps/web/dist/capynote.html` con doble clic. Es autocontenido (JS, CSS y WASM embebidos con CSP por hashes) y usa `<input type=file>` + descarga, sin pedir red.
-
-La app web es solo vista y edición: no tiene historial git y conserva `history.bundle` byte a byte al guardar. Los detalles de desarrollo están en [`.docs/dev-environment.md`](.docs/dev-environment.md).
-
-## Documentación
-
-| Tema | Documento |
+| Path | Contents |
 | --- | --- |
-| Qué es y para quién | [`.docs/product.md`](.docs/product.md) |
-| Formato del archivo y compatibilidad | [`.docs/format.md`](.docs/format.md) |
-| Módulos, hosts y decisiones | [`.docs/architecture.md`](.docs/architecture.md) |
-| Tokens `--cn-*` y estilos | [`.docs/design.md`](.docs/design.md) |
-| Internacionalización | [`.docs/i18n.md`](.docs/i18n.md) |
-| Glosario | [`.docs/context.md`](.docs/context.md) |
-| CI, releases y bench | [`.docs/releases.md`](.docs/releases.md) |
-| Entorno de desarrollo | [`.docs/dev-environment.md`](.docs/dev-environment.md) |
-| Terceros y licencias | [`.docs/third-party.md`](.docs/third-party.md) |
-| Pendientes | [`.docs/roadmap.md`](.docs/roadmap.md) |
+| `crates/capynote-core` | The `.capynote` format in pure Rust, native and WebAssembly |
+| `crates/capynote-history` | Version history (native only) |
+| `crates/capynote-wasm`, `packages/core-wasm` | WebAssembly bindings for JavaScript |
+| `packages/editor` | Reusable Svelte 5 editor |
+| `apps/web` | Static site, PWA, and single-file `capynote.html` |
+| `apps/desktop` | Tauri v2 desktop app |
+| `bench/` | Performance budgets |
+| `.docs/` | Technical documentation (Spanish) |
+| `.agents/` | AI agent skills and subagents |
 
-## Uso de escritorio
+</details>
 
-El editor de escritorio monta `packages/editor` en una app Tauri v2 con `DesktopHost` (historial nativo, escritura atómica, diálogos nativos, asociación `.capynote` y menú de macOS). Desde el devcontainer:
+---
 
-```bash
-# Compilar el WASM y levantar la app en desarrollo (Vite en 127.0.0.1:1420)
-pnpm --filter capynote-core-wasm build
-cd apps/desktop && pnpm tauri dev
+## Documentation
 
-# Empaquetar Linux
-cd apps/desktop && pnpm tauri build --bundles appimage
-# El paquete queda en target/release/bundle/appimage/capynote_0.1.0_amd64.AppImage
-```
+- [**`.docs/format.md`**](.docs/format.md) — The `.capynote` file format and its compatibility rules.
+- [**`.docs/architecture.md`**](.docs/architecture.md) — Modules, hosts, and design decisions.
+- [**`.docs/`**](.docs/) — Product, design, security, testing, and releases (Spanish).
+- [**`.docs/third-party.md`**](.docs/third-party.md) — Bundled icons, libraries, and their licenses.
+- [**`AGENTS.md`**](AGENTS.md) — Guidelines for AI coding agents working on this repo.
 
-Abrir una nota desde la línea de comandos o por asociación (`capynote nota.capynote`), con `Cmd+N`/`Cmd+O`/`Cmd+S`/`Cmd+Shift+S` en macOS y `Ctrl` en Linux/Windows (`Nueva nota`, `Abrir…`, `Guardar`, `Guardar como…` también están en el menú nativo de macOS). Antes de descartar cambios sin guardar al crear una nota, abrir otra o cerrar la ventana, la app muestra una confirmación con botón rojo; los borradores se guardan solos y se recuperan al reabrir la misma ruta. El idioma de la interfaz sale del locale del sistema. La interfaz avisa cuando un adjunto de video o audio puede no reproducirse según el webview de la plataforma. La CSP permite `'wasm-unsafe-eval'` para cargar el formato desde WASM sin orígenes externos.
+## License
 
-## CI, releases y bench
-
-Los workflows de `.github/workflows/` validan Linux, macOS y Windows en CI y publican en tags semver `vX.Y.Z` los bundles de escritorio (`.AppImage` con su `.sha256` y `.deb`, `.exe` NSIS y `.dmg`/`.zip` universal sin firmar) y `capynote.html`; el release sella la versión de CI con `.github/scripts/set-version.sh` y habilita la auto-actualización del escritorio en Linux. También despliegan la app web en GitHub Pages y corren `pnpm bench` en cada PR. El repositorio es `Joacohbc/capynote`. Detalles de artefactos, `install.sh`/`uninstall.sh`, auto-update, cómo abrir builds sin firmar y umbrales de rendimiento en [`.docs/releases.md`](.docs/releases.md).
-
-## Licencia
-
-MIT. Ver [`LICENSE`](LICENSE).
-
-## Comandos rápidos
-
-Los comandos corren dentro del devcontainer (ver [`.docs/dev-environment.md`](.docs/dev-environment.md)):
-
-```bash
-cargo test --workspace
-cargo clippy --workspace -- -D warnings
-pnpm install && pnpm -r build && pnpm -r test
-pnpm bench
-cd apps/desktop && pnpm tauri build --bundles appimage
-```
+[MIT](LICENSE)

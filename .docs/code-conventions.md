@@ -38,7 +38,8 @@ Se aplican los principios de `hbc-code-design`: código autoexplicativo, nombres
 | Código, identificadores, comentarios, logs, commits, `AGENTS.md`, skills y subagentes | Inglés |
 | Mensajes de error al usuario desde Rust | Español |
 | Textos de la UI | Español como clave, inglés en `locales/en.ts` |
-| `.docs/`, `README.md`, conversación | Español neutro, sin voseo ni regionalismos |
+| `README.md` | Inglés; `README.es.md` es su versión en español y se cambian juntos |
+| `.docs/`, `README.es.md`, conversación | Español neutro, sin voseo ni regionalismos |
 
 Términos de dominio con el nombre del [glosario](context.md): `note`, `block`, `run`, `chip`, `files`, `checkpoint`, `host`.
 
