@@ -5,7 +5,8 @@
   import { isKnownIcon } from "@/editor/linkIcons.ts";
   import type { GenericIcon } from "@/editor/linkIcons.ts";
   import { SITES } from "@/editor/sites.ts";
-  import type { EditorChipBar, EditorLinkBar, EditorState } from "@/editor/controller.ts";
+  import type { EditorChipBar, EditorState } from "@/editor/controller.ts";
+  import type { EditorLinkBar } from "@/editor/linkTools.ts";
   import type { Translate } from "@/host.ts";
 
   interface Props {

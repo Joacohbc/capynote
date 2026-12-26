@@ -375,7 +375,7 @@ let b = 2;
     const snapshot = src.slice(src.indexOf("function snapshot()"), src.indexOf("function record("));
     expect(snapshot).toContain("snapshotInnerHtml(root)");
     expect(snapshot).not.toContain("clearResizeFocus(root)");
-    const decorate = src.slice(src.indexOf("function decorateTables()"), src.indexOf("function isPaste"));
+    const decorate = src.slice(src.indexOf("function decorateTables()"), src.indexOf("function saveSelRoot"));
     expect(decorate).toContain("clearResizeFocus(root)");
   });
 

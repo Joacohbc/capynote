@@ -549,3 +549,8 @@ export function removeChipNode(chip: HTMLElement, block: Element): { node: Node;
   if (isEmptyBlock(block)) return { node: block, offset: 0 };
   return { node: parent, offset: Math.min(index, parent.childNodes.length) };
 }
+
+/** Replaces an element with its content. */
+export function unwrap(el: Element): void {
+  el.replaceWith(...el.childNodes);
+}

@@ -16,7 +16,8 @@
   import { mermaidCode } from "@/mermaid/source.ts";
   import { createEditorToken } from "@/editor/dom.ts";
   import { defaultCore, initCore } from "@/core.ts";
-  import { listImageChips, makeBlockId } from "@/document/blocks.ts";
+  import { makeBlockId } from "@/document/blocks.ts";
+  import { buildDraft, createDraftWriter, draftAssetLookup, draftsHookOf, hydrateDraft, parseDraft } from "@/document/drafts.ts";
   import { hydrateDocJson, isReadOnlyVersion, parseMetaJson, serializeDocJson } from "@/document/docJson.ts";
   import { slugifyTitle } from "@/document/fileNames.ts";
   import { mediaExtensions, mediaOf } from "@/document/formatLimits.ts";
@@ -26,10 +27,10 @@
   import { emptyHistoryStatus, normalizeHistoryStatus } from "@/history/history.ts";
   import { extensionOf, formatBytes, mimeFor } from "@/assets/media.ts";
   import { toPngBlob } from "@/assets/imageCopy.ts";
+  import { stageMedia } from "@/assets/stageMedia.ts";
   import {
     buildPayload,
     checkpointRequestOf,
-    collectPayloadAssets,
     packInputOf,
     zipExportOf,
     exportRequestOf,
@@ -49,28 +50,26 @@
     AttachmentItem,
     EditorChipActivation,
     EditorController,
-    EditorPreview,
     EditorState,
     ChipInsertion,
   } from "@/editor/controller.ts";
-  import type { ImageDimensions, StageFileInput, StagedMediaFile } from "@/editor/types.ts";
+  import type { DraftPayload } from "@/document/drafts.ts";
+  import type { EditorPreview } from "@/editor/chipPreview.ts";
+  import type { ImageDimensions, StageMediaFile } from "@/editor/types.ts";
   import type { ExportedScene } from "@/excalidraw/render.ts";
   import type { ParsedScene } from "@/excalidraw/source.ts";
   import type {
     ClipboardImage,
     ConfirmRequest,
-    DraftAsset,
     HistoryStatus,
     NoteHost,
     NoteHostAction,
     NoteHostActionContext,
-    NoteHostDrafts,
     NoteHostHistory,
     NoteHostSystem,
     NoteHostClipboard,
     PickedFile,
     SaveResult,
-    StagedAsset,
     Trailer,
     TranslateParams,
   } from "@/host.ts";
@@ -106,17 +105,6 @@
   }
 
   type SceneSession = EditingSceneSession | InsertingSceneSession;
-
-  interface DraftPayload {
-    snapshot: string;
-    hostAssets: DraftAsset[];
-  }
-
-  interface DraftsHook {
-    write?: (snapshot: string | null, assets?: DraftAsset[]) => void | Promise<void> | undefined;
-    read?: () => Promise<string | null> | undefined;
-    restoreAsset?: NoteHostDrafts["restoreAsset"];
-  }
 
   interface Props {
     host: NoteHost;
@@ -195,10 +183,6 @@
   let lastAction = "Editar";
   let assetCheckpoint: { message: string; trailers: Trailer[] } | null = null;
   let changeTimer: ReturnType<typeof setTimeout> | null = null;
-  let draftTimer: ReturnType<typeof setTimeout> | null = null;
-  let draftPending = false;
-  let draftSeq = 0;
-  let draftChain = Promise.resolve();
   let discarded = false;
   let inFlightSave: Promise<SaveResult> | null = null;
   let lastHistoryErrorNotice = "";
@@ -292,155 +276,26 @@
     updateDirty(() => { annotationDirty = value; });
   }
 
-  function draftsHook(): DraftsHook | null {
-    if (host?.drafts && (typeof host.drafts.write === "function" || typeof host.drafts.read === "function")) {
-      return host.drafts;
-    }
-    const legacy = host?.system?.draft;
-    if (legacy) {
-      return {
-        write: (snapshot: string | null) => legacy.save?.(snapshot),
-        read: () => legacy.load?.(),
-      };
-    }
-    return null;
-  }
+  const draftWriter = createDraftWriter({
+    hook: () => draftsHookOf(host),
+    build: () => (editorRef ? draftOf(currentDoc()) : null),
+    isReadOnly: () => readOnly,
+    isDiscarded: () => discarded,
+  });
 
-  function draftData(docOverride: Partial<NoteDoc> | null = null): DraftPayload | null {
-    if (!limits) return null;
-    const doc = docOverride ?? (editorRef ? currentDoc() : null);
-    if (!doc) return null;
-    const descriptors: Fields[] = [];
-    const hostAssets: DraftAsset[] = [];
-    for (const asset of collectPayloadAssets(doc)) {
-      const record = assetStore?.recordOf(asset.stagedName);
-      if (!record) continue;
-      if (record.kind === "archive") {
-        descriptors.push({
-          exportName: asset.exportName,
-          kind: "archive",
-          assetName: record.name,
-          archivePath: record.archivePath ?? `assets/${record.name}`,
-          index: record.index,
-          sizeBytes: record.sizeBytes,
-        });
-        continue;
-      }
-      const key = record.kind === "memory"
-        ? (record.hostStagedName ?? record.stagedName)
-        : (record.stagedName ?? asset.stagedName);
-      if (!key) continue;
-      descriptors.push({
-        exportName: asset.exportName,
-        kind: "host",
-        assetName: record.name,
-        key,
-        sizeBytes: record.sizeBytes,
-      });
-      hostAssets.push({
-        key,
-        name: record.name,
-        sizeBytes: record.sizeBytes,
-        ...(record.kind === "memory" && !record.hostStagedName && record.bytes ? { bytes: record.bytes } : {}),
-      });
-    }
-    const snapshot = JSON.stringify({
-      version: 2,
-      title: title.trim(),
-      docJson: serializeDocJson(doc),
-      meta: JSON.stringify(meta ?? {}),
-      sourceVersion,
-      fileVersion,
-      assets: descriptors,
-    });
-    return { snapshot, hostAssets };
+  function draftOf(doc: Partial<NoteDoc>): DraftPayload | null {
+    return limits && buildDraft(doc, { title: title.trim(), meta, sourceVersion, fileVersion, assetStore });
   }
 
   function flushDraftOnDestroying(doc: NoteDoc): void {
-    if (discarded || !draftPending) return;
+    if (discarded || !draftWriter.isPending) return;
     const fallback = fileStem || tr("sin-titulo");
-    const data = draftData({ ...doc, title: title.trim() || fallback });
-    if (data) void writeDraftNow(data);
-  }
-
-  function clearDraftTimer(): void {
-    clearTimeout(draftTimer as ReturnType<typeof setTimeout>);
-    draftTimer = null;
-  }
-
-  function enqueueDraftWrite(snapshot: string | null, hostAssets: DraftAsset[] | null = null): Promise<void> {
-    const seq = ++draftSeq;
-    const run = async (): Promise<void> => {
-      if (seq !== draftSeq) return;
-      const drafts = draftsHook();
-      if (!drafts?.write || discarded && snapshot !== null) return;
-      try {
-        await drafts.write(snapshot, snapshot === null ? undefined : hostAssets ?? undefined);
-      } catch {}
-    };
-    draftChain = draftChain.then(run, run);
-    return draftChain;
-  }
-
-  async function writeDraftNow(data: DraftPayload | null = null): Promise<void> {
-    clearDraftTimer();
-    const drafts = draftsHook();
-    if (!drafts?.write) return;
-    draftPending = false;
-    const payload = data ?? draftData();
-    if (!payload) return;
-    await enqueueDraftWrite(payload.snapshot, payload.hostAssets);
-  }
-
-  async function clearDraftStorage(): Promise<void> {
-    clearDraftTimer();
-    draftPending = false;
-    const drafts = draftsHook();
-    if (!drafts?.write) return;
-    await enqueueDraftWrite(null, null);
-  }
-
-  function scheduleDraft(): void {
-    const drafts = draftsHook();
-    if (!drafts?.write || readOnly || discarded) return;
-    draftPending = true;
-    clearDraftTimer();
-    draftTimer = setTimeout(() => { void writeDraftNow(); }, 700);
-  }
-
-  function flushPendingDraft(): void {
-    if (discarded || !draftPending) return;
-    void writeDraftNow();
-  }
-
-  function rawChipRefCounts(docJson: string): { chips: number; files: number } {
-    try {
-      const parsed: Fields = JSON.parse(docJson);
-      let chips = 0;
-      let files = 0;
-      const visitNodes = (nodes: unknown): void => {
-        for (const node of Array.isArray(nodes) ? nodes : []) {
-          if (node?.type === "chip" || node?.type === "image") {
-            chips += 1;
-            if (Array.isArray(node.files)) files += node.files.length;
-          }
-        }
-      };
-      for (const block of Array.isArray(parsed?.blocks) ? parsed.blocks : []) {
-        if (block?.type === "table" && Array.isArray(block.rows)) {
-          for (const row of block.rows) for (const cell of Array.isArray(row) ? row : []) visitNodes(cell);
-        } else {
-          visitNodes(block?.children ?? block?.runs);
-        }
-      }
-      return { chips, files };
-    } catch {
-      return { chips: -1, files: -1 };
-    }
+    const data = draftOf({ ...doc, title: title.trim() || fallback });
+    if (data) void draftWriter.write(data);
   }
 
   async function restoreDraft(): Promise<boolean> {
-    const drafts = draftsHook();
+    const drafts = draftsHookOf(host);
     if (!drafts?.read || readOnly || !assetStore) return false;
     let raw: unknown;
     try {
@@ -448,14 +303,8 @@
     } catch {
       return false;
     }
-    if (!raw || typeof raw !== "string") return false;
-    let snapshot: Fields;
-    try {
-      snapshot = JSON.parse(raw);
-    } catch {
-      return false;
-    }
-    if (!snapshot || typeof snapshot !== "object" || typeof snapshot.docJson !== "string") return false;
+    const snapshot = parseDraft(raw);
+    if (!snapshot) return false;
     if (snapshot.fileVersion && fileVersion && JSON.stringify(snapshot.fileVersion) !== JSON.stringify(fileVersion)) {
       const restore = await askConfirm({
         kind: "draft",
@@ -465,87 +314,13 @@
         cancel: tr("Descartar borrador"),
       });
       if (!restore) {
-        await clearDraftStorage();
+        await draftWriter.clear();
         return false;
       }
     }
-    let lookup: Map<string, Partial<ChipImage>>;
-    if (Array.isArray(snapshot.assets)) {
-      lookup = new Map<string, Partial<ChipImage>>();
-      for (const descriptor of snapshot.assets) {
-        if (!descriptor || typeof descriptor.exportName !== "string") return false;
-        let stagedName: string | null = null;
-        let record: ReturnType<AssetStore["recordOf"]> = null;
-        if (descriptor.kind === "archive") {
-          const match = assetStore.resolveArchive({
-            index: descriptor.index,
-            assetName: descriptor.assetName,
-            archivePath: descriptor.archivePath,
-          });
-          if (!match) return false;
-          stagedName = match.stagedName;
-          record = match.record;
-        } else if (descriptor.kind === "host") {
-          const key = descriptor.key;
-          if (!key) return false;
-          record = assetStore.recordOf(key);
-          if (record) stagedName = key;
-          if (!stagedName && typeof host?.drafts?.restoreAsset === "function") {
-            let restored: StagedAsset | string | null = null;
-            try { restored = await host.drafts.restoreAsset({ key, name: descriptor.assetName }); } catch {}
-            const restoredName = typeof restored === "string" ? restored : restored?.stagedName;
-            const sizeBytes = Number((restored as StagedAsset | null)?.sizeBytes) || Number(descriptor.sizeBytes) || 0;
-            if (restoredName) {
-              assetStore.addStaged({ stagedName: restoredName, assetName: descriptor.assetName, sizeBytes });
-              stagedName = restoredName;
-              record = assetStore.recordOf(stagedName);
-            }
-          }
-          if (!stagedName && typeof host?.bytes?.readAsset === "function") {
-            try {
-              const bytes = await host.bytes.readAsset(key);
-              if (typeof host.bytes.stageAsset === "function") {
-                const staged = await host.bytes.stageAsset({ name: descriptor.assetName, bytes });
-                const restoredName = typeof staged === "string" ? staged : staged?.stagedName;
-                const sizeBytes = Number(staged?.sizeBytes) || bytes.byteLength;
-                if (restoredName) {
-                  assetStore.addStaged({ stagedName: restoredName, assetName: descriptor.assetName, sizeBytes });
-                  stagedName = restoredName;
-                  record = assetStore.recordOf(stagedName);
-                }
-              } else {
-                stagedName = key;
-                record = assetStore.recordOf(stagedName as string);
-              }
-            } catch {}
-          }
-        }
-        if (!stagedName) return false;
-        const entry = {
-          assetName: descriptor.assetName || record?.name || "file",
-          stagedName,
-          relPath: stagedName,
-          width: 0,
-          height: 0,
-          sizeBytes: Number(descriptor.sizeBytes) || record?.sizeBytes || 0,
-        };
-        lookup.set(`assets/${descriptor.exportName}`, entry);
-        if (descriptor.assetName && !lookup.has(descriptor.assetName)) lookup.set(descriptor.assetName, entry);
-      }
-    } else {
-      lookup = assetStore.lookup();
-    }
-    let doc: NoteDoc;
-    try {
-      doc = hydrateDocJson(snapshot.docJson, lookup);
-    } catch {
-      return false;
-    }
-    const expected = rawChipRefCounts(snapshot.docJson);
-    const hydratedFiles = listImageChips(doc.blocks).reduce((total, chip) => total + (chip.image.files?.length ?? 0), 0);
-    if (expected.chips >= 0 && (listImageChips(doc.blocks).length !== expected.chips || hydratedFiles !== expected.files)) {
-      return false;
-    }
+    const lookup = Array.isArray(snapshot.assets) ? await draftAssetLookup(snapshot.assets, assetStore, host) : assetStore.lookup();
+    const doc = lookup && hydrateDraft(snapshot.docJson, lookup);
+    if (!doc) return false;
     if (typeof snapshot.meta === "string") {
       const parsed = parseMetaJson(snapshot.meta);
       if (Object.keys(parsed).length) meta = parsed;
@@ -565,7 +340,7 @@
     if (readOnly) return;
     lastAction = label;
     setDirty(true);
-    scheduleDraft();
+    draftWriter.schedule();
     clearTimeout(changeTimer as ReturnType<typeof setTimeout>);
     changeTimer = setTimeout(() => { flush().catch(() => {}); }, 700);
   }
@@ -657,35 +432,7 @@
     }
   }
 
-  function isBlobLike(value: Blob | undefined): value is Blob {
-    return Boolean(value)
-      && typeof value === "object"
-      && typeof value.slice === "function"
-      && typeof value.arrayBuffer === "function"
-      && typeof value.size === "number";
-  }
-
-  async function headBytesOf({ bytes, blob, headBytes }: { bytes?: Uint8Array; blob?: Blob; headBytes?: Uint8Array }): Promise<Uint8Array> {
-    if (headBytes instanceof Uint8Array) return headBytes;
-    if (bytes instanceof Uint8Array) return bytes.subarray(0, 65536);
-    if (isBlobLike(blob)) return new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
-    return new Uint8Array();
-  }
-
-  async function stageFile({ name, bytes, blob, sizeBytes: declaredSize, headBytes }: StageFileInput & { headBytes?: Uint8Array }): Promise<StagedMediaFile> {
-    const payload = isBlobLike(blob) ? { blob } : { bytes };
-    const staged = await host.bytes.stageAsset({ name, ...payload });
-    const stagedName = typeof staged === "string" ? staged : staged?.stagedName;
-    if (!stagedName) throw new Error("el host no devolvió stagedName");
-    const fallbackSize = Number(declaredSize) || bytes?.byteLength || (isBlobLike(blob) ? blob.size : 0);
-    const sizeBytes = Number(typeof staged === "object" ? staged?.sizeBytes : undefined) || fallbackSize;
-    (assetStore as AssetStore).addStaged({ stagedName, assetName: name, sizeBytes });
-    await noticeForMedia(name);
-    const dims = mediaOf(name) === "image"
-      ? readImageDimensionsFromBytes(await headBytesOf({ bytes, blob, headBytes }), extensionOf(name))
-      : { width: 0, height: 0 };
-    return { stagedName, sizeBytes, dims };
-  }
+  const stageFile: StageMediaFile = (file) => stageMedia(file, { bytes: host.bytes, assetStore: assetStore as AssetStore, noticeFor: noticeForMedia });
 
   async function pickFiles(): Promise<PickedFile[]> {
     const ext = mediaExtensions();
@@ -1146,7 +893,7 @@
       checkpointJson = serializeDocJson(currentDoc());
       if (!readOnly) await refreshHistory();
       setDirty(true);
-      scheduleDraft();
+      draftWriter.schedule();
     } catch (err) {
       notice(tr("historial: {error}", { error: String(err) }));
     }
@@ -1236,9 +983,9 @@
       checkpointJson = payload.docJson;
       setDirty(stillDirty);
       if (!stillDirty) {
-        await clearDraftStorage();
+        await draftWriter.clear();
       } else {
-        await writeDraftNow();
+        await draftWriter.write();
       }
       const savedHistory = saved?.history ?? saved?.historyStatus;
       if (savedHistory) historyStatus = normalizeHistoryStatus(savedHistory);
@@ -1292,11 +1039,10 @@
   /** Explicitly discards unsaved changes: clears dirty, suppresses the destroy flush and clears the draft. */
   export async function discard(): Promise<void> {
     discarded = true;
-    draftPending = false;
-    clearDraftTimer();
+    draftWriter.cancel();
     setDirty(false);
     setAnnotationDirty(false);
-    await clearDraftStorage();
+    await draftWriter.clear();
   }
 
   async function runAction(action: NoteHostAction): Promise<void> {
@@ -1396,11 +1142,11 @@
   }
 
   function onVisibilityChange(): void {
-    flushPendingDraft();
+    draftWriter.flushPending();
   }
 
   function onBeforeUnload(): void {
-    flushPendingDraft();
+    draftWriter.flushPending();
   }
 
   function onWindowKeyDown(event: KeyboardEvent): void {
@@ -1442,9 +1188,9 @@
     disposed = true;
     document.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("beforeunload", onBeforeUnload);
-    if (!discarded) flushPendingDraft();
+    if (!discarded) draftWriter.flushPending();
     clearTimeout(changeTimer as ReturnType<typeof setTimeout>);
-    clearDraftTimer();
+    draftWriter.stopTimer();
     if (pendingResolver) {
       const resolve = pendingResolver;
       pendingResolver = null;
