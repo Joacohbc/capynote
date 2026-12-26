@@ -331,3 +331,25 @@ export function createShortcuts(preferences: Pick<NoteHostPreferences, "get"> | 
 }
 
 export type Shortcuts = ReturnType<typeof createShortcuts>;
+
+export interface FileShortcutHandlers {
+  new?: () => void;
+  open?: () => void;
+  save?: () => void;
+  saveAs?: () => void;
+}
+
+export function runFileShortcut(
+  event: KeyboardEvent,
+  shortcuts: Pick<Shortcuts, "actionFor">,
+  handlers: FileShortcutHandlers,
+): boolean {
+  if (event.defaultPrevented) return false;
+  const action = shortcuts.actionFor(event);
+  if (action !== "new" && action !== "open" && action !== "save" && action !== "saveAs") return false;
+  const handler = handlers[action];
+  if (typeof handler !== "function") return false;
+  event.preventDefault();
+  handler();
+  return true;
+}

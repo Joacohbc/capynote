@@ -4,7 +4,7 @@
 // changes and shows host notices.
 
 import { flushSync, mount, unmount } from "svelte";
-import { Icon, NoteEditor, createShortcuts, defaultCore, followAppIcon, followFonts, followLanguage, followTheme, getLang, menuAccelerators, noteNameOf, resolveLang, setLang, t } from "carpinote-editor";
+import { Icon, NoteEditor, createShortcuts, defaultCore, followAppIcon, followFonts, followLanguage, followTheme, getLang, menuAccelerators, noteNameOf, resolveLang, runFileShortcut, setLang, t } from "carpinote-editor";
 import type {
   Core,
   Language,
@@ -362,26 +362,12 @@ export function createDesktopApp({
     if (event.defaultPrevented) return;
     const isOtherPlatform = host.modKey === "Meta" ? event.ctrlKey : event.metaKey;
     if (isOtherPlatform) return;
-    const action = shortcuts.actionFor(event);
-    if (action === "new") {
-      event.preventDefault();
-      void newDocument();
-      return;
-    }
-    if (action === "open") {
-      event.preventDefault();
-      void openWithDialog();
-      return;
-    }
-    if (action === "saveAs") {
-      event.preventDefault();
-      void editor?.saveAs?.();
-      return;
-    }
-    if (action === "save") {
-      event.preventDefault();
-      void editor?.save?.();
-    }
+    runFileShortcut(event, shortcuts, {
+      new: () => { void newDocument(); },
+      open: () => { void openWithDialog(); },
+      save: () => { void editor?.save?.(); },
+      saveAs: () => { void editor?.saveAs?.(); },
+    });
   }
 
   function onBeforeUnload(event: BeforeUnloadEvent): void {

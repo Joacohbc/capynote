@@ -10,7 +10,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import type { Event as TauriEvent } from "@tauri-apps/api/event";
-import { createPreferences, fileNameOf, t, translateError, translateMessage } from "carpinote-editor";
+import { createPreferences, fileNameOf, normalizeLinkTarget, t, translateError, translateMessage } from "carpinote-editor";
 import type {
   AppIcon,
   CheckpointRequest,
@@ -206,6 +206,10 @@ function detectPlatform(nav: Pick<Navigator, "platform" | "userAgent"> | null = 
   return "unknown";
 }
 
+function sentBytesError(): string {
+  return t("los binarios deben enviarse como Uint8Array o ArrayBuffer");
+}
+
 function toBytes(value: unknown, errorText: string = t("se esperaban bytes del host")): Uint8Array {
   if (value instanceof Uint8Array) return value;
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
@@ -216,13 +220,7 @@ function toBytes(value: unknown, errorText: string = t("se esperaban bytes del h
 /** Bytes of a `Uint8Array`, `ArrayBuffer`, `Blob` or a promise of one. */
 async function bytesOf(value: unknown): Promise<Uint8Array> {
   const data = await value;
-  return toBody(data instanceof Blob ? await data.arrayBuffer() : data);
-}
-
-function toBody(value: unknown): Uint8Array {
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  throw new Error(t("los binarios deben enviarse como Uint8Array o ArrayBuffer"));
+  return toBytes(data instanceof Blob ? await data.arrayBuffer() : data, sentBytesError());
 }
 
 const RGBA_HEADER_BYTES = 8;
@@ -279,15 +277,6 @@ function safeStageName(name: string | null | undefined): string {
 
 function isAbsolutePath(path: unknown): boolean {
   return typeof path === "string" && (/^([A-Za-z]:[\\/]|[\\/])/.test(path));
-}
-
-function isAllowedUrl(url: string): boolean {
-  try {
-    const parsed = new URL(String(url));
-    return ["http:", "https:", "mailto:"].includes(parsed.protocol);
-  } catch {
-    return false;
-  }
 }
 
 function extensionOf(name: string): string {
@@ -461,7 +450,7 @@ export function createDesktopHost({
       path: target,
       expectedVersion: version ?? null,
     });
-    const body = toBody(bytes);
+    const body = toBytes(bytes, sentBytesError());
     const saved = await invoke("document_save_bytes", body, { headers: { token } });
     const previousDraftToken = session.draftToken;
     const nextDraftToken = draftTokenFor(saved.path);
@@ -480,7 +469,7 @@ export function createDesktopHost({
 
   async function stageAsset(name: string, bytes: Uint8Array): Promise<StagedFile> {
     const token = await ensureToken();
-    const body = toBody(bytes);
+    const body = toBytes(bytes, sentBytesError());
     return invoke("stage_asset", body, { headers: { token, name: encodeURIComponent(name) } });
   }
 
@@ -523,71 +512,54 @@ export function createDesktopHost({
     return paths ?? [];
   }
 
-  function onOpenFile(handler: (path: string) => void): () => void {
-    let disposed = false;
+  function subscribe<Name extends keyof DesktopEventPayloads>(
+    event: Name,
+    handler: (payload: DesktopEventPayloads[Name]) => void,
+  ): () => void {
+    let stopped = false;
     let unlisten: (() => void) | null = null;
-    const listening = Promise.resolve(listen("open-file", (event) => handler(event.payload)))
+    Promise.resolve(listen(event, (received) => handler(received.payload)))
       .then((stop) => {
-        if (disposed) stop?.();
+        if (stopped) stop?.();
         else unlisten = stop;
       })
       .catch(() => {});
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      unlisten?.();
+      unlisten = null;
+    };
+  }
+
+  function onOpenFile(handler: (path: string) => void): () => void {
+    const unsubscribe = subscribe("open-file", handler);
+    let stopped = false;
     const pending = invoke("take_pending_open")
       .then((paths) => {
-        for (const path of paths ?? []) if (!disposed) handler(path);
+        if (stopped) return;
+        for (const path of paths ?? []) {
+          if (!stopped) handler(path);
+        }
       })
       .catch(() => {});
     return () => {
-      disposed = true;
-      unlisten?.();
-      void listening;
+      stopped = true;
+      unsubscribe();
       void pending;
     };
   }
 
   function onMenuAction(handler: (action: string) => void): () => void {
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-    Promise.resolve(listen("menu-action", (event) => handler(event.payload)))
-      .then((stop) => {
-        if (disposed) stop?.();
-        else unlisten = stop;
-      })
-      .catch(() => {});
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
+    return subscribe("menu-action", handler);
   }
 
   function onCloseRequested(handler: () => void): () => void {
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-    Promise.resolve(listen("close-requested", () => handler()))
-      .then((stop) => {
-        if (disposed) stop?.();
-        else unlisten = stop;
-      })
-      .catch(() => {});
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
+    return subscribe("close-requested", () => handler());
   }
 
   function onWindowState(handler: (state: WindowState) => void): () => void {
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-    Promise.resolve(listen("window-state", (event) => handler(parseWindowState(event.payload))))
-      .then((stop) => {
-        if (disposed) stop?.();
-        else unlisten = stop;
-      })
-      .catch(() => {});
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
+    return subscribe("window-state", (payload) => handler(parseWindowState(payload)));
   }
 
   async function closeWindow(): Promise<void> {
@@ -644,7 +616,7 @@ export function createDesktopHost({
         if (!key || persisted.has(key)) continue;
         let bytes: Uint8Array;
         if (asset.bytes instanceof Uint8Array || ArrayBuffer.isView(asset.bytes) || (asset.bytes as unknown) instanceof ArrayBuffer) {
-          bytes = toBody(asset.bytes);
+          bytes = toBytes(asset.bytes, sentBytesError());
         } else {
           const sessionToken = await ensureToken();
           bytes = toBytes(await invoke("read_staged_asset", { token: sessionToken, name: asset.stagedName ?? key }));
@@ -773,8 +745,9 @@ export function createDesktopHost({
       return true;
     },
     async openUrl(url: string) {
-      if (!isAllowedUrl(url)) return;
-      await invoke("open_url", { url });
+      const target = normalizeLinkTarget(url);
+      if (!target) return;
+      await invoke("open_url", { url: target });
     },
     listFonts: () => invoke("system_fonts"),
     // Only WebKitGTK paints without the GPU by default.
@@ -782,7 +755,7 @@ export function createDesktopHost({
     // Tauri cannot change the icon of the macOS dock.
     hasIconChoice: platform === "linux" || platform === "windows",
     async saveExport({ name, bytes }) {
-      const path = await invoke("note_save_export", toBody(bytes), { headers: { name: encodeURIComponent(name), locale: currentLang } });
+      const path = await invoke("note_save_export", toBytes(bytes, sentBytesError()), { headers: { name: encodeURIComponent(name), locale: currentLang } });
       return path ? { path } : { cancelled: true };
     },
     async print() {

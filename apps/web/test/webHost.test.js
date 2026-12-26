@@ -287,6 +287,55 @@ describe("WebHost", () => {
     expect(view.opener).toBeNull();
   });
 
+  it("creates one URL per staged asset and revokes it even when requests overlap or the host closes", async () => {
+    const created = [];
+    const revoked = [];
+    const { env } = fakeEnv({
+      navigator: {},
+      URL: {
+        createObjectURL: () => { created.push(`blob:${created.length}`); return created.at(-1); },
+        revokeObjectURL: (url) => revoked.push(url),
+      },
+    });
+    const host = createWebHost({ env, storage: createMemoryStorage() });
+    const first = await host.bytes.stageAsset({ name: "a.png", bytes: new Uint8Array([1]) });
+    const second = await host.bytes.stageAsset({ name: "b.png", bytes: new Uint8Array([2]) });
+    const urls = await Promise.all([host.bytes.urlFor(first.stagedName), host.bytes.urlFor(first.stagedName)]);
+    expect(urls).toEqual(["blob:0", "blob:0"]);
+    const pending = host.bytes.urlFor(second.stagedName);
+    await host.dispose();
+    await pending;
+    expect(created).toHaveLength(2);
+    expect(revoked).toEqual(created);
+  });
+
+  it("trims allowed links and rejects unsafe schemes and inner control characters through system.openUrl", () => {
+    const calls = [];
+    const { env } = fakeEnv({
+      open: (url, target, features) => {
+        calls.push({ url, target, features });
+        return { opener: null };
+      },
+      navigator: {},
+    });
+    const host = createWebHost({ env, storage: createMemoryStorage() });
+    for (const [input, expected] of [
+      ["https://example.com", "https://example.com"],
+      ["http://example.com/a", "http://example.com/a"],
+      ["mailto:ana@example.com", "mailto:ana@example.com"],
+      ["  https://example.com  ", "https://example.com"],
+    ]) {
+      calls.length = 0;
+      host.system.openUrl(input);
+      expect(calls).toEqual([{ url: expected, target: "_blank", features: "noopener" }]);
+    }
+    for (const input of ["javascript:alert(1)", "file:///etc/passwd", "https://exa\nmple.com", "nota", ""]) {
+      calls.length = 0;
+      host.system.openUrl(input);
+      expect(calls).toEqual([]);
+    }
+  });
+
   it("writes a pending PNG synchronously and propagates rejections", async () => {
     const write = vi.fn(async () => {});
     class ClipboardItem { constructor(items) { this.items = items; } }

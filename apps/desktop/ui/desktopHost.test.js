@@ -361,6 +361,14 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("open_url", { url: "https://example.com" });
   });
 
+  it("trims allowed links and never sends unsafe ones to open_url", async () => {
+    const { host, invoke } = makeHost();
+    for (const url of ["http://example.com/a", "mailto:ana@example.com", "  https://example.com  "]) await host.system.openUrl(url);
+    for (const url of ["javascript:alert(1)", "file:///etc/passwd", "https://exa\nmple.com", "nota", ""]) await host.system.openUrl(url);
+    const opened = invoke.mock.calls.filter(([cmd]) => cmd === "open_url").map(([, args]) => args.url);
+    expect(opened).toEqual(["http://example.com/a", "mailto:ana@example.com", "https://example.com"]);
+  });
+
   it("exports a new note that was never saved", async () => {
     const { host, invoke } = makeHost();
     await host.newFile();
@@ -600,5 +608,110 @@ describe("codec notices", () => {
       "This audio may fail in WebKitGTK because system codecs are missing.",
     );
     expect(mediaNotice("voz.mp3", table)).toBeNull();
+  });
+});
+
+describe("DesktopHost event subscriptions", () => {
+  const SUBSCRIBERS = [
+    ["onOpenFile", (host, handler) => host.onOpenFile(handler)],
+    ["onMenuAction", (host, handler) => host.onMenuAction(handler)],
+    ["onCloseRequested", (host, handler) => host.onCloseRequested(handler)],
+    ["window.onState", (host, handler) => host.window.onState(handler)],
+  ];
+
+  function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  function invokeStub(pending = []) {
+    return vi.fn(async (cmd) => (cmd === "take_pending_open" ? pending : undefined));
+  }
+
+  it.each(SUBSCRIBERS)("unlistens late when %s stops before listen resolves", async (_name, subscribe) => {
+    const unlisten = vi.fn();
+    const gate = deferred();
+    const listen = vi.fn(() => gate.promise);
+    const host = createDesktopHost({ invoke: invokeStub(), listen, platform: "windows" });
+    const stop = subscribe(host, vi.fn());
+    stop();
+    gate.resolve(unlisten);
+    await flush();
+    expect(unlisten).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(SUBSCRIBERS)("calls the unlisten when %s stops after listen resolves", async (_name, subscribe) => {
+    const unlisten = vi.fn();
+    const listen = vi.fn(async () => unlisten);
+    const host = createDesktopHost({ invoke: invokeStub(), listen, platform: "windows" });
+    const stop = subscribe(host, vi.fn());
+    await flush();
+    expect(unlisten).not.toHaveBeenCalled();
+    stop();
+    expect(unlisten).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(SUBSCRIBERS)("swallows a rejected listen for %s without throwing", async (_name, subscribe) => {
+    const listen = vi.fn(() => Promise.reject(new Error("sin escucha")));
+    const host = createDesktopHost({ invoke: invokeStub(), listen, platform: "windows" });
+    const stop = subscribe(host, vi.fn());
+    await flush();
+    expect(() => stop()).not.toThrow();
+    await flush();
+  });
+
+  it("drains pending open paths in order after calling listen first", async () => {
+    const order = [];
+    const listen = vi.fn(() => {
+      order.push("listen");
+      return Promise.resolve(() => {});
+    });
+    const invoke = vi.fn((cmd) => {
+      if (cmd === "take_pending_open") {
+        order.push("take_pending_open");
+        return Promise.resolve(["/notas/uno.carpi", "/notas/dos.carpi"]);
+      }
+      return Promise.resolve(undefined);
+    });
+    const host = createDesktopHost({ invoke, listen, platform: "windows" });
+    const handler = vi.fn();
+    host.onOpenFile(handler);
+    await flush();
+    expect(order).toEqual(["listen", "take_pending_open"]);
+    expect(handler.mock.calls).toEqual([["/notas/uno.carpi"], ["/notas/dos.carpi"]]);
+  });
+
+  it("does not deliver pending open paths when stopped before they arrive", async () => {
+    const pending = deferred();
+    const listen = vi.fn(async () => () => {});
+    const invoke = vi.fn((cmd) => (cmd === "take_pending_open" ? pending.promise : Promise.resolve(undefined)));
+    const host = createDesktopHost({ invoke, listen, platform: "windows" });
+    const handler = vi.fn();
+    const stop = host.onOpenFile(handler);
+    stop();
+    pending.resolve(["/notas/uno.carpi", "/notas/dos.carpi"]);
+    await flush();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-binary values sent to stageAsset and read from readAsset with their messages", async () => {
+    const { host } = makeHost();
+    await expect(host.stageAsset("a.png", "texto")).rejects.toThrow(
+      t("los binarios deben enviarse como Uint8Array o ArrayBuffer"),
+    );
+    const invoke = vi.fn(async (cmd) => {
+      if (cmd === "document_new") return { token: "doc-1" };
+      if (cmd === "read_staged_asset") return "texto";
+      return undefined;
+    });
+    const reading = createDesktopHost({ invoke, listen: vi.fn(), platform: "windows" });
+    await expect(reading.readAsset("x")).rejects.toThrow(t("se esperaban bytes del host"));
   });
 });
