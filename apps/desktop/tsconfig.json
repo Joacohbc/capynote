@@ -3,13 +3,13 @@
   "compilerOptions": {
     "paths": {
       "@/*": [
-        "./ui/*",
+        "./src/*",
         "../../packages/editor/src/*"
       ]
     }
   },
   "include": [
-    "ui",
+    "src",
     "../../packages/editor/src/**/*.d.ts"
   ]
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import Icon from "@/Icon.svelte";
-  import { keepFocusInside } from "@/focus.ts";
+  import Icon from "@/ui/Icon.svelte";
+  import { keepFocusInside } from "@/ui/focus.ts";
   import { hexColor } from "@/annotate/color.ts";
   import { areaFromDrag, blockSize, cropLayers, editableEdits, edgeColor, editedBase, hidesContent, spaceOn, withoutLastEdit } from "@/annotate/edits.ts";
   import {
@@ -21,12 +21,12 @@
     shapeFromDrag,
   } from "@/annotate/layers.ts";
   import { ANNOTATE_TOOLS } from "@/annotate/tools.ts";
-  import { createShortcuts } from "@/shortcuts.ts";
+  import { createShortcuts } from "@/preferences/shortcuts.ts";
   import type { BaseImage, ImageEdit, Side } from "@/annotate/edits.ts";
   import type { Layer, Point, TextLayer } from "@/annotate/layers.ts";
   import type { AnnotateToolId } from "@/annotate/tools.ts";
   import type { Translate } from "@/host.ts";
-  import type { Shortcuts } from "@/shortcuts.ts";
+  import type { Shortcuts } from "@/preferences/shortcuts.ts";
 
   interface AnnotationState {
     layers: Layer[];

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { blockTypeOf } from "@/dom.ts";
+import { blockTypeOf } from "@/editor/dom.ts";
 import { createEditorController } from "@/editor/controller.ts";
 import { pointAt } from "@/editor/selection.ts";
 

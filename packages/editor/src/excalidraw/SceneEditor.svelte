@@ -3,13 +3,13 @@
   import { isDarkBackground } from "@/editor/theme.ts";
   import { DEFAULT_LOOK, LOOKS, sceneLook } from "@/excalidraw/look.ts";
   import { mountScene } from "@/excalidraw/render.ts";
-  import { createShortcuts } from "@/shortcuts.ts";
+  import { createShortcuts } from "@/preferences/shortcuts.ts";
   import type { LookId } from "@/excalidraw/look.ts";
   import type { ExportedScene, SceneHandle } from "@/excalidraw/render.ts";
   import type { ParsedScene } from "@/excalidraw/source.ts";
   import type { Language, NoteHostPreferences, Translate } from "@/host.ts";
-  import type { Fields } from "@/model.ts";
-  import type { Shortcuts } from "@/shortcuts.ts";
+  import type { Fields } from "@/document/model.ts";
+  import type { Shortcuts } from "@/preferences/shortcuts.ts";
 
   type MermaidModule = typeof import("@/mermaid/index.ts");
 

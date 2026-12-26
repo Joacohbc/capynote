@@ -1,5 +1,5 @@
 // Mermaid text and the chips made from it. Loaded with the editor, so it never imports the renderer.
-import type { Fields } from "@/model.ts";
+import type { Fields } from "@/document/model.ts";
 
 export const DIAGRAM_VERSION = 1;
 export const SOURCE_ROLE = "source";

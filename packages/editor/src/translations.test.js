@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import en from "@/locales/en.ts";
 
 const REPO = join(import.meta.dirname, "../../..");
-const ROOTS = ["packages/editor/src", "apps/web/src", "apps/desktop/ui"].map((root) => join(REPO, root));
+const ROOTS = ["packages/editor/src", "apps/web/src", "apps/desktop/src"].map((root) => join(REPO, root));
 const SKIPPED = /^(?:node_modules|locales|testing)$|\.test\.[jt]s$/;
 
 function sources(dir) {

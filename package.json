@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "scripts": {
     "test": "pnpm -r --if-present test",
-    "lint": "pnpm -r --if-present lint && eslint packages/core-wasm packages/editor/src apps/web/src apps/desktop/ui apps/web/e2e",
+    "lint": "pnpm -r --if-present lint && eslint packages/core-wasm packages/editor/src apps/web/src apps/desktop/src apps/web/e2e",
     "typecheck": "pnpm -r --if-present typecheck",
     "build": "pnpm -r --if-present build",
     "bench": "node bench/wasm-size.mjs && node bench/keypress.mjs && node bench/open-save.mjs && node bench/carpinote-html.mjs"

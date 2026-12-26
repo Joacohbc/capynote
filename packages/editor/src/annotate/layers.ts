@@ -1,7 +1,7 @@
 // Vector layers of an annotated image, in pixels of the original. They come from a note file, so
 // nothing is drawn or edited until every layer has been validated.
 import { isDarkColor } from "@/editor/theme.ts";
-import type { AssociatedFile, Fields } from "@/model.ts";
+import type { AssociatedFile, Fields } from "@/document/model.ts";
 
 export const ANNOTATION_VERSION = 1;
 /** With `edits`. A reader that ignored them would show what they hide and misplace the layers. */

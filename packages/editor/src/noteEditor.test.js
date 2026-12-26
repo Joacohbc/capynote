@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import Annotator from "@/annotate/Annotator.svelte";
-import ChipView from "@/ChipView.svelte";
+import ChipView from "@/editor/ChipView.svelte";
 import { assetBytes, defaultCore, initCore, open as coreOpen, bundleBytes } from "@/core.ts";
-import { formatHistoryTime } from "@/history.ts";
+import { formatHistoryTime } from "@/history/history.ts";
 import { setLang, t } from "@/i18n.ts";
 import NoteEditor from "@/NoteEditor.svelte";
-import { createPreferences, followLanguage } from "@/preferences.ts";
+import { createPreferences, followLanguage } from "@/preferences/preferences.ts";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.ts";
 
 const excalidrawRender = vi.hoisted(() => ({ mountScene: vi.fn(), exportStoredScene: vi.fn(), sceneFromMermaid: vi.fn() }));

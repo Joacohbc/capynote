@@ -3,8 +3,8 @@ import type { ConfirmFiles, StageFile } from "@/annotate/session.ts";
 import { diagramChipImage } from "@/editor/diagramImage.ts";
 import type { ExportedScene } from "@/excalidraw/render.ts";
 import { sceneField } from "@/excalidraw/source.ts";
-import type { ChipInfo } from "@/media.ts";
-import type { ChipImage } from "@/model.ts";
+import type { ChipInfo } from "@/assets/media.ts";
+import type { ChipImage } from "@/document/model.ts";
 
 const SOURCE_NAME = "diagrama.excalidraw";
 

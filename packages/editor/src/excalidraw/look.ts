@@ -1,5 +1,5 @@
 // How the image of a drawing looks in the note: light or dark, with or without a background.
-import type { Fields } from "@/model.ts";
+import type { Fields } from "@/document/model.ts";
 
 interface Look {
   id: string;

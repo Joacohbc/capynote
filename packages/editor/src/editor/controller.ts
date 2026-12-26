@@ -2,27 +2,25 @@
 // and chips. It is host-agnostic and receives every host/core capability as a callback.
 import {
   adjacentChip,
-  appendRuns,
   blockElement,
   blockTypeOf,
   blocksFromDom,
   chipElement,
   codeText,
   ensureCaretSlot,
-  fillLinkChip,
-  linkChipOf,
-  isLinkChip,
   removeChipNode,
   renderBlocks,
-} from "@/dom.ts";
-import { makeBlockId, normalizeLinkTarget } from "@/doc.ts";
+  unwrap,
+} from "@/editor/dom.ts";
+import { makeBlockId } from "@/document/blocks.ts";
+import { normalizeLinkTarget } from "@/document/links.ts";
 import {
   AUTO_PAIRS,
   isOvertypeCloser,
   shouldAutoClose,
-} from "@/editing.ts";
-import { chipInfo } from "@/media.ts";
-import { IN_SELECTION_CLASS, clearResizeFocus, clearSelectionMarks, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.ts";
+} from "@/editor/editing.ts";
+import { chipInfo } from "@/assets/media.ts";
+import { IN_SELECTION_CLASS, clearResizeFocus, clearSelectionMarks, handleTableTooltipHover, snapshotInnerHtml } from "@/editor/tableDom.ts";
 import {
   currentCell,
   placeCaret,
@@ -35,23 +33,27 @@ import {
   pointBesideChip,
 } from "@/editor/selection.ts";
 import { createBlockTools } from "@/editor/blocks.ts";
+import { createChipPreview } from "@/editor/chipPreview.ts";
 import { createClipboardTools } from "@/editor/clipboard.ts";
 import { createImageTools } from "@/editor/images.ts";
+import { createLinkTools } from "@/editor/linkTools.ts";
+import { createPasteTools, isPaste } from "@/editor/pastes.ts";
 import { createTableTools } from "@/editor/tables.ts";
 import { createUndoStack } from "@/editor/undo.ts";
 import { isEditableDiagram } from "@/excalidraw/source.ts";
 import { mermaidCode } from "@/mermaid/source.ts";
-import { bindingOf, createShortcuts } from "@/shortcuts.ts";
-import { linkTitle } from "@/sites.ts";
+import { bindingOf, createShortcuts } from "@/preferences/shortcuts.ts";
 import type { Limits, ThresholdWarning } from "carpinote-core-wasm";
 import type { ConfirmFiles } from "@/annotate/session.ts";
-import type { Block, Chip, ChipImage, Fields, LinkChip, NoteDoc, RunInput, TextBlockType } from "@/model.ts";
-import type { ChipInfo } from "@/media.ts";
+import type { Block, Chip, ChipImage, NoteDoc, TextBlockType } from "@/document/model.ts";
+import type { ChipInfo } from "@/assets/media.ts";
 import type { EditorServices, StageFileSource } from "@/editor/types.ts";
 import type { ClipboardTools } from "@/editor/clipboard.ts";
 import type { BlockTools } from "@/editor/blocks.ts";
+import type { EditorPreview } from "@/editor/chipPreview.ts";
+import type { EditorLinkBar } from "@/editor/linkTools.ts";
 import type { SavedSelection } from "@/editor/selection.ts";
-import type { Shortcuts } from "@/shortcuts.ts";
+import type { Shortcuts } from "@/preferences/shortcuts.ts";
 
 const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", strike: "strikeThrough" };
 const OWN_SHORTCUTS = new Set([
@@ -76,18 +78,6 @@ export interface EditorActiveFormat {
   link: boolean;
 }
 
-export interface EditorLinkBar {
-  url: string;
-  editing: boolean;
-  title: string;
-  /** Icon chosen by hand; empty when the domain decides. */
-  icon: string;
-  chip: boolean;
-  canBeChip: boolean;
-  /** The bar belongs to a selected chip, so the editor keeps the focus. */
-  selected: boolean;
-}
-
 export interface EditorChipBar {
   media: string;
   isDiagram?: boolean;
@@ -107,14 +97,6 @@ export interface EditorState {
 }
 
 export type EditorChipActivation = ChipInfo & { url: string };
-
-export type EditorPreview = ChipInfo & {
-  url: string;
-  width: number;
-  left: number;
-  top: number | null;
-  bottom: number | null;
-};
 
 export type ChipAttachment = ChipInfo & { el: HTMLElement; paste?: undefined; lines?: undefined };
 
@@ -226,13 +208,6 @@ export function createEditorController({
     const doc = root.ownerDocument;
     return typeof doc.queryCommandState === "function" ? doc.queryCommandState(command) : false;
   }
-  let savedRange: Range | null = null;
-  let linkBar: EditorLinkBar | null = null;
-  /** Link chip whose bar is open. */
-  let linkChip: HTMLAnchorElement | null = null;
-  let crossedChip: HTMLElement | null = null;
-  /** The selected link chip as it was, once the open bar has changed it. */
-  let linkChipBefore: { title: string; chip: LinkChip } | null = null;
   let chipBar: ChipBarSelection | null = null;
   let undoDepth = 0;
   let redoDepth = 0;
@@ -272,7 +247,7 @@ export function createEditorController({
       canRedo: redoDepth > 0,
       tableActive,
       tableWrap,
-      linkBar: linkBar ? { ...linkBar } : null,
+      linkBar: links.bar ? { ...links.bar } : null,
       chipBar: chipBar
         ? {
           media: chipBar.img.dataset.media || "image",
@@ -374,6 +349,7 @@ export function createEditorController({
   });
 
   let clipboard: ClipboardTools | null = null;
+  const { decorate, togglePaste } = createPasteTools({ root, t });
   const images = createImageTools({
     root,
     token,
@@ -443,47 +419,36 @@ export function createEditorController({
     isLinkChipOnPaste,
   });
 
+  const links = createLinkTools({
+    root,
+    view,
+    token,
+    isReadOnly: () => readOnly,
+    t,
+    selection,
+    record: (kind) => record(kind),
+    changed: (label) => changed(label),
+    onNotice,
+    placeCaretRoot,
+    execCommand,
+    inCode,
+    emitState,
+    clearChipBar: () => setChipBar(null),
+    forgetLastStep: () => {
+      undoStack.dropLast();
+      syncUndoFlags();
+    },
+    insertRun: (run) => {
+      void (clipboard as ClipboardTools).insertBlocks([{ id: makeBlockId(), type: "paragraph", children: [run] }], { skipConfirm: true });
+    },
+  });
+
+  const { holdPreview, releasePreview, showPreview } = createChipPreview({ root, view, urlFor: images.urlFor, onPreview });
+
   function decorateTables() {
     if (!root) return;
     clearResizeFocus(root);
     tables.decorateTables();
-  }
-
-  // ---- paste decorations ----
-
-  /** Big pastes are code blocks tagged `paste`; they fold. */
-  function isPaste(el: Element | null | undefined): el is HTMLElement {
-    if (el?.tagName !== "PRE" || !(el as HTMLElement).dataset.extra) return false;
-    try { return (JSON.parse((el as HTMLElement).dataset.extra as string) as Fields).paste === true; } catch { return false; }
-  }
-
-  function kindLabel(media: string): string {
-    if (media === "video") return t("Video");
-    if (media === "audio") return t("Audio");
-    return t("Imagen");
-  }
-
-  function decorate(): void {
-    for (const chip of root.querySelectorAll<HTMLElement>(".nchip")) {
-      chip.dataset.kind = kindLabel(chip.dataset.media || "image");
-    }
-    for (const pre of root.querySelectorAll<HTMLElement>("pre[data-extra]")) {
-      if (!isPaste(pre)) continue;
-      const text = codeText(pre);
-      const lines = text.split("\n").length;
-      pre.dataset.lines = String(lines);
-      pre.dataset.pasteLabel = t("Texto pegado");
-      pre.dataset.linesLabel = t(lines === 1 ? "{n} línea" : "{n} líneas", { n: lines });
-      pre.dataset.openHint = t("clic para ver");
-      pre.title = pre.dataset.open === "true" ? "" : text.slice(0, 600);
-      pre.contentEditable = pre.dataset.open === "true" ? "true" : "false";
-    }
-  }
-
-  function togglePaste(pre: HTMLElement): void {
-    if (pre.dataset.open === "true") delete pre.dataset.open;
-    else pre.dataset.open = "true";
-    decorate();
   }
 
   /** Redraws translated labels without touching the document or its undo history. */
@@ -521,9 +486,7 @@ export function createEditorController({
     contentGeneration += 1;
     root.innerHTML = entry.html;
     for (const el of root.querySelectorAll(".linkchip.selected")) el.classList.remove("selected");
-    linkChip = null;
-    linkChipBefore = null;
-    linkBar = null;
+    links.closeLinkBar();
     setChipBar(null);
     root.focus();
     restoreSelRoot(entry.sel);
@@ -566,10 +529,6 @@ export function createEditorController({
     changed("Formato");
   }
 
-  function unwrap(el: Element): void {
-    el.replaceWith(...el.childNodes);
-  }
-
   function toggleCode(): void {
     const sel = selection();
     if (!sel) return;
@@ -600,268 +559,13 @@ export function createEditorController({
   function clearFormatting(): void {
     if (!selection()) return;
     record("format");
-    unwrapLinkChips();
+    links.unwrapLinkChips();
     execCommand("removeFormat");
     execCommand("unlink");
     const range = (selection() as Selection).getRangeAt(0);
     for (const code of [...root.querySelectorAll("code")]) if (range.intersectsNode(code)) unwrap(code);
     refreshState();
     changed("Formato");
-  }
-
-  function openLinkBar(): void {
-    const sel = selection();
-    if (!sel) return;
-    const chip = linkChip?.isConnected ? linkChip : linkChipBesideCaret(sel);
-    if (chip) {
-      selectLinkChip(chip);
-      // Opened to edit it, so the bar takes the focus; with a click, the keys still act on the chip.
-      linkBar = { ...(linkBar as unknown as EditorLinkBar), selected: false };
-      emitState();
-      return;
-    }
-    savedRange = sel.getRangeAt(0).cloneRange();
-    const anchor = (sel.anchorNode as Node).parentElement?.closest("a");
-    const range = savedRange;
-    const canBeChip = !inCode() && slotOf(range.startContainer) === slotOf(range.endContainer)
-      && !range.cloneContents().querySelector(".nchip, .linkchip");
-    linkBar = {
-      url: anchor?.getAttribute("href") ?? "https://",
-      editing: Boolean(anchor),
-      title: (anchor?.textContent ?? range.toString()).replace(/\u200b/g, ""),
-      icon: "",
-      chip: false,
-      canBeChip,
-      selected: false,
-    };
-    emitState();
-  }
-
-  /** Between two chips, the one that the arrows have just crossed. */
-  function linkChipBesideCaret(sel: Selection): HTMLAnchorElement | null {
-    if (!sel.isCollapsed || !sel.anchorNode) return null;
-    const { anchorNode, anchorOffset } = sel;
-    const slot = slotOf(anchorNode);
-    const beside = [-1, 1].map((dir) => adjacentChip(slot, anchorNode, anchorOffset, dir)).filter(isLinkChip);
-    return beside.find((chip) => chip === crossedChip) ?? beside[0] ?? null;
-  }
-
-  /** The table cell or the block that holds a node. */
-  function slotOf(node: Node): Element | null {
-    const element = node.nodeType === 1 ? node as Element : node.parentElement;
-    return element?.closest("td") ?? topOf(root, node);
-  }
-
-  function updateLinkBar(change: Partial<Pick<EditorLinkBar, "url" | "title" | "icon" | "chip">>): void {
-    if (!linkBar) return;
-    linkBar = { ...linkBar, ...change };
-    if (change.title !== undefined || change.icon !== undefined) showInLinkChip(linkBar);
-    emitState();
-  }
-
-  /** Shows the title and the icon while they are chosen; a half-written address waits to be applied. */
-  function showInLinkChip(bar: EditorLinkBar): void {
-    if (readOnly || !linkChip?.isConnected) return;
-    if (!linkChipBefore) {
-      record("format");
-      linkChipBefore = { title: linkChip.textContent ?? "", chip: linkChipOf(linkChip) };
-    }
-    const run = newLinkChip(bar, linkChip.getAttribute("href") as string, linkChipOf(linkChip));
-    drawLinkChip(run.text, run.linkChip as LinkChip);
-  }
-
-  function drawLinkChip(title: string, chip: LinkChip): void {
-    const el = linkChip as HTMLAnchorElement;
-    fillLinkChip(el, title, el.getAttribute("href") as string, chip);
-    el.classList.add("selected");
-    changed("Link");
-  }
-
-  function setLinkUrl(url: string): void {
-    updateLinkBar({ url });
-  }
-
-  function cancelLinkBar(): void {
-    if (linkChipBefore && linkChip?.isConnected) {
-      drawLinkChip(linkChipBefore.title, linkChipBefore.chip);
-      undoStack.dropLast();
-      syncUndoFlags();
-    }
-    const chip = linkChip;
-    closeLinkBar();
-    root.focus();
-    // Otherwise the chip stays selected, and typing would replace it.
-    if (chip?.isConnected) placeCaretRoot(...pointBesideChip(chip, 1));
-    emitState();
-  }
-
-  function closeLinkBar(): void {
-    linkChip?.classList.remove("selected");
-    linkChip = null;
-    linkChipBefore = null;
-    linkBar = null;
-  }
-
-  // ---- link chips ----
-
-  function selectLinkChip(el: HTMLAnchorElement): void {
-    setChipBar(null);
-    closeLinkBar();
-    root.focus({ preventScroll: true });
-    const range = root.ownerDocument.createRange();
-    range.selectNode(el);
-    const sel = view.getSelection() as Selection;
-    sel.removeAllRanges();
-    sel.addRange(range);
-    savedRange = range.cloneRange();
-    linkChip = el;
-    el.classList.add("selected");
-    const { icon } = linkChipOf(el);
-    linkBar = {
-      url: el.getAttribute("href") ?? "",
-      editing: true,
-      title: el.textContent ?? "",
-      icon: typeof icon === "string" ? icon : "",
-      chip: true,
-      canBeChip: true,
-      selected: true,
-    };
-    emitState();
-  }
-
-  /** Puts the caret after `node`, in the text slot that keeps it out of a chip. */
-  function caretAfter(node: Node): void {
-    const parent = node.parentNode as Node;
-    placeCaretRoot(parent, [...parent.childNodes].indexOf(node as ChildNode) + 1);
-  }
-
-  function replaceWithRun(el: Element, run: RunInput): void {
-    const fragment = root.ownerDocument.createDocumentFragment();
-    appendRuns(fragment, [run], token);
-    const last = fragment.lastChild as ChildNode;
-    el.replaceWith(fragment);
-    caretAfter(last);
-  }
-
-  function newLinkChip(bar: EditorLinkBar, url: string, previous: LinkChip = {}): Exclude<RunInput, Chip> {
-    const { icon: _previousIcon, ...rest } = previous;
-    return { type: "text", text: bar.title.trim() || linkTitle(url), link: url, linkChip: { ...rest, ...(bar.icon ? { icon: bar.icon } : {}) } };
-  }
-
-  /** Saves the open bar of a chip: as a chip, or as a plain link when it was turned off. */
-  function applyToLinkChip(el: HTMLAnchorElement, bar: EditorLinkBar): void {
-    const url = normalizeLinkTarget(bar.url);
-    if (!url) {
-      onNotice(t("Solo se admiten direcciones http, https y mailto"));
-      return;
-    }
-    const run = newLinkChip(bar, url, linkChipOf(el));
-    if (!bar.chip) delete run.linkChip;
-    // What the bar already changed is part of the same undo step.
-    const isRecorded = linkChipBefore !== null;
-    closeLinkBar();
-    root.focus();
-    if (!isRecorded) record("format");
-    replaceWithRun(el, run);
-    changed("Link");
-    emitState();
-  }
-
-  function removeLinkChip(): void {
-    if (!linkChip || readOnly) return;
-    const el = linkChip;
-    record("delete");
-    closeLinkBar();
-    const caret = removeChipNode(el, slotOf(el) as Element);
-    placeCaretRoot(caret.node, caret.offset);
-    changed("Borrar");
-    emitState();
-  }
-
-  /** Browsers would leave the icon behind when they remove or change a link that is a chip. */
-  function unwrapLinkChips(): void {
-    const range = selection()?.getRangeAt(0);
-    if (!range) return;
-    for (const el of root.querySelectorAll(".linkchip")) {
-      if (range.intersectsNode(el)) el.replaceWith(root.ownerDocument.createTextNode(el.textContent as string));
-    }
-  }
-
-  function applyLink(): void {
-    if (readOnly) return;
-    const bar = linkBar;
-    if (bar && linkChip?.isConnected) return applyToLinkChip(linkChip, bar);
-    const raw = bar?.url.trim();
-    closeLinkBar();
-    if (!savedRange) return;
-    root.focus();
-    const sel = view.getSelection() as Selection;
-    sel.removeAllRanges();
-    sel.addRange(savedRange);
-    if (!raw || raw === "https://") {
-      emitState();
-      return;
-    }
-    const url = normalizeLinkTarget(raw);
-    const anchor = savedRange.startContainer.parentElement?.closest("a");
-    if (!url) {
-      if (anchor && root.contains(anchor)) {
-        record("format");
-        unwrap(anchor);
-        changed("Link");
-      }
-      emitState();
-      return;
-    }
-    record("format");
-    if (bar?.chip && bar.canBeChip) {
-      const run = newLinkChip(bar, url);
-      if (anchor && root.contains(anchor)) replaceWithRun(anchor, run);
-      else void (clipboard as ClipboardTools).insertBlocks([{ id: makeBlockId(), type: "paragraph", children: [run] }], { skipConfirm: true });
-      changed("Link");
-      emitState();
-      return;
-    }
-    unwrapLinkChips();
-    if (anchor && root.contains(anchor)) anchor.setAttribute("href", url);
-    else if (savedRange.collapsed) {
-      const a = root.ownerDocument.createElement("a");
-      a.href = url;
-      a.textContent = url;
-      savedRange.insertNode(a);
-      placeCaretRoot((a.parentNode as Node), [...(a.parentNode as Node).childNodes].indexOf(a) + 1);
-    } else execCommand("createLink", false, url);
-    changed("Link");
-    emitState();
-  }
-
-  function removeLink(): void {
-    if (readOnly) return;
-    if (linkChip?.isConnected) {
-      const el = linkChip;
-      closeLinkBar();
-      root.focus();
-      record("format");
-      // The name can be only part of the address, which would be lost.
-      replaceWithRun(el, { type: "text", text: el.getAttribute("href") as string });
-      changed("Link");
-      emitState();
-      return;
-    }
-    closeLinkBar();
-    if (!savedRange) {
-      emitState();
-      return;
-    }
-    const anchor = savedRange.startContainer.parentElement?.closest("a");
-    if (!anchor || !root.contains(anchor)) {
-      emitState();
-      return;
-    }
-    record("format");
-    unwrap(anchor);
-    changed("Link");
-    emitState();
   }
 
   // ---- chips ----
@@ -874,7 +578,7 @@ export function createEditorController({
   }
 
   function selectChip(img: HTMLElement): void {
-    closeLinkBar();
+    links.closeLinkBar();
     root?.focus({ preventScroll: true });
     const range = root.ownerDocument.createRange();
     range.selectNode(img);
@@ -955,36 +659,9 @@ export function createEditorController({
     get audio() { return t("Audio"); },
   };
 
-  // The preview has a button, so it outlives the chip hover long enough to move the pointer to it.
-  const PREVIEW_GRACE_MS = 150;
-  let previewTimer = 0;
-
-  function holdPreview(): void {
-    clearTimeout(previewTimer);
-    previewTimer = 0;
-  }
-
-  function releasePreview(): void {
-    holdPreview();
-    previewTimer = setTimeout(() => onPreview(null), PREVIEW_GRACE_MS);
-  }
-
   function selectedChip(): ChipInfo | null {
     if (!chipBar) return null;
     return chipInfo(chipBar.img, [...root.querySelectorAll<HTMLElement>(".nchip")].indexOf(chipBar.img));
-  }
-
-  async function showPreview(el: HTMLElement): Promise<void> {
-    const all = [...root.querySelectorAll<HTMLElement>(".nchip")];
-    const info = chipInfo(el, all.indexOf(el));
-    const rect = el.getBoundingClientRect();
-    const { url } = await images.urlFor(info.staged).catch(() => ({ url: null }));
-    if (!url || !el.matches(":hover")) return;
-    holdPreview();
-    const width = info.media === "audio" ? 300 : 420;
-    const left = Math.max(8, Math.min(view.innerWidth - width - 8, rect.left));
-    const below = view.innerHeight - rect.bottom > 320;
-    onPreview({ ...info, url, width, left, top: below ? rect.bottom + 6 : null, bottom: below ? null : view.innerHeight - rect.top + 6 });
   }
 
   function onMouseOver(e: MouseEvent): void {
@@ -1148,7 +825,7 @@ export function createEditorController({
     if (e.inputType?.startsWith("delete")) {
       afterDelete();
     }
-    dropLostLinkChip();
+    links.dropLostLinkChip();
     changed(e.inputType?.startsWith("delete") ? "Borrar" : "Escribir");
     refreshState();
   }
@@ -1162,13 +839,7 @@ export function createEditorController({
     cleanStyleSpans();
     restoreEmptyRoot();
     if (chipBar && !chipBar.img.isConnected) setChipBar(null);
-    dropLostLinkChip();
-  }
-
-  function dropLostLinkChip(): void {
-    if (!linkChip || linkChip.isConnected) return;
-    closeLinkBar();
-    emitState();
+    links.dropLostLinkChip();
   }
 
   /** Engines may delete the last block; the editor always keeps one to type in. */
@@ -1192,7 +863,7 @@ export function createEditorController({
       case "strike": return toggleMark("strike");
       case "code": return toggleMark("code");
       case "clearFormatting": return clearFormatting();
-      case "link": return openLinkBar();
+      case "link": return links.openLinkBar();
       case "paragraph": return blockTools.setBlockType("paragraph");
       case "heading1": return blockTools.setBlockType("heading", 1);
       case "heading2": return blockTools.setBlockType("heading", 2);
@@ -1241,7 +912,7 @@ export function createEditorController({
     if ((key === "Tab" || e.code === "Tab" || key === "ISO_Left_Tab") && !ctrl && !e.altKey) return blockTools.tab(e);
     if ((key === "Backspace" || key === "Delete") && !ctrl && !e.altKey) {
       if (chipBar?.img?.isConnected) return run(removeChip);
-      if (linkChip?.isConnected) return run(removeLinkChip);
+      if (links.selectedChip?.isConnected) return run(links.removeLinkChip);
       return key === "Backspace" ? blockTools.backspace(e) : blockTools.forwardDelete(e);
     }
     if ((key === "ArrowLeft" || key === "ArrowRight") && !ctrl && !e.altKey) moveBesideChip(e, key === "ArrowLeft" ? -1 : 1);
@@ -1251,17 +922,17 @@ export function createEditorController({
   function moveBesideChip(e: KeyboardEvent, dir: number): void {
     const sel = selection();
     if (!sel?.focusNode) return;
-    const clicked = chipBar?.img ?? linkChip;
+    const clicked = chipBar?.img ?? links.selectedChip;
     if (!e.shiftKey && !clicked && !sel.isCollapsed) return;
     const place = currentCell(root, view) ?? topOf(root, sel.focusNode);
     const chip = clicked && !e.shiftKey ? clicked : adjacentChip(place, sel.focusNode, sel.focusOffset, dir);
     const [node, offset] = chip ? pointBesideChip(chip, dir) : [sel.focusNode, pastSlot(sel.focusNode, sel.focusOffset, dir)];
-    crossedChip = chip;
+    links.setCrossedChip(chip);
     if (chip) e.preventDefault();
     else if (offset === sel.focusOffset) return;
     if (clicked) {
       setChipBar(null);
-      closeLinkBar();
+      links.closeLinkBar();
     }
     if (e.shiftKey) sel.extend(node, offset);
     else placeCaretRoot(node, offset);
@@ -1285,10 +956,10 @@ export function createEditorController({
     const link = (e.target as Element).closest?.<HTMLAnchorElement>(".linkchip");
     if (link && !readOnly) {
       e.preventDefault();
-      if (e.button === 0 && !e.ctrlKey && !e.metaKey) selectLinkChip(link);
+      if (e.button === 0 && !e.ctrlKey && !e.metaKey) links.selectLinkChip(link);
       return;
     }
-    if (linkChip) closeLinkBar();
+    if (links.selectedChip) links.closeLinkBar();
     setChipBar(null);
     const pre = (e.target as Element).closest?.<HTMLElement>("pre");
     if (isPaste(pre) && (pre.dataset.open !== "true" || e.clientY - pre.getBoundingClientRect().top < 28)) {
@@ -1354,7 +1025,7 @@ export function createEditorController({
     const sel = selection();
     markSelection(sel);
     if (!sel) return;
-    if (linkChip && (sel.isCollapsed || !sel.getRangeAt(0).intersectsNode(linkChip))) closeLinkBar();
+    if (links.selectedChip && (sel.isCollapsed || !sel.getRangeAt(0).intersectsNode(links.selectedChip))) links.closeLinkBar();
     refreshState();
     tables.rememberCursor();
   }
@@ -1447,13 +1118,13 @@ export function createEditorController({
     indent: (...args: Parameters<BlockTools["indent"]>) => blockTools.indent(...args),
     toggleMark,
     clearFormatting,
-    openLinkBar,
-    setLinkUrl,
-    updateLinkBar,
-    applyLink,
-    removeLink,
-    openLink: () => openLinkTarget(linkBar?.url),
-    cancelLinkBar,
+    openLinkBar: links.openLinkBar,
+    setLinkUrl: links.setLinkUrl,
+    updateLinkBar: links.updateLinkBar,
+    applyLink: links.applyLink,
+    removeLink: links.removeLink,
+    openLink: () => openLinkTarget(links.bar?.url),
+    cancelLinkBar: links.cancelLinkBar,
     insertTable: () => blockTools.insertTable(),
     insertDivider: () => blockTools.insertDivider(),
     tableOp: (op: string) => tables.tableOp(op),
@@ -1503,7 +1174,7 @@ export function createEditorController({
       canRedo: redoDepth > 0,
       tableActive,
       tableWrap,
-      linkBar: linkBar ? { ...linkBar } : null,
+      linkBar: links.bar ? { ...links.bar } : null,
       chipBar: chipBar ? { media: chipBar.img.dataset.media || "image", caption: chipBar.caption, name: chipBar.img.dataset.asset || "" } : null,
     }),
     mediaLabel: (media: string) => MEDIA_LABEL[media] ?? MEDIA_LABEL.image,

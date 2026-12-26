@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const REPO = join(import.meta.dirname, "../../..");
-const ROOTS = ["packages/editor/src", "apps/web/src", "apps/web/test", "apps/desktop/ui"].map((root) => join(REPO, root));
+const ROOTS = ["packages/editor/src", "apps/web/src", "apps/web/scripts", "apps/desktop/src"].map((root) => join(REPO, root));
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\b(?:import|importActual|mock)\s*\(\s*|\bimport\s+)["']\.{1,2}\//;
 
 function sources(dir) {

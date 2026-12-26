@@ -2,9 +2,9 @@
   import { onMount } from "svelte";
   import { diagramTheme, renderDiagram } from "@/mermaid/render.ts";
   import { MAX_CODE_CHARS } from "@/mermaid/source.ts";
-  import { createShortcuts } from "@/shortcuts.ts";
+  import { createShortcuts } from "@/preferences/shortcuts.ts";
   import type { Translate } from "@/host.ts";
-  import type { Shortcuts } from "@/shortcuts.ts";
+  import type { Shortcuts } from "@/preferences/shortcuts.ts";
 
   interface Props {
     code: string;

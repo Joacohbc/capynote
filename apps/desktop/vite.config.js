@@ -3,10 +3,9 @@ import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { excalidrawOffline, packageAlias } from "carpinote-editor/vite";
 
-const appSrc = fileURLToPath(new URL("./ui/", import.meta.url));
+const appSrc = fileURLToPath(new URL("./src/", import.meta.url));
 
 export default defineConfig({
-  root: "ui",
   plugins: [packageAlias(appSrc), excalidrawOffline({ inlineFonts: false }), svelte()],
   resolve: {
     conditions: ["browser"],
@@ -16,10 +15,11 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 1420,
     strictPort: true,
+    watch: { ignored: ["**/src-tauri/**"] },
   },
   build: {
     target: "es2022",
-    outDir: "../dist",
+    outDir: "dist",
     emptyOutDir: true,
   },
   test: {
