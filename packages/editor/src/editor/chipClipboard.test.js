@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { initCore, limits } from "@/core.ts";
-import { makeImageChip } from "@/document/doc.ts";
+import { makeImageChip } from "@/document/runs.ts";
 import { createEditorToken } from "@/editor/dom.ts";
 import { createEditorController } from "@/editor/controller.ts";
 

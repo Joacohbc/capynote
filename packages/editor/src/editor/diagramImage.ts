@@ -1,5 +1,5 @@
 // Shared chip image for diagrams: rendered SVG plus its source as an associated file.
-import { sanitizeAssetName } from "@/document/doc.ts";
+import { sanitizeAssetName } from "@/document/fileNames.ts";
 import type { ConfirmFiles, StageFile } from "@/annotate/session.ts";
 import type { ChipInfo } from "@/assets/media.ts";
 import type { ChipImage, Fields } from "@/document/model.ts";

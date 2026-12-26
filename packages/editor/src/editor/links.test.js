@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { initCore, limits } from "@/core.ts";
-import { hydrateDocJson, normalizeLinkTarget, parseMarkdownToBlocks } from "@/document/doc.ts";
+import { hydrateDocJson } from "@/document/docJson.ts";
+import { normalizeLinkTarget } from "@/document/links.ts";
+import { parseMarkdownToBlocks } from "@/document/markdown.ts";
 import { appendRuns, renderBlock, runsOf } from "@/editor/dom.ts";
 import { createEditorController } from "@/editor/controller.ts";
 

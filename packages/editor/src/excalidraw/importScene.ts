@@ -1,5 +1,5 @@
 // Cleans an imported .excalidraw scene before it enters the note.
-import { normalizeLinkTarget } from "@/document/doc.ts";
+import { normalizeLinkTarget } from "@/document/links.ts";
 import { parseScene } from "@/excalidraw/source.ts";
 import type { ParsedScene } from "@/excalidraw/source.ts";
 import type { Fields } from "@/document/model.ts";

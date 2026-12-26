@@ -104,3 +104,6 @@ export interface NoteDoc {
 
 /** Stored binaries by archive path and by name. */
 export type AssetLookup = ReadonlyMap<string, Partial<ChipImage>>;
+
+export type Blocks = readonly Block[] | null | undefined;
+export type Name = string | null | undefined;

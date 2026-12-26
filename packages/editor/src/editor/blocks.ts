@@ -15,7 +15,8 @@ import {
   renderBlock,
   runsOf,
 } from "@/editor/dom.ts";
-import { createTableBlock, isChip } from "@/document/doc.ts";
+import { createTableBlock } from "@/document/blocks.ts";
+import { isChip } from "@/document/runs.ts";
 import { detectInlineAutoformat, isEmptyAutoPair } from "@/editor/editing.ts";
 import type { TextBlockType } from "@/document/model.ts";
 import type { EditorServices } from "@/editor/types.ts";

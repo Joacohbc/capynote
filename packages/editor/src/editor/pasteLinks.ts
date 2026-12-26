@@ -1,5 +1,6 @@
 // Finds the addresses written in pasted text and marks them as links, shown as chips or not.
-import { isChip, normalizeLinkTarget } from "@/document/doc.ts";
+import { normalizeLinkTarget } from "@/document/links.ts";
+import { isChip } from "@/document/runs.ts";
 import { linkTitle } from "@/editor/sites.ts";
 import type { RunInput } from "@/document/model.ts";
 

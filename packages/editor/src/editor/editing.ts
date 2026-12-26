@@ -1,5 +1,5 @@
 // Text helpers for notes (auto pairs and inline markdown).
-import { CHIP_CHAR } from "@/document/doc.ts";
+import { CHIP_CHAR } from "@/document/runs.ts";
 
 export const MULTI_CLICK_MS = 400;
 

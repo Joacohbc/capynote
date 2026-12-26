@@ -1,7 +1,11 @@
 // doc.json v3 ↔ the editor's DOM (.docs/notes.md). The editor is a contenteditable whose children are
 // one element per block; `blocksFromDom` also reads foreign HTML (pastes), flattening lists.
 
-import { CHIP_CHAR, chipExtraFields, isChip, makeBlockId, makeImageChip, normalizeLinkTarget, normalizeRuns, fitImageDimensions } from "@/document/doc.ts";
+import { makeBlockId } from "@/document/blocks.ts";
+import { chipExtraFields } from "@/document/docJson.ts";
+import { fitImageDimensions } from "@/document/imageSize.ts";
+import { normalizeLinkTarget } from "@/document/links.ts";
+import { CHIP_CHAR, isChip, makeImageChip, normalizeRuns } from "@/document/runs.ts";
 import { ICONS } from "@/ui/icons.ts";
 import { linkIcon } from "@/editor/linkIcons.ts";
 import { normalizeColumnWidths } from "@/document/tableWidths.ts";

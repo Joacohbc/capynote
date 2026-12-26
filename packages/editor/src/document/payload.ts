@@ -2,7 +2,10 @@
 // document text, asset plan and deduplicated staged/export pairs. Binaries are resolved by the
 // caller through core-wasm/NoteHost and never cross JSON.
 import type { Limits, PackInput } from "carpinote-core-wasm";
-import { MEDIA_DOC_VERSION, computeAssetPlan, hasMedia, listImageChips, serializeDocJson, serializeToMarkdown } from "@/document/doc.ts";
+import { computeAssetPlan } from "@/document/assetPlan.ts";
+import { hasMedia, listImageChips } from "@/document/blocks.ts";
+import { MEDIA_DOC_VERSION, serializeDocJson } from "@/document/docJson.ts";
+import { serializeToMarkdown } from "@/document/markdown.ts";
 import type { NoteExportRequest } from "@/host.ts";
 import type { AssociatedFile, Fields, NoteDoc } from "@/document/model.ts";
 

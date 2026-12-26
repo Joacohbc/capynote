@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { archiveStagedName, createAssetStore, safeStagedComponent } from "@/assets/assetStore.ts";
 import { initCore, limits } from "@/core.ts";
-import { makeImageChip, serializeDocJson } from "@/document/doc.ts";
+import { serializeDocJson } from "@/document/docJson.ts";
+import { makeImageChip } from "@/document/runs.ts";
 import { buildPayload, checkpointRequestOf, collectPayloadAssets, exportRequestOf, packInputOf, zipExportOf } from "@/document/payload.ts";
 
 const wasmBytes = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));

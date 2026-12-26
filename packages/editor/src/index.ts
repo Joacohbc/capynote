@@ -15,16 +15,10 @@ export { followFonts } from "@/preferences/fonts.ts";
 export { followAppIcon, showTabIcon } from "@/preferences/appIcons.ts";
 export { followTheme } from "@/preferences/themes.ts";
 export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.ts";
-export {
-  hydrateDocJson,
-  normalizeLinkTarget,
-  serializeDocJson,
-  serializeToMarkdown,
-  parseMarkdownToBlocks,
-  parseMetaJson,
-  isReadOnlyVersion,
-  thresholdWarnings as modelThresholdWarnings,
-} from "@/document/doc.ts";
+export { hydrateDocJson, serializeDocJson, parseMetaJson, isReadOnlyVersion } from "@/document/docJson.ts";
+export { thresholdWarnings as modelThresholdWarnings } from "@/document/formatLimits.ts";
+export { normalizeLinkTarget } from "@/document/links.ts";
+export { serializeToMarkdown, parseMarkdownToBlocks } from "@/document/markdown.ts";
 
 export type * from "@/host.ts";
 export type { AppIcon } from "@/preferences/appIcons.ts";

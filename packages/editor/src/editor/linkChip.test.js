@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { initCore } from "@/core.ts";
-import { hydrateDocJson, normalizeRuns, parseMarkdownToBlocks, serializeDocJson, serializeToMarkdown, sliceRuns } from "@/document/doc.ts";
+import { hydrateDocJson, serializeDocJson } from "@/document/docJson.ts";
+import { parseMarkdownToBlocks, serializeToMarkdown } from "@/document/markdown.ts";
+import { normalizeRuns, sliceRuns } from "@/document/runs.ts";
 import { adjacentChip, blocksFromDom, removeChipNode, renderBlock } from "@/editor/dom.ts";
 import { offsetIn, pointAt, unitsOf } from "@/editor/selection.ts";
 

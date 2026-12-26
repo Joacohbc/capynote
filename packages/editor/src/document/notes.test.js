@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { initCore, limits as coreLimits } from "@/core.ts";
-import {
-  computeAssetPlan, hydrateDocJson, isReadOnlyVersion, listImageChips, makeImageChip, mediaLimitBytes, mediaOf, parseMetaJson, serializeDocJson, serializeToMarkdown, thresholdWarnings,
-} from "@/document/doc.ts";
+import { computeAssetPlan } from "@/document/assetPlan.ts";
+import { listImageChips } from "@/document/blocks.ts";
+import { hydrateDocJson, isReadOnlyVersion, parseMetaJson, serializeDocJson } from "@/document/docJson.ts";
+import { mediaLimitBytes, mediaOf, thresholdWarnings } from "@/document/formatLimits.ts";
+import { serializeToMarkdown } from "@/document/markdown.ts";
+import { makeImageChip } from "@/document/runs.ts";
 import { adjacentChip, blocksFromDom, removeChipNode, renderBlocks } from "@/editor/dom.ts";
 import { planPaste } from "@/editor/editing.ts";
 

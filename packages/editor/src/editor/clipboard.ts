@@ -8,7 +8,9 @@ import {
   isEmptyBlock,
   renderBlock,
 } from "@/editor/dom.ts";
-import { isChip, makeBlockId, makeNodeId, parseMarkdownToBlocks, serializeToMarkdown } from "@/document/doc.ts";
+import { makeBlockId } from "@/document/blocks.ts";
+import { parseMarkdownToBlocks, serializeToMarkdown } from "@/document/markdown.ts";
+import { isChip, makeNodeId } from "@/document/runs.ts";
 import { collectPayloadAssets } from "@/document/payload.ts";
 import { planPaste } from "@/editor/editing.ts";
 import { clearResizeFocus, clearSelectionMarks, keepLeadingNewlines } from "@/editor/tableDom.ts";

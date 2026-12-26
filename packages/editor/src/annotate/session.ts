@@ -3,7 +3,7 @@ import { editableEdits, editedBase } from "@/annotate/edits.ts";
 import type { BaseImage, ImageEdit } from "@/annotate/edits.ts";
 import { ANNOTATION_VERSION, EDITED_VERSION, ORIGINAL_ROLE, drawLayers, editableLayers, originalFile } from "@/annotate/layers.ts";
 import type { Layer } from "@/annotate/layers.ts";
-import { sanitizeAssetName } from "@/document/doc.ts";
+import { sanitizeAssetName } from "@/document/fileNames.ts";
 import type { StagedAsset } from "@/host.ts";
 import { decodeImage, encodeCanvas } from "@/assets/imageCopy.ts";
 import { mimeFor } from "@/assets/media.ts";

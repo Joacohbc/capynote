@@ -9,7 +9,7 @@ capy es el proyecto del mismo autor y la implementación de referencia del forma
 | Origen en capy | Destino en carpinote | Cuándo | Licencia |
 | --- | --- | --- | --- |
 | `crates/capy-note` (`archive.rs`, `history.rs`, `lib.rs`) | `crates/carpinote-core` (archivo y límites) y `crates/carpinote-history` (semántica del historial, commit, meta y trailers) | S1 y S2 | MIT (relicenciado por el mismo autor) |
-| `app/src/notes/doc.js` (commit `17da574`) | `packages/editor/src/document/doc.ts` | S4 | MIT (relicenciado por el mismo autor) |
+| `app/src/notes/doc.js` (commit `17da574`) | `packages/editor/src/document/` (`runs.ts`, `segments.ts`, `blocks.ts`, `docJson.ts`, `markdown.ts`, `assetPlan.ts`, `fileNames.ts`, `formatLimits.ts`, `links.ts` e `imageSize.ts`) | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/dom.js` (commit `17da574`) | `packages/editor/src/editor/dom.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/editing.js` (commit `17da574`) | `packages/editor/src/editor/editing.ts` | S4 | MIT (relicenciado por el mismo autor) |
 | `app/src/notes/NotePanel.svelte` (commit `17da574`) | `packages/editor/src/NoteEditor.svelte` y componentes `Editor`, `Toolbar`, `Subbar`, `ChipView`, `HistoryPanel`, `WarningsDialog`; controladores `editor/*.js` | S4 | MIT (relicenciado por el mismo autor) |

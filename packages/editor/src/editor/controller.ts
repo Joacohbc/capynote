@@ -15,7 +15,8 @@ import {
   removeChipNode,
   renderBlocks,
 } from "@/editor/dom.ts";
-import { makeBlockId, normalizeLinkTarget } from "@/document/doc.ts";
+import { makeBlockId } from "@/document/blocks.ts";
+import { normalizeLinkTarget } from "@/document/links.ts";
 import {
   AUTO_PAIRS,
   isOvertypeCloser,

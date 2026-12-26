@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { annotatedImage, openAnnotation } from "@/annotate/session.ts";
 import { initCore } from "@/core.ts";
-import { hydrateDocJson, listImageChips, makeImageChip, serializeDocJson } from "@/document/doc.ts";
+import { listImageChips } from "@/document/blocks.ts";
+import { hydrateDocJson, serializeDocJson } from "@/document/docJson.ts";
+import { makeImageChip } from "@/document/runs.ts";
 import { collectPayloadAssets } from "@/document/payload.ts";
 
 const layer = { type: "rect", x: 1, y: 1, w: 9, h: 9, color: "#ff0000", width: 2 };

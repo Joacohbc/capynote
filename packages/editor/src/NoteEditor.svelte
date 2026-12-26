@@ -16,22 +16,14 @@
   import { mermaidCode } from "@/mermaid/source.ts";
   import { createEditorToken } from "@/editor/dom.ts";
   import { defaultCore, initCore } from "@/core.ts";
-  import {
-    hydrateDocJson,
-    isReadOnlyVersion,
-    listImageChips,
-    makeBlockId,
-    mediaOf,
-    normalizeLinkTarget,
-    parseMarkdownToBlocks,
-    parseMetaJson,
-    readImageDimensionsFromBytes,
-    serializeDocJson,
-    serializeToMarkdown,
-    slugifyTitle,
-  } from "@/document/doc.ts";
+  import { listImageChips, makeBlockId } from "@/document/blocks.ts";
+  import { hydrateDocJson, isReadOnlyVersion, parseMetaJson, serializeDocJson } from "@/document/docJson.ts";
+  import { slugifyTitle } from "@/document/fileNames.ts";
+  import { mediaExtensions, mediaOf } from "@/document/formatLimits.ts";
+  import { readImageDimensionsFromBytes } from "@/document/imageSize.ts";
+  import { normalizeLinkTarget } from "@/document/links.ts";
+  import { parseMarkdownToBlocks, serializeToMarkdown } from "@/document/markdown.ts";
   import { emptyHistoryStatus, normalizeHistoryStatus } from "@/history/history.ts";
-  import { mediaExtensions } from "@/document/doc.ts";
   import { extensionOf, formatBytes, mimeFor } from "@/assets/media.ts";
   import { toPngBlob } from "@/assets/imageCopy.ts";
   import {

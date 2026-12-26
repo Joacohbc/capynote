@@ -1,5 +1,6 @@
 // History of a single attachment: which checkpoints belong to it and how to read it from one.
-import { forEachRawChip, hydrateDocJson, isReadOnlyVersion, listImageChips } from "@/document/doc.ts";
+import { listImageChips } from "@/document/blocks.ts";
+import { forEachRawChip, hydrateDocJson, isReadOnlyVersion } from "@/document/docJson.ts";
 import type { NoteHostHistory, HistoryCommit, Trailer } from "@/host.ts";
 import type { ChipImage, Fields } from "@/document/model.ts";
 

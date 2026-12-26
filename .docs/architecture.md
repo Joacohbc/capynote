@@ -108,7 +108,7 @@ La UI de escritorio es una app Vite en `apps/desktop/src`: `main.ts` llama a `ap
 | # | Decisión | Por qué |
 | --- | --- | --- |
 | D1 | Repo propio `carpinote`, público, MIT | El editor sirve fuera de capy (web y escritorio) y en Linux, macOS y Windows; capy es solo Linux. |
-| D2 | Modelo del documento y `doc.json ↔ note.md` en JS; zip, límites, compatibilidad e historial en Rust | El modelo corre en cada tecla y ya existe en JS (`doc.ts`); reescribirlo en Rust costaría ≈1000 líneas y una frontera JS↔WASM por tecla. Rust da una sola implementación del archivo para web, escritorio y capy. |
+| D2 | Modelo del documento y `doc.json ↔ note.md` en JS; zip, límites, compatibilidad e historial en Rust | El modelo corre en cada tecla y ya existe en JS (`packages/editor/src/document/`); reescribirlo en Rust costaría ≈1000 líneas y una frontera JS↔WASM por tecla. Rust da una sola implementación del archivo para web, escritorio y capy. |
 | D3 | El formato corre siempre en WASM, también en escritorio | Un solo camino de código; el host solo mueve bytes. |
 | D4 | Editor y entorno separados por `NoteHost` | El mismo editor sirve en web, escritorio y capy sin `if` por plataforma. |
 | D5 | Funciones nuevas como chips de imagen con archivos asociados ([format.md §4](format.md#4-reglas-de-compatibilidad)) | Una versión vieja muestra la imagen y no borra nada; un tipo de bloque nuevo se descartaría al abrir. |
