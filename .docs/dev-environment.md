@@ -52,7 +52,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Build de bindings WASM | `pnpm --filter carpinote-core-wasm build` | Compila `carpinote-wasm` a wasm32 release, corre `wasm-bindgen --target web` en `packages/core-wasm/pkg/` y `wasm-opt -Oz` si hay binaryen 134+; informa tamaño crudo y gzip. |
 | Check del crate de escritorio | `cargo check -p carpinote-desktop` | Necesita `libwebkit2gtk-4.1-dev` y las librerías de `.devcontainer-scripts/tauri-deps.sh`; valida el lado Rust y `tauri::generate_context!` contra `src-tauri/tauri.conf.json`. |
 | Tests del crate de escritorio | `cargo test -p carpinote-desktop` | Escritura atómica, comprobación de versión, rutas de staging/borradores, apertura/guardado, comandos de historial con bundles fixture y tabla de códecs; sin levantar una ventana. |
-| Tests de `DesktopHost` y UI | `pnpm --filter carpinote-desktop test` | Vitest sobre `apps/desktop/ui/desktopHost.ts` y `apps/desktop/ui/app.test.js` con `invoke` e `listen` simulados; la prueba de UI lee el WASM y los fixtures golden, así que requiere el build de `core-wasm`. |
+| Tests de `DesktopHost` y UI | `pnpm --filter carpinote-desktop test` | Vitest sobre `apps/desktop/src/desktopHost.ts` y `apps/desktop/src/app.test.js` con `invoke` e `listen` simulados; la prueba de UI lee el WASM y los fixtures golden, así que requiere el build de `core-wasm`. |
 | Desarrollo de escritorio | `pnpm --filter carpinote-core-wasm build && cd apps/desktop && pnpm tauri dev` | Compila el WASM una vez y levanta Tauri con Vite en `http://127.0.0.1:1420` (`beforeDevCommand: pnpm dev`); necesita una sesión gráfica o `Xvfb` en el contenedor. |
 | Build de escritorio Linux | `cd apps/desktop && pnpm tauri build --bundles appimage` | Usa `@tauri-apps/cli` y las dependencias de Tauri del contenedor; `beforeBuildCommand` corre `pnpm build` (Vite) y deja el binario y el paquete en `target/release/bundle/`. |
 | Tests de bindings WASM | `pnpm --filter carpinote-core-wasm test` | Vitest en Node sobre el WASM ya construido; requiere el build anterior. |
@@ -77,7 +77,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 
 Lo desechable va siempre en `.scratch/`, nunca en `target/` ni en `.docs/`. Nada versionado puede depender de su contenido.
 
-El crate `apps/desktop/src-tauri` usa Tauri v2 con `tauri-plugin-dialog` y `tauri-plugin-clipboard-manager`; `apps/desktop/package.json` fija `@tauri-apps/api`, `@tauri-apps/cli`, `carpinote-editor`, `carpinote-core-wasm` y las herramientas de Vite/Svelte que ya usa el editor. La UI vive en `apps/desktop/ui`: `main.ts` monta `app.ts` (que a su vez monta `packages/editor`) con `DesktopHost`, y `vite.config.js` usa `ui/` como raíz y escribe `dist/` para Tauri. Para `pnpm tauri dev` dentro del contenedor, compilar antes el WASM y ejecutarlo bajo `Xvfb` si no hay pantalla.
+El crate `apps/desktop/src-tauri` usa Tauri v2 con `tauri-plugin-dialog` y `tauri-plugin-clipboard-manager`; `apps/desktop/package.json` fija `@tauri-apps/api`, `@tauri-apps/cli`, `carpinote-editor`, `carpinote-core-wasm` y las herramientas de Vite/Svelte que ya usa el editor. La UI vive en `apps/desktop/src`: `main.ts` monta `app.ts` (que a su vez monta `packages/editor`) con `DesktopHost`, y `vite.config.js` escribe `dist/` para Tauri. Para `pnpm tauri dev` dentro del contenedor, compilar antes el WASM y ejecutarlo bajo `Xvfb` si no hay pantalla.
 
 ### Cómo servir `apps/web`
 

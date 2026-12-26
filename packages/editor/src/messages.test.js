@@ -64,7 +64,7 @@ describe("messages in English", () => {
 
   it("translates every text of the web and desktop hosts", () => {
     const wrong = [];
-    for (const path of [...files(join(ROOT, "apps/web/src"), /\.(js|ts|svelte)$/), ...files(join(ROOT, "apps/desktop/ui"), /\.(js|ts)$/)]) {
+    for (const path of [...files(join(ROOT, "apps/web/src"), /\.(js|ts|svelte)$/), ...files(join(ROOT, "apps/desktop/src"), /\.(js|ts)$/)]) {
       const code = readFileSync(path, "utf8").replace(/^\s*\/\/.*$/gm, "");
       for (const [, text] of code.matchAll(/\b(?:t|tr|translate)\(\s*"((?:[^"\\]|\\.)*)"/g)) {
         if (!(text in en)) wrong.push(`${relative(ROOT, path)}: ${text}`);

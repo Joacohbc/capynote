@@ -253,7 +253,7 @@ Versiones resueltas en `Cargo.lock` y `pnpm-lock.yaml`. `apps/desktop/src-tauri`
 | `fontdb` | 0.24.0 | MIT | Nombres de las fuentes instaladas en Linux, macOS y Windows para sugerirlas en Preferencias. Añade `fontconfig-parser` (MIT), `roxmltree` (MIT OR Apache-2.0) y `slotmap` (Zlib) |
 | `trash` | 5.4.2 | MIT | Mover archivos de staging y borradores a la papelera del sistema en Linux, macOS y Windows |
 | `libc` | 0.2.192 | MIT OR Apache-2.0 | Solo Unix: `statvfs` directo para consultar inodos libres al saltar un checkpoint |
-| `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | `invoke` y `listen` que usa `apps/desktop/ui/desktopHost.ts` |
+| `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | `invoke` y `listen` que usa `apps/desktop/src/desktopHost.ts` |
 | `@tauri-apps/cli` | 2.13.1 | Apache-2.0 OR MIT | Comando `pnpm tauri build` y empaquetado de escritorio; sus binarios opcionales por plataforma comparten licencia |
 | `vitest` | 5.1.2 | MIT | Ya figura en S0; corre los tests de `DesktopHost` y de la UI |
 | `carpinote-editor` | workspace | MIT | Paquete local del editor que monta la UI de escritorio (sin dependencia externa nueva) |
