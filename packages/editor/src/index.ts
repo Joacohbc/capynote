@@ -10,6 +10,7 @@ export { defaultCore, initCore, isCoreReady, limits, open, inspect, pack, assetB
 export { t, tn, setLang, getLang, resolveLang, createTranslator, translateMessage, translateError, LANGUAGES } from "@/i18n.ts";
 export { createPreferences, followLanguage } from "@/preferences.ts";
 export { createShortcuts, menuAccelerators } from "@/shortcuts.ts";
+export { NOTE_EXTENSIONS, fileNameOf, hasNoteExtension, noteNameOf, stripNoteExtension } from "@/noteName.ts";
 export { followFonts } from "@/fonts.ts";
 export { followAppIcon, showTabIcon } from "@/appIcons.ts";
 export { followTheme } from "@/themes.ts";

@@ -4,7 +4,7 @@
 // changes and shows host notices.
 
 import { flushSync, mount, unmount } from "svelte";
-import { Icon, NoteEditor, createShortcuts, defaultCore, followAppIcon, followFonts, followLanguage, followTheme, getLang, menuAccelerators, resolveLang, setLang, t } from "carpinote-editor";
+import { Icon, NoteEditor, createShortcuts, defaultCore, followAppIcon, followFonts, followLanguage, followTheme, getLang, menuAccelerators, noteNameOf, resolveLang, setLang, t } from "carpinote-editor";
 import type {
   Core,
   Language,
@@ -60,13 +60,6 @@ export function applySystemLang(nav: { language?: string } | null = globalThis.n
   const next = resolveLang(null, nav?.language ?? "");
   setLang(next);
   return next;
-}
-
-function noteNameFromPath(path: string | null | undefined): string | null {
-  if (!path) return null;
-  const base = path.split(/[\\/]/).filter(Boolean).pop() ?? "";
-  if (!base) return null;
-  return base.replace(/\.(carpi|capynote)$/i, "");
 }
 
 /**
@@ -252,7 +245,7 @@ export function createDesktopApp({
         async saveFile(file) {
           const result = await baseBytes.saveFile(file);
           if (result && !result.cancelled && result.path) {
-            titleBar?.setNote(noteNameFromPath(result.path));
+            titleBar?.setNote(noteNameOf(result.path) || null);
           }
           return result;
         },
@@ -297,7 +290,7 @@ export function createDesktopApp({
 
   async function showOpened(opened: NoteFile): Promise<void> {
     notify("");
-    titleBar?.setNote(noteNameFromPath(opened.path));
+    titleBar?.setNote(noteNameOf(opened.path) || null);
     await renderEditor(hostFor(opened, false));
   }
 

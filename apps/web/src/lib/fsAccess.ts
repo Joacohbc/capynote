@@ -1,6 +1,6 @@
 // File System Access API, hidden <input type=file> and Blob download adapters. Browser APIs are
 // injected through `env` so the selection logic is testable without a real DOM.
-import { t } from "carpinote-editor";
+import { NOTE_EXTENSIONS, t } from "carpinote-editor";
 import type { PickedFile } from "carpinote-editor";
 import type { FilePickerAcceptType, WebEnv, WebFileHandle } from "@/lib/env.ts";
 import { downloadName } from "@/lib/names.ts";
@@ -16,10 +16,14 @@ interface ErrorShape {
   code?: unknown;
 }
 
+function noteExtensionPatterns(): string[] {
+  return NOTE_EXTENSIONS.map((ext) => `.${ext}`);
+}
+
 export function notePickerTypes(): FilePickerAcceptType[] {
   return [{
     description: t("Nota carpinote"),
-    accept: { "application/zip": [".carpi", ".capynote"] },
+    accept: { "application/zip": noteExtensionPatterns() },
   }];
 }
 
@@ -135,7 +139,7 @@ export function openWithInput(env: Required<Pick<WebEnv, "document">>): Promise<
   const doc = env.document;
   const input = doc.createElement("input");
   input.type = "file";
-  input.accept = ".carpi,.capynote,application/zip";
+  input.accept = [...noteExtensionPatterns(), "application/zip"].join(",");
   input.style.display = "none";
   doc.body.appendChild(input);
   return waitForInput(input, env).then((files) => {

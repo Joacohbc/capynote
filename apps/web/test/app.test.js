@@ -4,9 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("carpinote-editor", async (importOriginal) => {
   const { default: FixtureEditor } = await import("@/testing/FixtureEditor.svelte");
-  const { IconButton } = await importOriginal();
+  const { IconButton, NOTE_EXTENSIONS, fileNameOf, hasNoteExtension } = await importOriginal();
   return {
     IconButton,
+    NOTE_EXTENSIONS,
+    fileNameOf,
+    hasNoteExtension,
     NoteEditor: FixtureEditor,
     defaultCore: {},
     initCore: async () => ({}),

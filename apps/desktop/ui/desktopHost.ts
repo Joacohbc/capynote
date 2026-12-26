@@ -10,7 +10,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import type { Event as TauriEvent } from "@tauri-apps/api/event";
-import { createPreferences, t, translateError, translateMessage } from "carpinote-editor";
+import { createPreferences, fileNameOf, t, translateError, translateMessage } from "carpinote-editor";
 import type {
   AppIcon,
   CheckpointRequest,
@@ -254,10 +254,6 @@ export async function rgbaToPng(body: Uint8Array, doc: Document = globalThis.doc
   return blob;
 }
 
-function baseName(path: string | null | undefined): string {
-  return String(path ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
-}
-
 function parseWindowState(value: unknown): WindowState {
   const source = value && typeof value === "object"
     ? value as { maximized?: unknown; fullscreen?: unknown }
@@ -269,7 +265,7 @@ function parseWindowState(value: unknown): WindowState {
 }
 
 function safeStageName(name: string | null | undefined): string {
-  const base = baseName(String(name ?? ""));
+  const base = fileNameOf(name);
   let cleaned = base
     .replace(/[^A-Za-z0-9._-]/gu, "_")
     .replace(/^\.+/, "")
@@ -397,7 +393,7 @@ export function createDesktopHost({
         ? await invoke("file_pick_save", { suggestedName: suggestedName ?? null, locale: currentLang })
         : await invoke("file_pick_open", { locale: currentLang });
     if (!path) return null;
-    return { path, name: baseName(path) };
+    return { path, name: fileNameOf(path) };
   }
 
   async function setLocale(next: Language = currentLang, accelerators: Record<string, string | null> | null = null): Promise<Language> {
@@ -508,7 +504,7 @@ export function createDesktopHost({
     const files: PickedFile[] = [];
     for (const path of paths ?? []) {
       const bytes = toBytes(await invoke("read_picked_file", { path }));
-      files.push({ name: baseName(path), bytes });
+      files.push({ name: fileNameOf(path), bytes });
     }
     return multiple ? files : (files[0] ?? null);
   }

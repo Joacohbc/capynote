@@ -1,15 +1,17 @@
 // Pure naming helpers for downloads and staged blobs.
+import { fileNameOf, hasNoteExtension } from "carpinote-editor";
+
 export const DEFAULT_NOTE_NAME = "sin-titulo.carpi";
 
 export function downloadName(path?: string | null, fallback = DEFAULT_NOTE_NAME): string {
-  const raw = String(path ?? "").split(/[\\/]/).pop() ?? "";
+  const raw = fileNameOf(path);
   const cleaned = raw
     .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "-")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^\.+/, "");
   if (!cleaned) return fallback;
-  return /\.(carpi|capynote)$/i.test(cleaned) ? cleaned : `${cleaned}.carpi`;
+  return hasNoteExtension(cleaned) ? cleaned : `${cleaned}.carpi`;
 }
 
 export function stagedNameFor(seq: number, name?: string | null): string {
