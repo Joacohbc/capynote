@@ -2902,3 +2902,41 @@ describe("remapped shortcuts in the editor", () => {
   });
 });
 
+describe("untitled note titles from the note path", () => {
+  const TEXT = "Texto sin título";
+
+  function untitledNote() {
+    return storedZip([
+      ["meta.json", JSON.stringify({ version: 3, title: "" })],
+      ["doc.json", JSON.stringify({
+        version: 3,
+        title: "",
+        blocks: [{ id: "p1", type: "paragraph", children: [textRun(TEXT)] }],
+      })],
+      ["note.md", TEXT],
+    ]);
+  }
+
+  it.each([
+    ["C:\\Users\\ana\\nota.carpi", "nota"],
+    ["\\\\?\\C:\\Users\\ana\\nota.carpi", "nota"],
+    ["/home/ana/nota.carpi", "nota"],
+  ])("takes the title of an untitled note from %s without storing the path", async (path, expected) => {
+    const host = createMemoryHost({ file: { path, bytes: untitledNote() } });
+    const { target, component } = mountEditor(host);
+    const doc = await waitFor(() => target.querySelector(".doc"), "editor");
+    const title = await waitFor(() => target.querySelector("input.title"), "title field");
+    expect(title.value).toBe(expected);
+    await waitFor(() => doc.querySelector("p"), "paragraph");
+    doc.querySelector("p").textContent = "Cambio";
+    doc.querySelector("p").dispatchEvent(new Event("input", { bubbles: true }));
+    const saved = await component.saveNow();
+    expect(saved.cancelled).toBe(false);
+    const opened = coreOpen(host.savedBytes());
+    expect(opened.title).toBe(expected);
+    expect(opened.markdown).not.toContain("Users");
+    expect(opened.docJson).not.toContain("Users");
+    expect(opened.meta).not.toContain("Users");
+  });
+});
+

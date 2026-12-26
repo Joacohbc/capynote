@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "@/i18n.ts";
 import PreferencesDialog from "@/PreferencesDialog.svelte";
 import { createPreferences } from "@/preferences.ts";
-import { SHORTCUTS, bindingOf, checkBinding, menuAccelerators, resolveShortcuts, shortcutLabel } from "@/shortcuts.ts";
+import { SHORTCUTS, bindingOf, checkBinding, menuAccelerators, resolveShortcuts, runFileShortcut, shortcutLabel } from "@/shortcuts.ts";
 
 const KEYS = { "\\": ["\\", "Backslash"], "[": ["[", "BracketLeft"], "]": ["]", "BracketRight"] };
 
@@ -214,5 +214,58 @@ describe("shortcuts in the preferences dialog", () => {
     expect(file.text).toBeNull();
     expect(row("bold").querySelector("button.key").textContent.trim()).toBe("Ctrl+B");
     close();
+  });
+});
+
+describe("file shortcuts", () => {
+  const FILE_ACTIONS = ["new", "open", "save", "saveAs"];
+
+  function fakeEvent({ defaultPrevented = false, order = [] } = {}) {
+    const event = {
+      defaultPrevented,
+      preventDefault: vi.fn(() => {
+        order.push("preventDefault");
+        event.defaultPrevented = true;
+      }),
+    };
+    return event;
+  }
+
+  function handlersOf(order = []) {
+    return Object.fromEntries(FILE_ACTIONS.map((name) => [name, vi.fn(() => order.push(name))]));
+  }
+
+  it.each(FILE_ACTIONS)("runs only the %s handler once after preventing the default", (id) => {
+    const order = [];
+    const handlers = handlersOf(order);
+    const event = fakeEvent({ order });
+    expect(runFileShortcut(event, { actionFor: () => id }, handlers)).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["preventDefault", id]);
+    for (const [name, handler] of Object.entries(handlers)) expect(handler).toHaveBeenCalledTimes(name === id ? 1 : 0);
+  });
+
+  it.each(FILE_ACTIONS)("does nothing when the %s handler is missing", (id) => {
+    const handlers = Object.fromEntries(FILE_ACTIONS.filter((name) => name !== id).map((name) => [name, vi.fn()]));
+    const event = fakeEvent();
+    expect(runFileShortcut(event, { actionFor: () => id }, handlers)).toBe(false);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();
+  });
+
+  it.each(["bold", null])("does nothing for the %s action", (id) => {
+    const handlers = handlersOf();
+    const event = fakeEvent();
+    expect(runFileShortcut(event, { actionFor: () => id }, handlers)).toBe(false);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the event is already prevented", () => {
+    const handler = vi.fn();
+    const event = fakeEvent({ defaultPrevented: true });
+    expect(runFileShortcut(event, { actionFor: () => "save" }, { save: handler })).toBe(false);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
   });
 });

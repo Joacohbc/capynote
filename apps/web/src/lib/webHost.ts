@@ -3,7 +3,7 @@
 import { createFontLister } from "@/lib/fonts.ts";
 import { checkArchiveSize, limits as wasmLimits } from "carpinote-core-wasm";
 import type { MemoryCeilings } from "carpinote-core-wasm";
-import { getLang, t } from "carpinote-editor";
+import { getLang, normalizeLinkTarget, t } from "carpinote-editor";
 import type {
   ClipboardImage,
   ConfirmRequest,
@@ -62,15 +62,6 @@ type ClipboardWriteEnv = Required<Pick<WebEnv, "navigator" | "ClipboardItem">> &
   navigator: { clipboard: { write(data: ClipboardItem[]): Promise<void> } };
 };
 
-function isAllowedUrl(url: string) {
-  try {
-    const parsed = new URL(String(url));
-    return ["http:", "https:", "mailto:"].includes(parsed.protocol);
-  } catch {
-    return false;
-  }
-}
-
 function isBlob(value: unknown): value is Blob {
   return Boolean(value)
     && typeof value === "object"
@@ -123,6 +114,18 @@ export function createWebHost({
 
   function notifyFileChange() {
     onFileChange(getCurrentFile());
+  }
+
+  async function storedBlob(stagedName: string): Promise<Blob> {
+    const storageAdapter = await storagePromise;
+    const stored = await storageAdapter.get(stagedName);
+    if (!stored) throw new Error(t("no se encontró {name}", { name: stagedName }));
+    return stored;
+  }
+
+  // A blob in memory comes without a promise, so `urlFor` caches its URL before anything else runs.
+  function stagedBlob(stagedName: string): Blob | Promise<Blob> {
+    return stagedRecords.get(stagedName)?.blob ?? storedBlob(stagedName);
   }
 
   function systemConfirm(request: ConfirmRequest) {
@@ -224,35 +227,18 @@ export function createWebHost({
         return { stagedName, sizeBytes: data.size };
       },
       async readAsset(stagedName: string) {
-        const record = stagedRecords.get(stagedName);
-        let blob = record?.blob ?? null;
-        if (!blob) {
-          const storageAdapter = await storagePromise;
-          blob = await storageAdapter.get(stagedName);
-        }
-        if (!blob) throw new Error(t("no se encontró {name}", { name: stagedName }));
+        const blob = await stagedBlob(stagedName);
         return new Uint8Array(await blob.arrayBuffer());
       },
       async headOf(stagedName: string, maxBytes = 65536) {
-        const record = stagedRecords.get(stagedName);
-        let blob = record?.blob ?? null;
-        if (!blob) {
-          const storageAdapter = await storagePromise;
-          blob = await storageAdapter.get(stagedName);
-        }
-        if (!blob) throw new Error(t("no se encontró {name}", { name: stagedName }));
+        const blob = await stagedBlob(stagedName);
         const head = blob.slice(0, Math.max(0, Number(maxBytes) || 0));
         return new Uint8Array(await head.arrayBuffer());
       },
       async urlFor(stagedName: string) {
         if (urls.has(stagedName)) return urls.get(stagedName) as string;
-        const record = stagedRecords.get(stagedName);
-        let blob = record?.blob ?? null;
-        if (!blob) {
-          const storageAdapter = await storagePromise;
-          blob = await storageAdapter.get(stagedName);
-        }
-        if (!blob) throw new Error(t("no se encontró {name}", { name: stagedName }));
+        const found = stagedBlob(stagedName);
+        const blob = isBlob(found) ? found : await found;
         const url = urlApi.createObjectURL(blob);
         urls.set(stagedName, url);
         return url;
@@ -282,10 +268,11 @@ export function createWebHost({
       },
       print: () => env.print?.(),
       openUrl(url: string) {
-        if (!isAllowedUrl(url)) return;
+        const target = normalizeLinkTarget(url);
+        if (!target) return;
         const open = env.open ?? env.window?.open ?? globalThis.open;
         if (typeof open !== "function") return;
-        const view = open.call(env.window ?? env, url, "_blank", "noopener");
+        const view = open.call(env.window ?? env, target, "_blank", "noopener");
         if (view) {
           try { view.opener = null; } catch {}
         }

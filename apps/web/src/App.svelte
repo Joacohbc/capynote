@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { IconButton, NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, t } from "carpinote-editor";
+  import { IconButton, NoteEditor, PreferencesDialog, createShortcuts, defaultCore, initCore, runFileShortcut, t } from "carpinote-editor";
   import type { Core, NoteEditorInstance, NoteHostPreferences, TranslateParams } from "carpinote-editor";
   import { createFontLister } from "@/lib/fonts.ts";
   import type { WebEnv } from "@/lib/env.ts";
@@ -119,31 +119,17 @@
 
   function onKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented) return;
-    const action = shortcuts.actionFor(event);
-    if (action === "save") {
-      if (!host) return;
-      event.preventDefault();
-      editor?.save?.();
-      return;
-    }
-    if (action === "saveAs") {
-      if (!host) return;
-      event.preventDefault();
-      editor?.saveAs?.();
-      return;
-    }
-    if (action === "open") {
-      event.preventDefault();
-      void openNote();
-      return;
-    }
-    if (action === "new") {
-      event.preventDefault();
-      newNote();
-      return;
-    }
+    const handlers = {
+      new: newNote,
+      open: () => { void openNote(); },
+      ...(host ? {
+        save: () => { void editor?.save?.(); },
+        saveAs: () => { void editor?.saveAs?.(); },
+      } : {}),
+    };
+    if (runFileShortcut(event, shortcuts, handlers)) return;
     // With an open note the editor owns this one.
-    if (action === "preferences" && preferences && !host) {
+    if (shortcuts.actionFor(event) === "preferences" && preferences && !host) {
       event.preventDefault();
       showPreferences = true;
     }

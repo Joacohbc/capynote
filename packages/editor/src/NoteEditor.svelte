@@ -45,6 +45,7 @@
   import { printPage, printableNote } from "@/print.ts";
   import { inspectRequest, thresholdRequest } from "@/warnings.ts";
   import { getLang, t as packageT } from "@/i18n.ts";
+  import { noteNameOf, stripNoteExtension } from "@/noteName.ts";
   import { createShortcuts } from "@/shortcuts.ts";
   import type { Limits, ThresholdWarning } from "carpinote-core-wasm";
   import type { AnnotationSession, ConfirmFiles } from "@/annotate/session.ts";
@@ -213,7 +214,7 @@
   let annotationDirty = false;
   let diagramOpening = false;
 
-  const fileStem = $derived(((filePath ?? "").split("/").pop() ?? "").replace(/\.(carpi|capynote)$/i, ""));
+  const fileStem = $derived(noteNameOf(filePath));
   const historyAvailable = $derived(host?.features?.history === true && Boolean(host?.history) && !readOnly);
   const assetHistoryAvailable = $derived(historyAvailable && Boolean((host.history as NoteHostHistory).readDoc && (host.history as NoteHostHistory).stageAssets));
   const hostActions = $derived(Array.isArray(host?.actions) ? host.actions : []);
@@ -774,7 +775,7 @@
     if (!serializeToMarkdown(doc).trim()) return notice(tr("No hay nada que exportar"));
     exporting = true;
     try {
-      await work(doc, defaultFilenameFor(doc).replace(/\.(carpi|capynote)$/i, ""));
+      await work(doc, stripNoteExtension(defaultFilenameFor(doc)));
     } catch (cause) {
       notice(tr("No se pudo exportar: {error}", { error: cause instanceof Error ? cause.message : String(cause) }));
     } finally {

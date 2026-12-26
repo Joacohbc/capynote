@@ -4,9 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("carpinote-editor", async (importOriginal) => {
   const { default: FixtureEditor } = await import("@/testing/FixtureEditor.svelte");
-  const { IconButton } = await importOriginal();
+  const { IconButton, NOTE_EXTENSIONS, fileNameOf, hasNoteExtension, normalizeLinkTarget, runFileShortcut } = await importOriginal();
   return {
     IconButton,
+    NOTE_EXTENSIONS,
+    fileNameOf,
+    hasNoteExtension,
+    normalizeLinkTarget,
+    runFileShortcut,
     NoteEditor: FixtureEditor,
     defaultCore: {},
     initCore: async () => ({}),
@@ -268,5 +273,64 @@ describe("web App", () => {
       await settle();
       expect(target.querySelector(".notice")).toBeNull();
     }
+  });
+});
+
+describe("web App file shortcuts", () => {
+  it("leaves save and save-as unprevented without an open note", async () => {
+    const env = createEnv();
+    const { target } = mountApp(env);
+    await settle();
+    expect(press(env, "s", { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(press(env, "S", { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+    await settle();
+    expect(target.querySelector(".file-pill")).toBeNull();
+  });
+
+  it("creates a new note from Ctrl+N", async () => {
+    const env = createEnv();
+    const { target } = mountApp(env);
+    await settle();
+    const event = press(env, "n", { ctrlKey: true });
+    expect(event.defaultPrevented).toBe(true);
+    await settle();
+    expect(target.querySelector(".file-pill")).toBeTruthy();
+    expect(target.querySelector(".file-pill").textContent.trim()).toBe("Sin archivo");
+  });
+
+  it("opens a picked note from Ctrl+O", async () => {
+    const showOpenFilePicker = vi.fn(async () => [makeHandle("elegida.carpi")]);
+    const env = createEnv({ showOpenFilePicker, showSaveFilePicker: async () => makeHandle("elegida.carpi") });
+    const { target } = mountApp(env);
+    await settle();
+    const event = press(env, "o", { ctrlKey: true });
+    expect(event.defaultPrevented).toBe(true);
+    await settle();
+    expect(showOpenFilePicker).toHaveBeenCalledTimes(1);
+    expect(target.querySelector(".file-pill").textContent.trim()).toBe("elegida.carpi");
+  });
+
+  it("ignores an already prevented event", async () => {
+    const showOpenFilePicker = vi.fn(async () => [makeHandle("elegida.carpi")]);
+    const env = createEnv({ showOpenFilePicker, showSaveFilePicker: async () => makeHandle("elegida.carpi") });
+    const { target } = mountApp(env);
+    await settle();
+    for (const [key, modifiers] of [["n", { ctrlKey: true }], ["o", { ctrlKey: true }]]) {
+      const event = {
+        key,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+        defaultPrevented: true,
+        preventDefault: vi.fn(),
+        ...modifiers,
+      };
+      env.dispatch("keydown", event);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+    }
+    await settle();
+    expect(showOpenFilePicker).not.toHaveBeenCalled();
+    expect(target.querySelector(".file-pill")).toBeNull();
   });
 });
