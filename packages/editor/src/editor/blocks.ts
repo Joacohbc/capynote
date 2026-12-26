@@ -14,10 +14,10 @@ import {
   removeChipNode,
   renderBlock,
   runsOf,
-} from "@/dom.ts";
-import { createTableBlock, isChip } from "@/doc.ts";
-import { detectInlineAutoformat, isEmptyAutoPair } from "@/editing.ts";
-import type { TextBlockType } from "@/model.ts";
+} from "@/editor/dom.ts";
+import { createTableBlock, isChip } from "@/document/doc.ts";
+import { detectInlineAutoformat, isEmptyAutoPair } from "@/editor/editing.ts";
+import type { TextBlockType } from "@/document/model.ts";
 import type { EditorServices } from "@/editor/types.ts";
 import {
   atBlockStart,

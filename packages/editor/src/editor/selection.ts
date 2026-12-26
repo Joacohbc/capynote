@@ -1,6 +1,6 @@
 // Selection and caret helpers for the contenteditable editor. Functions receive the root so they
 // can be tested in happy-dom without a mounted component.
-import { isAtom } from "@/dom.ts";
+import { isAtom } from "@/editor/dom.ts";
 
 export type SavedSelection = { a: [number, number] | null; f: [number, number] | null };
 export type SelectionView = Pick<Window, "getSelection">;

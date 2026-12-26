@@ -7,17 +7,17 @@ import {
   isAtom,
   isEmptyBlock,
   renderBlock,
-} from "@/dom.ts";
-import { isChip, makeBlockId, makeNodeId, parseMarkdownToBlocks, serializeToMarkdown } from "@/doc.ts";
-import { collectPayloadAssets } from "@/payload.ts";
-import { planPaste } from "@/editing.ts";
-import { clearResizeFocus, clearSelectionMarks, keepLeadingNewlines } from "@/tableDom.ts";
+} from "@/editor/dom.ts";
+import { isChip, makeBlockId, makeNodeId, parseMarkdownToBlocks, serializeToMarkdown } from "@/document/doc.ts";
+import { collectPayloadAssets } from "@/document/payload.ts";
+import { planPaste } from "@/editor/editing.ts";
+import { clearResizeFocus, clearSelectionMarks, keepLeadingNewlines } from "@/editor/tableDom.ts";
 import { caretBlock, topOf } from "@/editor/selection.ts";
 import { mermaidCandidate } from "@/mermaid/source.ts";
-import { addressTarget, linkAddresses, pastedLinkRun } from "@/pasteLinks.ts";
+import { addressTarget, linkAddresses, pastedLinkRun } from "@/editor/pasteLinks.ts";
 import type { ClipboardImage } from "@/host.ts";
 import type { ThresholdFile, ThresholdWarning } from "carpinote-core-wasm";
-import type { Block, RunInput, TableBlock, TextBlock } from "@/model.ts";
+import type { Block, RunInput, TableBlock, TextBlock } from "@/document/model.ts";
 import type { EditorServices } from "@/editor/types.ts";
 
 // Marks our own copied HTML; its value is the token of the editor it came from.

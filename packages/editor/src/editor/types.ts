@@ -2,7 +2,7 @@
 import type { ThresholdSnapshot, ThresholdWarning } from "carpinote-core-wasm";
 import type { ConfirmFiles } from "@/annotate/session.ts";
 import type { ClipboardImage, NoteHostSystem, PickedFile, StagedAsset, Translate } from "@/host.ts";
-import type { ChipImage } from "@/model.ts";
+import type { ChipImage } from "@/document/model.ts";
 import type { SavedSelection, SelectionView } from "@/editor/selection.ts";
 import type { ImageTools } from "@/editor/images.ts";
 import type { BlockTools } from "@/editor/blocks.ts";

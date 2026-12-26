@@ -14,15 +14,15 @@ import {
   isLinkChip,
   removeChipNode,
   renderBlocks,
-} from "@/dom.ts";
-import { makeBlockId, normalizeLinkTarget } from "@/doc.ts";
+} from "@/editor/dom.ts";
+import { makeBlockId, normalizeLinkTarget } from "@/document/doc.ts";
 import {
   AUTO_PAIRS,
   isOvertypeCloser,
   shouldAutoClose,
-} from "@/editing.ts";
-import { chipInfo } from "@/media.ts";
-import { IN_SELECTION_CLASS, clearResizeFocus, clearSelectionMarks, handleTableTooltipHover, snapshotInnerHtml } from "@/tableDom.ts";
+} from "@/editor/editing.ts";
+import { chipInfo } from "@/assets/media.ts";
+import { IN_SELECTION_CLASS, clearResizeFocus, clearSelectionMarks, handleTableTooltipHover, snapshotInnerHtml } from "@/editor/tableDom.ts";
 import {
   currentCell,
   placeCaret,
@@ -41,17 +41,17 @@ import { createTableTools } from "@/editor/tables.ts";
 import { createUndoStack } from "@/editor/undo.ts";
 import { isEditableDiagram } from "@/excalidraw/source.ts";
 import { mermaidCode } from "@/mermaid/source.ts";
-import { bindingOf, createShortcuts } from "@/shortcuts.ts";
-import { linkTitle } from "@/sites.ts";
+import { bindingOf, createShortcuts } from "@/preferences/shortcuts.ts";
+import { linkTitle } from "@/editor/sites.ts";
 import type { Limits, ThresholdWarning } from "carpinote-core-wasm";
 import type { ConfirmFiles } from "@/annotate/session.ts";
-import type { Block, Chip, ChipImage, Fields, LinkChip, NoteDoc, RunInput, TextBlockType } from "@/model.ts";
-import type { ChipInfo } from "@/media.ts";
+import type { Block, Chip, ChipImage, Fields, LinkChip, NoteDoc, RunInput, TextBlockType } from "@/document/model.ts";
+import type { ChipInfo } from "@/assets/media.ts";
 import type { EditorServices, StageFileSource } from "@/editor/types.ts";
 import type { ClipboardTools } from "@/editor/clipboard.ts";
 import type { BlockTools } from "@/editor/blocks.ts";
 import type { SavedSelection } from "@/editor/selection.ts";
-import type { Shortcuts } from "@/shortcuts.ts";
+import type { Shortcuts } from "@/preferences/shortcuts.ts";
 
 const MARK_COMMANDS = { bold: "bold", italic: "italic", underline: "underline", strike: "strikeThrough" };
 const OWN_SHORTCUTS = new Set([

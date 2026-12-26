@@ -13,7 +13,7 @@ import { mermaidShapes } from "@/excalidraw/mermaidShapes.ts";
 import type { MermaidDrawing } from "@/excalidraw/mermaidShapes.ts";
 import type { ParsedScene } from "@/excalidraw/source.ts";
 import type { Language } from "@/host.ts";
-import type { Fields } from "@/model.ts";
+import type { Fields } from "@/document/model.ts";
 
 declare global {
   interface Window {

@@ -1,11 +1,11 @@
 // Turns a Mermaid diagram into skeletons for Excalidraw's convertToExcalidrawElements. Excalidraw's own
 // converter draws it when it can; our reading of the Mermaid SVG draws the types that it only gives as a
 // picture, and the code that it rejects. See D35 in .docs/architecture.md.
-import { normalizeLinkTarget } from "@/doc.ts";
+import { normalizeLinkTarget } from "@/document/doc.ts";
 import { mermaidSkeletons } from "@/excalidraw/fromMermaid.ts";
 import type { Skeleton } from "@/excalidraw/fromMermaid.ts";
 import { MAX_CODE_CHARS } from "@/mermaid/source.ts";
-import type { Fields } from "@/model.ts";
+import type { Fields } from "@/document/model.ts";
 
 export interface MermaidDrawing {
   code: string;

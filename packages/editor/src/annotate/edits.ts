@@ -2,7 +2,7 @@
 // original, so they can be undone later, unless the user asks to discard what they hide.
 import { EDITED_VERSION, HEX_COLOR, layerBounds, moveLayer } from "@/annotate/layers.ts";
 import type { Layer, Point } from "@/annotate/layers.ts";
-import type { Fields } from "@/model.ts";
+import type { Fields } from "@/document/model.ts";
 
 interface EditedState {
   layers: Layer[];

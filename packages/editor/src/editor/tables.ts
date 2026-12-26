@@ -7,7 +7,7 @@ import {
   materializeColumnWidths,
   resetColumn,
   resizeColumn,
-} from "@/tableWidths.ts";
+} from "@/document/tableWidths.ts";
 import {
   applyTableColumnWidths,
   applyTableCellWrap,
@@ -19,7 +19,7 @@ import {
   measureNaturalColumnWidths,
   readTableWidths,
   writeTableWidths,
-} from "@/tableDom.ts";
+} from "@/editor/tableDom.ts";
 import type { EditorServices } from "@/editor/types.ts";
 import type { SavedSelection } from "@/editor/selection.ts";
 

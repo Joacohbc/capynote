@@ -1,7 +1,7 @@
 // Excalidraw scene metadata of a chip. Loaded with the editor, so it never imports the renderer.
 import { SOURCE_ROLE, mermaidCode } from "@/mermaid/source.ts";
-import type { ChipInfo } from "@/media.ts";
-import type { AssociatedFile, Fields } from "@/model.ts";
+import type { ChipInfo } from "@/assets/media.ts";
+import type { AssociatedFile, Fields } from "@/document/model.ts";
 
 export const SCENE_KIND = "excalidraw";
 export const SCENE_VERSION = 1;

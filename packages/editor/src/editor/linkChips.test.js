@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEditorController } from "@/editor/controller.ts";
-import { printableNote } from "@/print.ts";
+import { printableNote } from "@/print/print.ts";
 
 let current = null;
 afterEach(() => { current?.destroy(); current = null; document.body.replaceChildren(); });

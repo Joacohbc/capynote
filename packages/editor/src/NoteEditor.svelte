@@ -1,20 +1,20 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
-  import ChipView from "@/ChipView.svelte";
-  import Editor from "@/Editor.svelte";
-  import HistoryPanel from "@/HistoryPanel.svelte";
-  import Icon from "@/Icon.svelte";
-  import IconButton from "@/IconButton.svelte";
-  import PreferencesDialog from "@/PreferencesDialog.svelte";
-  import Subbar from "@/Subbar.svelte";
-  import Toolbar from "@/Toolbar.svelte";
-  import WarningsDialog from "@/WarningsDialog.svelte";
-  import { assetTrailers, readAssetVersion } from "@/assetHistory.ts";
-  import { createAssetStore } from "@/assetStore.ts";
+  import ChipView from "@/editor/ChipView.svelte";
+  import Editor from "@/editor/Editor.svelte";
+  import HistoryPanel from "@/history/HistoryPanel.svelte";
+  import Icon from "@/ui/Icon.svelte";
+  import IconButton from "@/ui/IconButton.svelte";
+  import PreferencesDialog from "@/preferences/PreferencesDialog.svelte";
+  import Subbar from "@/editor/Subbar.svelte";
+  import Toolbar from "@/editor/Toolbar.svelte";
+  import WarningsDialog from "@/warnings/WarningsDialog.svelte";
+  import { assetTrailers, readAssetVersion } from "@/history/assetHistory.ts";
+  import { createAssetStore } from "@/assets/assetStore.ts";
   import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.ts";
   import { importScene } from "@/excalidraw/importScene.ts";
   import { mermaidCode } from "@/mermaid/source.ts";
-  import { createEditorToken } from "@/dom.ts";
+  import { createEditorToken } from "@/editor/dom.ts";
   import { defaultCore, initCore } from "@/core.ts";
   import {
     hydrateDocJson,
@@ -29,11 +29,11 @@
     serializeDocJson,
     serializeToMarkdown,
     slugifyTitle,
-  } from "@/doc.ts";
-  import { emptyHistoryStatus, normalizeHistoryStatus } from "@/history.ts";
-  import { mediaExtensions } from "@/doc.ts";
-  import { extensionOf, formatBytes, mimeFor } from "@/media.ts";
-  import { toPngBlob } from "@/imageCopy.ts";
+  } from "@/document/doc.ts";
+  import { emptyHistoryStatus, normalizeHistoryStatus } from "@/history/history.ts";
+  import { mediaExtensions } from "@/document/doc.ts";
+  import { extensionOf, formatBytes, mimeFor } from "@/assets/media.ts";
+  import { toPngBlob } from "@/assets/imageCopy.ts";
   import {
     buildPayload,
     checkpointRequestOf,
@@ -41,17 +41,17 @@
     packInputOf,
     zipExportOf,
     exportRequestOf,
-  } from "@/payload.ts";
-  import { printPage, printableNote } from "@/print.ts";
-  import { inspectRequest, thresholdRequest } from "@/warnings.ts";
+  } from "@/document/payload.ts";
+  import { printPage, printableNote } from "@/print/print.ts";
+  import { inspectRequest, thresholdRequest } from "@/warnings/warnings.ts";
   import { getLang, t as packageT } from "@/i18n.ts";
-  import { noteNameOf, stripNoteExtension } from "@/noteName.ts";
-  import { createShortcuts } from "@/shortcuts.ts";
+  import { noteNameOf, stripNoteExtension } from "@/document/noteName.ts";
+  import { createShortcuts } from "@/preferences/shortcuts.ts";
   import type { Limits, ThresholdWarning } from "carpinote-core-wasm";
   import type { AnnotationSession, ConfirmFiles } from "@/annotate/session.ts";
   import type { ImageEdit } from "@/annotate/edits.ts";
   import type { Layer } from "@/annotate/layers.ts";
-  import type { AssetStore } from "@/assetStore.ts";
+  import type { AssetStore } from "@/assets/assetStore.ts";
   import type { Core } from "@/core.ts";
   import type {
     AttachmentItem,
@@ -82,8 +82,8 @@
     Trailer,
     TranslateParams,
   } from "@/host.ts";
-  import type { ChipImage, Fields, NoteDoc } from "@/model.ts";
-  import type { ChipInfo } from "@/media.ts";
+  import type { ChipImage, Fields, NoteDoc } from "@/document/model.ts";
+  import type { ChipInfo } from "@/assets/media.ts";
 
   type AnnotateModule = typeof import("@/annotate/index.ts");
   type MermaidModule = typeof import("@/mermaid/index.ts");

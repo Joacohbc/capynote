@@ -1,10 +1,10 @@
 // Image/chip staging helpers: blob URLs, load images into chips, validate and stage picked or
 // pasted files, and confirm threshold warnings before inserting chips.
-import { fitImageDimensions, isAllowedMediaExt, makeImageChip, mediaOf, sanitizeAssetName } from "@/doc.ts";
-import { chipElement } from "@/dom.ts";
+import { fitImageDimensions, isAllowedMediaExt, makeImageChip, mediaOf, sanitizeAssetName } from "@/document/doc.ts";
+import { chipElement } from "@/editor/dom.ts";
 import type { ThresholdFile, ThresholdWarning } from "carpinote-core-wasm";
 import type { ConfirmFiles } from "@/annotate/session.ts";
-import type { ChipImage } from "@/model.ts";
+import type { ChipImage } from "@/document/model.ts";
 import type { EditorServices, ImageDimensions, StageFileSource, StagedMediaFile } from "@/editor/types.ts";
 
 interface StagedChip {
