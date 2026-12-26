@@ -13,12 +13,12 @@ import type {
   NoteHost,
   SaveResult,
   TranslateParams,
-  UpdateStatus,
 } from "carpinote-editor";
 import type { DesktopHost } from "@/desktopHost.ts";
-import type { UpdateInfo } from "@/commands.ts";
+import { createDiscardDialog } from "@/discardDialog.ts";
 import { createTitleBar } from "@/titleBar.ts";
 import type { TitleBar } from "@/titleBar.ts";
+import { createUpdateNotice } from "@/updateNotice.ts";
 import "@/style.css";
 
 export type DesktopAppHost = NoteHost
@@ -33,12 +33,6 @@ export interface DesktopAppOptions {
   windowObject?: Pick<Window, "addEventListener" | "removeEventListener"> | null;
   updateCheckDelayMs?: number;
   updateCheckIntervalMs?: number;
-}
-
-interface UpdateState {
-  kind: "available" | "installing" | "installed";
-  info: UpdateInfo;
-  version?: string | null;
 }
 
 export interface DesktopApp {
@@ -91,14 +85,6 @@ export function createDesktopApp({
   let stopOpen: (() => void) | null = null;
   let stopMenu: (() => void) | null = null;
   let stopClose: (() => void) | null = null;
-  let confirmPromise: Promise<boolean> | null = null;
-  let confirmResolve: ((value: boolean) => void) | null = null;
-  let confirmOverlay: HTMLDivElement | null = null;
-  let updateState: UpdateState | null = null;
-  let updateDismissedVersion: string | null = null;
-  let updateTimeout: ReturnType<typeof setTimeout> | null = null;
-  let updateInterval: ReturnType<typeof setInterval> | null = null;
-  let updateInstalling = false;
   let stopLanguage: (() => void) | null = null;
   let stopFonts: (() => void) | null = null;
   let stopTheme: (() => void) | null = null;
@@ -129,24 +115,15 @@ export function createDesktopApp({
   noticeDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
   noticeDismiss.addEventListener("click", () => notify(null));
   notice.append(noticeText, noticeDismiss);
-  const updateBanner = document.createElement("div");
-  updateBanner.className = "app-update";
-  updateBanner.setAttribute("role", "status");
-  updateBanner.hidden = true;
-  const updateText = document.createElement("span");
-  updateText.className = "app-update-text";
-  const updateActions = document.createElement("span");
-  updateActions.className = "app-update-actions";
-  const updateDismiss = document.createElement("button");
-  updateDismiss.type = "button";
-  updateDismiss.className = "app-update-dismiss";
-  mount(Icon, { target: updateDismiss, props: { name: "close", small: true } });
-  updateDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
-  updateDismiss.addEventListener("click", () => {
-    updateDismissedVersion = updateState?.info?.latest ?? null;
-    updateBanner.hidden = true;
+  const discardDialog = createDiscardDialog({ parent: shell, tr });
+  const updates = createUpdateNotice({
+    host,
+    tr,
+    notify,
+    restart: restartAfterUpdate,
+    checkDelayMs: updateCheckDelayMs,
+    checkIntervalMs: updateCheckIntervalMs,
   });
-  updateBanner.append(updateText, updateActions, updateDismiss);
   const editorRoot = document.createElement("div");
   editorRoot.className = "app-editor";
   if (host.window) {
@@ -156,9 +133,9 @@ export function createDesktopApp({
       t: tr,
       onClose: () => { void handleCloseRequested(); },
     });
-    shell.append(titleBar.element, notice, updateBanner, editorRoot);
+    shell.append(titleBar.element, notice, updates.element, editorRoot);
   } else {
-    shell.append(notice, updateBanner, editorRoot);
+    shell.append(notice, updates.element, editorRoot);
   }
   target.replaceChildren(shell);
 
@@ -168,53 +145,8 @@ export function createDesktopApp({
     notice.hidden = text.length === 0;
   }
 
-  function closeConfirm(result: boolean): void {
-    if (confirmOverlay) {
-      confirmOverlay.remove();
-      confirmOverlay = null;
-    }
-    const resolve = confirmResolve;
-    confirmResolve = null;
-    confirmPromise = null;
-    resolve?.(result);
-  }
-
   function confirmDiscard(): Promise<boolean> {
-    if (!dirty) return Promise.resolve(true);
-    if (confirmPromise) return confirmPromise;
-    const overlay = document.createElement("div");
-    overlay.className = "desktop-confirm-backdrop";
-    const dialog = document.createElement("div");
-    dialog.className = "desktop-confirm";
-    dialog.setAttribute("role", "alertdialog");
-    dialog.setAttribute("aria-modal", "true");
-    const message = document.createElement("p");
-    message.textContent = tr("¿Cerrar la nota actual sin guardar los cambios?");
-    const actions = document.createElement("div");
-    actions.className = "desktop-confirm-actions";
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.textContent = tr("Cancelar");
-    const discard = document.createElement("button");
-    discard.type = "button";
-    discard.className = "danger";
-    discard.textContent = tr("Descartar");
-    actions.append(cancel, discard);
-    dialog.append(message, actions);
-    overlay.append(dialog);
-    confirmOverlay = overlay;
-    confirmPromise = new Promise<boolean>((resolve) => {
-      confirmResolve = resolve;
-      const finish = (value: boolean) => closeConfirm(value);
-      cancel.addEventListener("click", () => finish(false));
-      discard.addEventListener("click", () => finish(true));
-      overlay.addEventListener("click", (event) => {
-        if (event.target === overlay) finish(false);
-      });
-      shell.append(overlay);
-      cancel.focus?.();
-    });
-    return confirmPromise;
+    return dirty ? discardDialog.ask() : Promise.resolve(true);
   }
 
   function hostFor(prefetched: NoteFile | null, blank: boolean): NoteHost {
@@ -223,7 +155,7 @@ export function createDesktopApp({
     const system = {
       ...baseSystem,
       notice: notify,
-      updates: typeof host.checkUpdate === "function" ? { check: checkUpdatesNow, start: startUpdate } : undefined,
+      updates: typeof host.checkUpdate === "function" ? { check: updates.check, start: updates.start } : undefined,
       get lang() {
         return host.system?.lang;
       },
@@ -376,70 +308,6 @@ export function createDesktopApp({
     if (event) event.returnValue = "";
   }
 
-  function updateButton(label: string, onClick: () => void): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = label;
-    button.addEventListener("click", onClick);
-    return button;
-  }
-
-  function renderUpdate(): void {
-    updateDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
-    updateActions.replaceChildren();
-    if (!updateState) {
-      updateBanner.hidden = true;
-      return;
-    }
-    const { kind, info, version = info.latest } = updateState;
-    if (kind === "installing") {
-      updateText.textContent = tr("Instalando actualización…");
-    } else if (kind === "installed") {
-      updateText.textContent = tr("Versión {version} instalada", { version });
-      updateActions.append(updateButton(tr("Reiniciar"), () => { void restartAfterUpdate(); }));
-    } else {
-      updateText.textContent = tr("Nueva versión {version} disponible", { version: info.latest });
-      if (info.canInstall) {
-        updateActions.append(updateButton(tr("Actualizar"), () => { void installUpdate(); }));
-      } else if (info.url) {
-        updateActions.append(updateButton(tr("Descargar"), () => { void openUpdateDownload(info.url); }));
-      }
-    }
-    updateBanner.hidden = false;
-  }
-
-  async function openUpdateDownload(url: string): Promise<void> {
-    try {
-      const opener = typeof host.openUrl === "function"
-        ? host.openUrl.bind(host)
-        : host.system?.openUrl?.bind(host.system);
-      if (typeof opener === "function") await opener(url);
-    } catch (error) {
-      notify((error as { message?: unknown })?.message ?? error);
-    }
-  }
-
-  async function installUpdate(): Promise<void> {
-    if (!updateState || updateState.kind !== "available" || updateInstalling) return;
-    const info = updateState.info;
-    updateInstalling = true;
-    updateState = { kind: "installing", info };
-    renderUpdate();
-    try {
-      const installed = await host.installUpdate?.();
-      if (disposed) return;
-      updateState = { kind: "installed", info, version: installed?.version ?? info.latest };
-      renderUpdate();
-    } catch (error) {
-      if (disposed) return;
-      updateState = { kind: "available", info };
-      renderUpdate();
-      notify((error as { message?: unknown })?.message ?? error);
-    } finally {
-      updateInstalling = false;
-    }
-  }
-
   async function restartAfterUpdate(): Promise<void> {
     if (!(await confirmDiscard())) return;
     try {
@@ -450,57 +318,8 @@ export function createDesktopApp({
     }
   }
 
-  async function checkForUpdates(): Promise<void> {
-    if (disposed || typeof host.checkUpdate !== "function") return;
-    if (updateState?.kind === "installing" || updateState?.kind === "installed") return;
-    let info: UpdateInfo | undefined;
-    try {
-      info = await host.checkUpdate();
-    } catch {
-      return;
-    }
-    if (disposed) return;
-    if (!info?.enabled || !info?.available || !info?.latest) return;
-    if (info.latest === updateDismissedVersion) return;
-    updateState = { kind: "available", info };
-    renderUpdate();
-  }
-
-  /** Asked by the user: it reports failures and shows again a version whose notice was closed. */
-  async function checkUpdatesNow(): Promise<UpdateStatus> {
-    const isBusy = () => updateState?.kind === "installing" || updateState?.kind === "installed";
-    const info = isBusy() ? updateState?.info : await host.checkUpdate?.();
-    if (!info?.enabled) throw new Error(tr("Esta compilación no se actualiza sola."));
-    const version = info.latest ?? info.current;
-    if (isBusy()) {
-      renderUpdate();
-      return { state: "busy", version, canInstall: info.canInstall };
-    }
-    if (!info.available) return { state: "current", version: info.current, canInstall: info.canInstall };
-    updateDismissedVersion = null;
-    updateState = { kind: "available", info };
-    renderUpdate();
-    return { state: "available", version, canInstall: info.canInstall };
-  }
-
-  async function startUpdate(): Promise<void> {
-    if (updateState?.kind !== "available") return;
-    if (updateState.info.canInstall) await installUpdate();
-    else await openUpdateDownload(updateState.info.url);
-  }
-
-  function scheduleUpdateChecks(): void {
-    if (disposed || typeof host.checkUpdate !== "function") return;
-    updateTimeout = setTimeout(() => {
-      updateTimeout = null;
-      void checkForUpdates();
-      if (disposed) return;
-      updateInterval = setInterval(() => { void checkForUpdates(); }, updateCheckIntervalMs);
-    }, updateCheckDelayMs);
-  }
-
   async function onLanguage(lang: Language): Promise<void> {
-    renderUpdate();
+    updates.render();
     noticeDismiss.setAttribute("aria-label", tr("Cerrar aviso"));
     titleBar?.refreshLabels();
     try {
@@ -547,7 +366,7 @@ export function createDesktopApp({
     }
     windowObject?.addEventListener("keydown", onKeyDown);
     windowObject?.addEventListener("beforeunload", onBeforeUnload);
-    scheduleUpdateChecks();
+    updates.schedule();
   }
 
   function dispose(): void {
@@ -560,11 +379,8 @@ export function createDesktopApp({
     stopTheme = null;
     stopAppIcon?.();
     stopAppIcon = null;
-    if (updateTimeout != null) clearTimeout(updateTimeout);
-    if (updateInterval != null) clearInterval(updateInterval);
-    updateTimeout = null;
-    updateInterval = null;
-    closeConfirm(false);
+    updates.dispose();
+    discardDialog.close(false);
     stopOpen?.();
     stopMenu?.();
     stopClose?.();
@@ -594,6 +410,6 @@ export function createDesktopApp({
     notify,
     get editor() { return editor; },
     notice,
-    updateBanner,
+    updateBanner: updates.element,
   };
 }
